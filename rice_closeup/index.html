@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+    <title>稻穗特写验证页</title>
+    <link rel="stylesheet" href="./styles.css" />
+  </head>
+  <body>
+    <main id="app">
+      <canvas id="rice-canvas" aria-label="三丛稻穗特写"></canvas>
+      <section class="topbar">
+        <div>
+          <p class="eyebrow">青野 · 漫游 / RICE CLOSEUP</p>
+          <h1>成熟稻穗 · 3 丛并排特写</h1>
+          <p class="subhead">细长带尖谷粒 · 里暗外亮 · 茎秆连续 · LOD 可视化</p>
+        </div>
+        <div class="toolbar">
+          <button id="reset-view" type="button">重置视角</button>
+          <button id="toggle-lod" type="button">自动 LOD：开</button>
+        </div>
+      </section>
+      <aside class="metrics" aria-live="polite">
+        <div class="metric-head">
+          <span>验证数据</span>
+          <strong id="fps">-- FPS</strong>
+        </div>
+        <div class="lod-row"><span class="dot close"></span><span>近景</span><b>≤ 4m · 2,000–3,000 面</b></div>
+        <div class="lod-row"><span class="dot mid"></span><span>中景</span><b>≤ 12m · 约 700 面</b></div>
+        <div class="lod-row"><span class="dot far"></span><span>远景</span><b>贴图面片</b></div>
+        <div id="clump-stats" class="clump-stats"></div>
+        <div class="color-values">
+          <span>暖金</span><code>#E9A83B</code>
+          <span>浅金</span><code>#F6D675</code>
+          <span>里层 AO</span><code>#8D4C16</code>
+        </div>
+      </aside>
+      <div id="lod-badge" class="lod-badge">LOD0 · 近景</div>
+      <div id="warning" class="warning" hidden></div>
+      <footer>拖动旋转 · 滚轮缩放 · 近景目标 60 FPS · 无主场景资源改动</footer>
+    </main>
+    <script type="module" src="./main.js"></script>
+  </body>
+</html>
