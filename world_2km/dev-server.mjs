@@ -1,0 +1,38 @@
+import { createReadStream, existsSync, statSync } from 'node:fs';
+import { createServer } from 'node:http';
+import { extname, join, normalize, resolve } from 'node:path';
+
+const root = resolve(new URL('.', import.meta.url).pathname);
+const workspace = resolve(join(root, '..'));
+const port = Number(process.env.PORT || 4173);
+const mime = {
+  '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8',
+  '.json': 'application/json; charset=utf-8', '.glb': 'model/gltf-binary', '.ktx2': 'image/ktx2',
+  '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.png': 'image/png', '.svg': 'image/svg+xml',
+};
+
+function safePath(urlPath) {
+  const decoded = decodeURIComponent((urlPath || '/').split('?')[0]);
+  const candidate = decoded === '/' ? '/world_2km/index.html' : decoded;
+  const absolute = normalize(join(workspace, candidate));
+  if (!absolute.startsWith(workspace)) return null;
+  if (existsSync(absolute) && statSync(absolute).isDirectory()) return join(absolute, 'index.html');
+  if (decoded.endsWith('/')) return join(absolute, 'index.html');
+  return absolute;
+}
+
+const server = createServer((request, response) => {
+  const file = safePath(request.url);
+  if (!file || !existsSync(file) || !statSync(file).isFile()) {
+    response.writeHead(404, { 'content-type': 'text/plain; charset=utf-8' });
+    response.end('Not found');
+    return;
+  }
+  response.writeHead(200, { 'content-type': mime[extname(file)] || 'application/octet-stream', 'cache-control': 'no-store' });
+  createReadStream(file).pipe(response);
+});
+
+server.listen(port, '127.0.0.1', () => {
+  console.log(`Qingye 2km preview: http://127.0.0.1:${port}/world_2km/`);
+  console.log('Local high-fidelity asset streaming scaffold is enabled.');
+});

@@ -1,0 +1,13 @@
+{
+  "name": "qingye-world-2km",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "node world_2km/dev-server.mjs",
+    "preview": "node world_2km/dev-server.mjs",
+    "smoke": "node world_2km/smoke-test.mjs"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}
