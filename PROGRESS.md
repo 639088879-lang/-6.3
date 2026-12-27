@@ -492,3 +492,14 @@ WaterSystem.disposeChunk(chunkId)
 - 已核验 `world_2km/` 的 HTML、CSS、模块脚本和 `staging_inspect/assets/three-DXfBzlfD.js` 均使用兼容项目子路径的相对引用，没有发现运行时根绝对路径。
 - 本地验证结果为根路径、`world_2km/`、模块、CSS 和 Three.js bundle 均返回 HTTP 200，`npm run smoke` 通过。
 - Pages 兼容性修正已提交为 `a947bbd`（`fix: add GitHub Pages root entry`），并已执行 `git push origin main` 成功。GitHub Pages 仍需在仓库网页后台手动开启。
+
+## iPad Pro Safari 触屏操控与出生点修正（2026-12-27）
+
+- 修正鼠标和触屏上下拖动方向。手指向上滑会抬头，向下滑会低头。视角改为目标角度平滑阻尼，俯仰限制在 `-1.05` 至 `0.6` 弧度，避免翻转。
+- 增加 iPad 触屏层。左下角虚拟摇杆支持连续方向和拖到底加速，右半屏滑动独立控制视角。右侧加入跳跃、俯瞰布局和回到出生点按钮，并预留互动、上下车、第一/第三人称按钮位置。
+- 页面和画布禁用 Safari 下拉刷新、橡皮筋回弹、长按选中、双指手势缩放和多指滚动干扰。
+- HUD 改为“视野内活跃区块 / 全图区块（移动时按需流式加载）”表述，避免把视野调度误认为加载卡死。
+- 出生点默认朝向调整为俯瞰山下道路和分区的方向，初始相机高度和距离微调。加入与天空颜色匹配的远景雾距，减少出生点正面单调雾面。
+- 新增跳跃状态和键盘 Space / 触屏跳跃按钮处理，后续交互按钮保持独立布局。
+- `node --check` 已通过全部 `world_2km/src/*.js`、`dev-server.mjs` 和 `smoke-test.mjs`。`npm run smoke` 通过，结果为出生点高度 `205.66m`、俯瞰创建 `400` 个区块并释放 `400` 个区块。
+- 触控事件模式的 headless Chromium DOM 烟测确认 `.touch-device`、HUD 新文案和三个可用触屏按钮均已加载。SwiftShader 页面渲染没有脚本初始化错误。

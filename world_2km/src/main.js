@@ -10,8 +10,21 @@ const statusElement = document.querySelector('#world-status');
 const chunkElement = document.querySelector('#chunk-stat');
 const lodElement = document.querySelector('#lod-stat');
 const seasonElement = document.querySelector('#season-stat');
+const joystickArea = document.querySelector('#joystick-area');
+const joystickBase = document.querySelector('#joystick-base');
+const joystickKnob = document.querySelector('#joystick-knob');
 const params = new URLSearchParams(location.search);
 const overviewOnStart = params.get('overview') === '1' || params.get('test') === 'overview';
+const touchDevice = navigator.maxTouchPoints > 0 || 'ontouchstart' in window;
+if (touchDevice) document.documentElement.classList.add('touch-device');
+
+for (const eventName of ['gesturestart', 'gesturechange', 'gestureend']) {
+  document.addEventListener(eventName, (event) => event.preventDefault(), { passive: false });
+}
+document.addEventListener('touchmove', (event) => {
+  if (event.touches.length > 1 && event.cancelable) event.preventDefault();
+}, { passive: false });
+
 window.addEventListener('error', (event) => {
   const message = event.error?.stack || event.message || 'unknown render error';
   document.body.dataset.qingyeError = message;
@@ -31,7 +44,8 @@ renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = T.P;
 
 const scene = new T.a();
-scene.background = new T.R(0x071522);
+scene.background = new T.C(0x263d47);
+scene.fog = { isFog: true, isFogExp2: false, color: new T.C(0x263d47), near: 980, far: 3000 };
 const camera = new T.b(54, innerWidth / Math.max(1, innerHeight), .2, 3600);
 const hemi = new T.H(0x8fb9db, 0x1b2519, 1.35);
 const ambient = new T.j(0x283a45, .42);
@@ -60,12 +74,19 @@ const state = {
   x: SPAWN.x,
   z: SPAWN.z,
   yaw: SPAWN.yaw,
-  pitch: -.18,
-  distance: 22,
+  yawTarget: SPAWN.yaw,
+  pitch: SPAWN.pitch,
+  pitchTarget: SPAWN.pitch,
+  distance: SPAWN.distance,
   overview: overviewOnStart,
   dragging: false,
+  dragPointerId: null,
   lastX: 0,
   lastY: 0,
+  joystickPointerId: null,
+  moveInput: { x: 0, y: 0, targetX: 0, targetY: 0, active: false },
+  jumpOffset: 0,
+  jumpVelocity: 0,
   keys: new Set(),
   fps: 0,
   lastFrame: performance.now(),
@@ -139,7 +160,7 @@ function setCameraFromState() {
     camera.lookAt(0, 35, 0);
     return;
   }
-  const eyeY = sampler.heightAt(state.x, state.z) + 4.6;
+  const eyeY = sampler.heightAt(state.x, state.z) + 5.2 + state.jumpOffset;
   const lookDistance = state.distance;
   const target = new T.V(state.x, eyeY - 1.3, state.z);
   const horizontal = Math.cos(state.pitch) * lookDistance;
@@ -147,21 +168,95 @@ function setCameraFromState() {
   camera.lookAt(target);
 }
 
+function shortestAngleDelta(target, current) {
+  return ((target - current + Math.PI) % (Math.PI * 2)) - Math.PI;
+}
+
+function updateLookSmoothing(delta) {
+  const smoothing = 1 - Math.exp(-delta * 14);
+  state.yaw += shortestAngleDelta(state.yawTarget, state.yaw) * smoothing;
+  state.pitch += (state.pitchTarget - state.pitch) * smoothing;
+}
+
+function updateMoveInput(delta) {
+  const smoothing = 1 - Math.exp(-delta * 18);
+  state.moveInput.x += (state.moveInput.targetX - state.moveInput.x) * smoothing;
+  state.moveInput.y += (state.moveInput.targetY - state.moveInput.y) * smoothing;
+}
+
 function updateInput(delta) {
+  updateMoveInput(delta);
   if (state.overview) return;
-  const forward = (state.keys.has('KeyW') || state.keys.has('ArrowUp') ? 1 : 0) - (state.keys.has('KeyS') || state.keys.has('ArrowDown') ? 1 : 0);
-  const strafe = (state.keys.has('KeyD') || state.keys.has('ArrowRight') ? 1 : 0) - (state.keys.has('KeyA') || state.keys.has('ArrowLeft') ? 1 : 0);
+  const keyboardForward = (state.keys.has('KeyW') || state.keys.has('ArrowUp') ? 1 : 0) - (state.keys.has('KeyS') || state.keys.has('ArrowDown') ? 1 : 0);
+  const keyboardStrafe = (state.keys.has('KeyD') || state.keys.has('ArrowRight') ? 1 : 0) - (state.keys.has('KeyA') || state.keys.has('ArrowLeft') ? 1 : 0);
+  const forward = keyboardForward + state.moveInput.y;
+  const strafe = keyboardStrafe + state.moveInput.x;
   const length = Math.hypot(forward, strafe) || 1;
-  const speed = state.keys.has('ShiftLeft') || state.keys.has('ShiftRight') ? 26 : 13;
+  const joystickMagnitude = Math.min(1, Math.hypot(state.moveInput.x, state.moveInput.y));
+  const keyboardSprint = state.keys.has('ShiftLeft') || state.keys.has('ShiftRight');
+  const speed = keyboardSprint ? 26 : (state.moveInput.active ? 11 + joystickMagnitude * 17 : 13);
   state.x += ((-Math.sin(state.yaw) * forward + Math.cos(state.yaw) * strafe) / length) * speed * delta;
   state.z += ((-Math.cos(state.yaw) * forward - Math.sin(state.yaw) * strafe) / length) * speed * delta;
   state.x = Math.max(-HALF_WORLD + 12, Math.min(HALF_WORLD - 12, state.x));
   state.z = Math.max(-HALF_WORLD + 12, Math.min(HALF_WORLD - 12, state.z));
 }
 
+function triggerJump() {
+  if (state.jumpOffset <= .01) state.jumpVelocity = 8.2;
+}
+
+function updateJump(delta) {
+  if (state.jumpOffset <= 0 && state.jumpVelocity <= 0) return;
+  state.jumpVelocity -= 20 * delta;
+  state.jumpOffset = Math.max(0, state.jumpOffset + state.jumpVelocity * delta);
+  if (state.jumpOffset === 0) state.jumpVelocity = 0;
+}
+
+function setOverview(enabled) {
+  state.overview = enabled;
+  scheduler.setOverview(enabled);
+}
+
+function resetToSpawn() {
+  state.x = SPAWN.x;
+  state.z = SPAWN.z;
+  state.yaw = SPAWN.yaw;
+  state.yawTarget = SPAWN.yaw;
+  state.pitch = SPAWN.pitch;
+  state.pitchTarget = SPAWN.pitch;
+  state.jumpOffset = 0;
+  state.jumpVelocity = 0;
+  setOverview(false);
+}
+
+function updateJoystick(event) {
+  const rect = joystickBase.getBoundingClientRect();
+  const maxRadius = Math.max(1, rect.width * .5 - 14);
+  const dx = event.clientX - (rect.left + rect.width * .5);
+  const dy = event.clientY - (rect.top + rect.height * .5);
+  const distance = Math.hypot(dx, dy);
+  const scale = distance > maxRadius ? maxRadius / distance : 1;
+  const clampedX = dx * scale;
+  const clampedY = dy * scale;
+  state.moveInput.targetX = clampedX / maxRadius;
+  state.moveInput.targetY = -clampedY / maxRadius;
+  state.moveInput.active = true;
+  joystickKnob.style.transform = `translate3d(${clampedX}px, ${clampedY}px, 0)`;
+}
+
+function releaseJoystick(event) {
+  if (event.pointerId !== state.joystickPointerId) return;
+  state.joystickPointerId = null;
+  state.moveInput.targetX = 0;
+  state.moveInput.targetY = 0;
+  state.moveInput.active = false;
+  joystickKnob.style.transform = 'translate3d(0, 0, 0)';
+  joystickArea.releasePointerCapture?.(event.pointerId);
+}
+
 function updateHud() {
   const stats = scheduler.stats;
-  chunkElement.textContent = `区块 ${stats.loaded} / ${CHUNK_COUNT}`;
+  chunkElement.textContent = `视野内活跃区块 ${stats.loaded} / 全图 ${CHUNK_COUNT}（移动时按需流式加载）`;
   lodElement.textContent = `LOD ${stats.lodCounts.join(' · ')}`;
   seasonElement.textContent = season.season === 'winter' ? '冬季接口 · 积雪预留' : '秋季接口 · 红黄叶预留';
   const region = regionAt(state.x, state.z);
@@ -177,25 +272,64 @@ function onResize() {
 }
 
 function onKeyDown(event) {
+  if (event.code === 'Space' || event.code.startsWith('Arrow')) event.preventDefault();
   state.keys.add(event.code);
-  if (event.code === 'KeyO' && !event.repeat) { state.overview = !state.overview; scheduler.setOverview(state.overview); }
-  if (event.code === 'KeyR' && !event.repeat) { state.overview = false; state.x = SPAWN.x; state.z = SPAWN.z; state.yaw = SPAWN.yaw; scheduler.setOverview(false); }
+  if (event.code === 'Space' && !event.repeat) triggerJump();
+  if (event.code === 'KeyO' && !event.repeat) setOverview(!state.overview);
+  if (event.code === 'KeyR' && !event.repeat) resetToSpawn();
   if (event.code === 'Digit1') season.setSeason('autumn');
   if (event.code === 'Digit2') season.setSeason('winter');
 }
 
 window.addEventListener('keydown', onKeyDown);
 window.addEventListener('keyup', (event) => state.keys.delete(event.code));
-window.addEventListener('blur', () => state.keys.clear());
-canvas.addEventListener('pointerdown', (event) => { state.dragging = true; state.lastX = event.clientX; state.lastY = event.clientY; canvas.setPointerCapture(event.pointerId); });
+window.addEventListener('blur', () => {
+  state.keys.clear();
+  state.dragging = false;
+  state.moveInput.targetX = 0;
+  state.moveInput.targetY = 0;
+  state.moveInput.active = false;
+  if (joystickKnob) joystickKnob.style.transform = 'translate3d(0, 0, 0)';
+});
+canvas.addEventListener('pointerdown', (event) => {
+  if (event.pointerType === 'touch' && event.clientX < innerWidth * .45) return;
+  state.dragging = true;
+  state.dragPointerId = event.pointerId;
+  state.lastX = event.clientX;
+  state.lastY = event.clientY;
+  canvas.setPointerCapture(event.pointerId);
+});
 canvas.addEventListener('pointermove', (event) => {
-  if (!state.dragging || state.overview) return;
-  state.yaw -= (event.clientX - state.lastX) * .004;
-  state.pitch = Math.max(-.9, Math.min(.5, state.pitch - (event.clientY - state.lastY) * .003));
+  if (!state.dragging || state.dragPointerId !== event.pointerId || state.overview) return;
+  state.yawTarget -= (event.clientX - state.lastX) * .004;
+  state.pitchTarget = Math.max(-1.05, Math.min(.6, state.pitchTarget + (event.clientY - state.lastY) * .003));
   state.lastX = event.clientX; state.lastY = event.clientY;
 });
-canvas.addEventListener('pointerup', (event) => { state.dragging = false; canvas.releasePointerCapture?.(event.pointerId); });
-canvas.addEventListener('pointercancel', () => { state.dragging = false; });
+canvas.addEventListener('pointerup', (event) => { if (event.pointerId === state.dragPointerId) { state.dragging = false; state.dragPointerId = null; canvas.releasePointerCapture?.(event.pointerId); } });
+canvas.addEventListener('pointercancel', (event) => { if (event.pointerId === state.dragPointerId) { state.dragging = false; state.dragPointerId = null; } });
+if (joystickArea && joystickBase && joystickKnob) {
+  joystickArea.addEventListener('pointerdown', (event) => {
+    event.preventDefault(); event.stopPropagation();
+    state.joystickPointerId = event.pointerId;
+    joystickArea.setPointerCapture(event.pointerId);
+    updateJoystick(event);
+  });
+  joystickArea.addEventListener('pointermove', (event) => {
+    if (event.pointerId !== state.joystickPointerId) return;
+    event.preventDefault(); event.stopPropagation(); updateJoystick(event);
+  });
+  joystickArea.addEventListener('pointerup', releaseJoystick);
+  joystickArea.addEventListener('pointercancel', releaseJoystick);
+}
+for (const button of document.querySelectorAll('[data-action]')) {
+  button.addEventListener('pointerdown', (event) => event.stopPropagation());
+  button.addEventListener('click', (event) => {
+    event.preventDefault(); event.stopPropagation();
+    if (button.dataset.action === 'jump') triggerJump();
+    if (button.dataset.action === 'overview') setOverview(!state.overview);
+    if (button.dataset.action === 'reset') resetToSpawn();
+  });
+}
 window.addEventListener('resize', onResize);
 
 addWaterReservation();
@@ -226,6 +360,8 @@ function frame(now) {
   state.fps = state.frameSamples.length;
   accumulator += delta;
   updateInput(delta);
+  updateJump(delta);
+  updateLookSmoothing(delta);
   if (accumulator > .12 || state.overview) {
     scheduler.update(state.x, state.z);
     accumulator = 0;

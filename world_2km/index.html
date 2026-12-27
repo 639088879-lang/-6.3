@@ -2,7 +2,7 @@
 <html lang="zh-CN">
   <head>
     <meta charset="utf-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
     <meta name="theme-color" content="#081521">
     <title>青野·漫游 · 2×2km 基础世界</title>
     <link rel="stylesheet" href="./styles.css">
@@ -15,7 +15,7 @@
         <h1>青野·漫游</h1>
         <p id="world-status">正在构建 2×2km 山地世界…</p>
         <div class="stats">
-          <span id="chunk-stat">区块 -- / 400</span>
+          <span id="chunk-stat">视野内活跃区块 -- / 全图 400（移动时按需流式加载）</span>
           <span id="lod-stat">LOD --</span>
           <span id="season-stat">秋季预留</span>
         </div>
@@ -28,8 +28,24 @@
         <span><i class="swatch orchard"></i>山脚果树林</span>
         <span><i class="swatch water"></i>第三阶段水系坑位</span>
       </div>
-      <div class="help">WASD / 方向键移动 · 鼠标拖动视角 · O 俯瞰布局 · R 回到山顶小屋</div>
+      <div class="help">WASD / 方向键移动 · 鼠标拖动视角 · 触屏右侧滑动看向 · O 俯瞰布局 · R 回到山顶小屋</div>
     </main>
+    <aside class="touch-controls" id="touch-controls" aria-label="iPad 触屏操控">
+      <div class="joystick-area" id="joystick-area" aria-label="移动摇杆">
+        <div class="joystick-base" id="joystick-base">
+          <div class="joystick-knob" id="joystick-knob"></div>
+        </div>
+        <span class="joystick-label">移动</span>
+      </div>
+      <div class="touch-actions" aria-label="场景操作">
+        <button class="touch-button touch-button-primary" type="button" data-action="jump">跳跃</button>
+        <button class="touch-button" type="button" data-action="overview">俯瞰布局</button>
+        <button class="touch-button" type="button" data-action="reset">回到出生点</button>
+        <button class="touch-button touch-button-reserved" type="button" disabled>互动</button>
+        <button class="touch-button touch-button-reserved" type="button" disabled>上 / 下车</button>
+        <button class="touch-button touch-button-reserved" type="button" disabled>第一 / 第三人称</button>
+      </div>
+    </aside>
     <script type="module" src="./src/main.js"></script>
   </body>
 </html>
