@@ -1,0 +1,2161 @@
+{
+  "generatedAt": "2026-12-27T09:55:08.090Z",
+  "root": "/workspaces/-6.3/staging_inspect",
+  "resourceCount": 31,
+  "resources": [
+    {
+      "file": "index.html",
+      "mediaType": "text/html",
+      "bytes": 1103,
+      "gzipBytes": 551,
+      "gzipRatio": 0.4995
+    },
+    {
+      "file": "assets/cc0/models/hiker-opt.glb",
+      "mediaType": "model/gltf-binary",
+      "bytes": 1103,
+      "gzipBytes": 551,
+      "gzipRatio": 0.4995
+    },
+    {
+      "file": "assets/cc0/models/trees/fir_tree_a_lod0.glb",
+      "mediaType": "model/gltf-binary",
+      "bytes": 1778792,
+      "gzipBytes": 1331702,
+      "gzipRatio": 0.7487
+    },
+    {
+      "file": "assets/cc0/models/trees/fir_tree_a_lod1.glb",
+      "mediaType": "model/gltf-binary",
+      "bytes": 1444788,
+      "gzipBytes": 1231769,
+      "gzipRatio": 0.8526
+    },
+    {
+      "file": "assets/cc0/models/trees/fir_tree_b_lod0.glb",
+      "mediaType": "model/gltf-binary",
+      "bytes": 1427348,
+      "gzipBytes": 1188369,
+      "gzipRatio": 0.8326
+    },
+    {
+      "file": "assets/cc0/models/trees/fir_tree_b_lod1.glb",
+      "mediaType": "model/gltf-binary",
+      "bytes": 1239344,
+      "gzipBytes": 1131223,
+      "gzipRatio": 0.9128
+    },
+    {
+      "file": "assets/cc0/models/trees/island_tree_02_lod0.glb",
+      "mediaType": "model/gltf-binary",
+      "bytes": 4871472,
+      "gzipBytes": 2929445,
+      "gzipRatio": 0.6013
+    },
+    {
+      "file": "assets/cc0/models/trees/island_tree_02_lod1.glb",
+      "mediaType": "model/gltf-binary",
+      "bytes": 2686884,
+      "gzipBytes": 2112597,
+      "gzipRatio": 0.7863
+    },
+    {
+      "file": "assets/cc0/models/trees/island_tree_03_lod0.glb",
+      "mediaType": "model/gltf-binary",
+      "bytes": 4622284,
+      "gzipBytes": 2771565,
+      "gzipRatio": 0.5996
+    },
+    {
+      "file": "assets/cc0/models/trees/island_tree_03_lod1.glb",
+      "mediaType": "model/gltf-binary",
+      "bytes": 2430112,
+      "gzipBytes": 1955084,
+      "gzipRatio": 0.8045
+    },
+    {
+      "file": "assets/cc0/rice_scan/rice_leaf_scan_diff.jpg",
+      "mediaType": "image/jpeg",
+      "bytes": 13854,
+      "gzipBytes": 13657,
+      "gzipRatio": 0.9858
+    },
+    {
+      "file": "assets/cc0/rice_scan/rice_lod0.glb",
+      "mediaType": "model/gltf-binary",
+      "bytes": 1418580,
+      "gzipBytes": 1241688,
+      "gzipRatio": 0.8753
+    },
+    {
+      "file": "assets/cc0/rice_scan/rice_lod1.glb",
+      "mediaType": "model/gltf-binary",
+      "bytes": 954628,
+      "gzipBytes": 905568,
+      "gzipRatio": 0.9486
+    },
+    {
+      "file": "assets/cc0/rice_scan/rice_lod2_billboard.png",
+      "mediaType": "image/png",
+      "bytes": 108095,
+      "gzipBytes": 107570,
+      "gzipRatio": 0.9951
+    },
+    {
+      "file": "assets/cc0/textures/cliff/diff.jpg",
+      "mediaType": "image/jpeg",
+      "bytes": 227237,
+      "gzipBytes": 227277,
+      "gzipRatio": 1.0002
+    },
+    {
+      "file": "assets/cc0/textures/dirt_path_acg/diff.jpg",
+      "mediaType": "image/jpeg",
+      "bytes": 144284,
+      "gzipBytes": 144296,
+      "gzipRatio": 1.0001
+    },
+    {
+      "file": "assets/cc0/textures/dirt_path_acg/nor_gl.jpg",
+      "mediaType": "image/jpeg",
+      "bytes": 142777,
+      "gzipBytes": 142772,
+      "gzipRatio": 1
+    },
+    {
+      "file": "assets/cc0/textures/grass/diff.jpg",
+      "mediaType": "image/jpeg",
+      "bytes": 341762,
+      "gzipBytes": 341760,
+      "gzipRatio": 1
+    },
+    {
+      "file": "assets/cc0/textures/grass/nor_gl.jpg",
+      "mediaType": "image/jpeg",
+      "bytes": 449558,
+      "gzipBytes": 449551,
+      "gzipRatio": 1
+    },
+    {
+      "file": "assets/cc0/textures/mountain_rock/diff.jpg",
+      "mediaType": "image/jpeg",
+      "bytes": 284798,
+      "gzipBytes": 284850,
+      "gzipRatio": 1.0002
+    },
+    {
+      "file": "assets/cc0/textures/mountain_rock/nor_gl.jpg",
+      "mediaType": "image/jpeg",
+      "bytes": 281472,
+      "gzipBytes": 281547,
+      "gzipRatio": 1.0003
+    },
+    {
+      "file": "assets/cc0/textures/road_2k/arm.jpg",
+      "mediaType": "image/jpeg",
+      "bytes": 778081,
+      "gzipBytes": 774622,
+      "gzipRatio": 0.9956
+    },
+    {
+      "file": "assets/cc0/textures/road_2k/diff.jpg",
+      "mediaType": "image/jpeg",
+      "bytes": 1555807,
+      "gzipBytes": 1555256,
+      "gzipRatio": 0.9996
+    },
+    {
+      "file": "assets/cc0/textures/road_2k/nor_gl.jpg",
+      "mediaType": "image/jpeg",
+      "bytes": 1926367,
+      "gzipBytes": 1926546,
+      "gzipRatio": 1.0001
+    },
+    {
+      "file": "assets/cc0/textures/ruts/nor_gl.jpg",
+      "mediaType": "image/jpeg",
+      "bytes": 367174,
+      "gzipBytes": 367259,
+      "gzipRatio": 1.0002
+    },
+    {
+      "file": "assets/cc0/textures/stone_steps/arm.jpg",
+      "mediaType": "image/jpeg",
+      "bytes": 3354292,
+      "gzipBytes": 3348811,
+      "gzipRatio": 0.9984
+    },
+    {
+      "file": "assets/cc0/textures/stone_steps/diff.jpg",
+      "mediaType": "image/jpeg",
+      "bytes": 3569941,
+      "gzipBytes": 3555789,
+      "gzipRatio": 0.996
+    },
+    {
+      "file": "assets/cc0/textures/stone_steps/nor_gl.jpg",
+      "mediaType": "image/jpeg",
+      "bytes": 3947495,
+      "gzipBytes": 3941862,
+      "gzipRatio": 0.9986
+    },
+    {
+      "file": "assets/index-Bd-cW3ci.css",
+      "mediaType": "text/css",
+      "bytes": 7453,
+      "gzipBytes": 2220,
+      "gzipRatio": 0.2979
+    },
+    {
+      "file": "assets/index-Go41YosC.js",
+      "mediaType": "text/javascript",
+      "bytes": 255171,
+      "gzipBytes": 76845,
+      "gzipRatio": 0.3012
+    },
+    {
+      "file": "assets/three-DXfBzlfD.js",
+      "mediaType": "text/javascript",
+      "bytes": 534903,
+      "gzipBytes": 134339,
+      "gzipRatio": 0.2511
+    }
+  ],
+  "rankings": {
+    "raw": [
+      {
+        "file": "assets/cc0/models/trees/island_tree_02_lod0.glb",
+        "mediaType": "model/gltf-binary",
+        "bytes": 4871472,
+        "gzipBytes": 2929445,
+        "gzipRatio": 0.6013
+      },
+      {
+        "file": "assets/cc0/models/trees/island_tree_03_lod0.glb",
+        "mediaType": "model/gltf-binary",
+        "bytes": 4622284,
+        "gzipBytes": 2771565,
+        "gzipRatio": 0.5996
+      },
+      {
+        "file": "assets/cc0/textures/stone_steps/nor_gl.jpg",
+        "mediaType": "image/jpeg",
+        "bytes": 3947495,
+        "gzipBytes": 3941862,
+        "gzipRatio": 0.9986
+      },
+      {
+        "file": "assets/cc0/textures/stone_steps/diff.jpg",
+        "mediaType": "image/jpeg",
+        "bytes": 3569941,
+        "gzipBytes": 3555789,
+        "gzipRatio": 0.996
+      },
+      {
+        "file": "assets/cc0/textures/stone_steps/arm.jpg",
+        "mediaType": "image/jpeg",
+        "bytes": 3354292,
+        "gzipBytes": 3348811,
+        "gzipRatio": 0.9984
+      },
+      {
+        "file": "assets/cc0/models/trees/island_tree_02_lod1.glb",
+        "mediaType": "model/gltf-binary",
+        "bytes": 2686884,
+        "gzipBytes": 2112597,
+        "gzipRatio": 0.7863
+      },
+      {
+        "file": "assets/cc0/models/trees/island_tree_03_lod1.glb",
+        "mediaType": "model/gltf-binary",
+        "bytes": 2430112,
+        "gzipBytes": 1955084,
+        "gzipRatio": 0.8045
+      },
+      {
+        "file": "assets/cc0/textures/road_2k/nor_gl.jpg",
+        "mediaType": "image/jpeg",
+        "bytes": 1926367,
+        "gzipBytes": 1926546,
+        "gzipRatio": 1.0001
+      },
+      {
+        "file": "assets/cc0/models/trees/fir_tree_a_lod0.glb",
+        "mediaType": "model/gltf-binary",
+        "bytes": 1778792,
+        "gzipBytes": 1331702,
+        "gzipRatio": 0.7487
+      },
+      {
+        "file": "assets/cc0/textures/road_2k/diff.jpg",
+        "mediaType": "image/jpeg",
+        "bytes": 1555807,
+        "gzipBytes": 1555256,
+        "gzipRatio": 0.9996
+      },
+      {
+        "file": "assets/cc0/models/trees/fir_tree_a_lod1.glb",
+        "mediaType": "model/gltf-binary",
+        "bytes": 1444788,
+        "gzipBytes": 1231769,
+        "gzipRatio": 0.8526
+      },
+      {
+        "file": "assets/cc0/models/trees/fir_tree_b_lod0.glb",
+        "mediaType": "model/gltf-binary",
+        "bytes": 1427348,
+        "gzipBytes": 1188369,
+        "gzipRatio": 0.8326
+      },
+      {
+        "file": "assets/cc0/rice_scan/rice_lod0.glb",
+        "mediaType": "model/gltf-binary",
+        "bytes": 1418580,
+        "gzipBytes": 1241688,
+        "gzipRatio": 0.8753
+      },
+      {
+        "file": "assets/cc0/models/trees/fir_tree_b_lod1.glb",
+        "mediaType": "model/gltf-binary",
+        "bytes": 1239344,
+        "gzipBytes": 1131223,
+        "gzipRatio": 0.9128
+      },
+      {
+        "file": "assets/cc0/rice_scan/rice_lod1.glb",
+        "mediaType": "model/gltf-binary",
+        "bytes": 954628,
+        "gzipBytes": 905568,
+        "gzipRatio": 0.9486
+      },
+      {
+        "file": "assets/cc0/textures/road_2k/arm.jpg",
+        "mediaType": "image/jpeg",
+        "bytes": 778081,
+        "gzipBytes": 774622,
+        "gzipRatio": 0.9956
+      },
+      {
+        "file": "assets/three-DXfBzlfD.js",
+        "mediaType": "text/javascript",
+        "bytes": 534903,
+        "gzipBytes": 134339,
+        "gzipRatio": 0.2511
+      },
+      {
+        "file": "assets/cc0/textures/grass/nor_gl.jpg",
+        "mediaType": "image/jpeg",
+        "bytes": 449558,
+        "gzipBytes": 449551,
+        "gzipRatio": 1
+      },
+      {
+        "file": "assets/cc0/textures/ruts/nor_gl.jpg",
+        "mediaType": "image/jpeg",
+        "bytes": 367174,
+        "gzipBytes": 367259,
+        "gzipRatio": 1.0002
+      },
+      {
+        "file": "assets/cc0/textures/grass/diff.jpg",
+        "mediaType": "image/jpeg",
+        "bytes": 341762,
+        "gzipBytes": 341760,
+        "gzipRatio": 1
+      },
+      {
+        "file": "assets/cc0/textures/mountain_rock/diff.jpg",
+        "mediaType": "image/jpeg",
+        "bytes": 284798,
+        "gzipBytes": 284850,
+        "gzipRatio": 1.0002
+      },
+      {
+        "file": "assets/cc0/textures/mountain_rock/nor_gl.jpg",
+        "mediaType": "image/jpeg",
+        "bytes": 281472,
+        "gzipBytes": 281547,
+        "gzipRatio": 1.0003
+      },
+      {
+        "file": "assets/index-Go41YosC.js",
+        "mediaType": "text/javascript",
+        "bytes": 255171,
+        "gzipBytes": 76845,
+        "gzipRatio": 0.3012
+      },
+      {
+        "file": "assets/cc0/textures/cliff/diff.jpg",
+        "mediaType": "image/jpeg",
+        "bytes": 227237,
+        "gzipBytes": 227277,
+        "gzipRatio": 1.0002
+      },
+      {
+        "file": "assets/cc0/textures/dirt_path_acg/diff.jpg",
+        "mediaType": "image/jpeg",
+        "bytes": 144284,
+        "gzipBytes": 144296,
+        "gzipRatio": 1.0001
+      },
+      {
+        "file": "assets/cc0/textures/dirt_path_acg/nor_gl.jpg",
+        "mediaType": "image/jpeg",
+        "bytes": 142777,
+        "gzipBytes": 142772,
+        "gzipRatio": 1
+      },
+      {
+        "file": "assets/cc0/rice_scan/rice_lod2_billboard.png",
+        "mediaType": "image/png",
+        "bytes": 108095,
+        "gzipBytes": 107570,
+        "gzipRatio": 0.9951
+      },
+      {
+        "file": "assets/cc0/rice_scan/rice_leaf_scan_diff.jpg",
+        "mediaType": "image/jpeg",
+        "bytes": 13854,
+        "gzipBytes": 13657,
+        "gzipRatio": 0.9858
+      },
+      {
+        "file": "assets/index-Bd-cW3ci.css",
+        "mediaType": "text/css",
+        "bytes": 7453,
+        "gzipBytes": 2220,
+        "gzipRatio": 0.2979
+      },
+      {
+        "file": "index.html",
+        "mediaType": "text/html",
+        "bytes": 1103,
+        "gzipBytes": 551,
+        "gzipRatio": 0.4995
+      },
+      {
+        "file": "assets/cc0/models/hiker-opt.glb",
+        "mediaType": "model/gltf-binary",
+        "bytes": 1103,
+        "gzipBytes": 551,
+        "gzipRatio": 0.4995
+      }
+    ],
+    "gzip": [
+      {
+        "file": "assets/cc0/textures/stone_steps/nor_gl.jpg",
+        "mediaType": "image/jpeg",
+        "bytes": 3947495,
+        "gzipBytes": 3941862,
+        "gzipRatio": 0.9986
+      },
+      {
+        "file": "assets/cc0/textures/stone_steps/diff.jpg",
+        "mediaType": "image/jpeg",
+        "bytes": 3569941,
+        "gzipBytes": 3555789,
+        "gzipRatio": 0.996
+      },
+      {
+        "file": "assets/cc0/textures/stone_steps/arm.jpg",
+        "mediaType": "image/jpeg",
+        "bytes": 3354292,
+        "gzipBytes": 3348811,
+        "gzipRatio": 0.9984
+      },
+      {
+        "file": "assets/cc0/models/trees/island_tree_02_lod0.glb",
+        "mediaType": "model/gltf-binary",
+        "bytes": 4871472,
+        "gzipBytes": 2929445,
+        "gzipRatio": 0.6013
+      },
+      {
+        "file": "assets/cc0/models/trees/island_tree_03_lod0.glb",
+        "mediaType": "model/gltf-binary",
+        "bytes": 4622284,
+        "gzipBytes": 2771565,
+        "gzipRatio": 0.5996
+      },
+      {
+        "file": "assets/cc0/models/trees/island_tree_02_lod1.glb",
+        "mediaType": "model/gltf-binary",
+        "bytes": 2686884,
+        "gzipBytes": 2112597,
+        "gzipRatio": 0.7863
+      },
+      {
+        "file": "assets/cc0/models/trees/island_tree_03_lod1.glb",
+        "mediaType": "model/gltf-binary",
+        "bytes": 2430112,
+        "gzipBytes": 1955084,
+        "gzipRatio": 0.8045
+      },
+      {
+        "file": "assets/cc0/textures/road_2k/nor_gl.jpg",
+        "mediaType": "image/jpeg",
+        "bytes": 1926367,
+        "gzipBytes": 1926546,
+        "gzipRatio": 1.0001
+      },
+      {
+        "file": "assets/cc0/textures/road_2k/diff.jpg",
+        "mediaType": "image/jpeg",
+        "bytes": 1555807,
+        "gzipBytes": 1555256,
+        "gzipRatio": 0.9996
+      },
+      {
+        "file": "assets/cc0/models/trees/fir_tree_a_lod0.glb",
+        "mediaType": "model/gltf-binary",
+        "bytes": 1778792,
+        "gzipBytes": 1331702,
+        "gzipRatio": 0.7487
+      },
+      {
+        "file": "assets/cc0/rice_scan/rice_lod0.glb",
+        "mediaType": "model/gltf-binary",
+        "bytes": 1418580,
+        "gzipBytes": 1241688,
+        "gzipRatio": 0.8753
+      },
+      {
+        "file": "assets/cc0/models/trees/fir_tree_a_lod1.glb",
+        "mediaType": "model/gltf-binary",
+        "bytes": 1444788,
+        "gzipBytes": 1231769,
+        "gzipRatio": 0.8526
+      },
+      {
+        "file": "assets/cc0/models/trees/fir_tree_b_lod0.glb",
+        "mediaType": "model/gltf-binary",
+        "bytes": 1427348,
+        "gzipBytes": 1188369,
+        "gzipRatio": 0.8326
+      },
+      {
+        "file": "assets/cc0/models/trees/fir_tree_b_lod1.glb",
+        "mediaType": "model/gltf-binary",
+        "bytes": 1239344,
+        "gzipBytes": 1131223,
+        "gzipRatio": 0.9128
+      },
+      {
+        "file": "assets/cc0/rice_scan/rice_lod1.glb",
+        "mediaType": "model/gltf-binary",
+        "bytes": 954628,
+        "gzipBytes": 905568,
+        "gzipRatio": 0.9486
+      },
+      {
+        "file": "assets/cc0/textures/road_2k/arm.jpg",
+        "mediaType": "image/jpeg",
+        "bytes": 778081,
+        "gzipBytes": 774622,
+        "gzipRatio": 0.9956
+      },
+      {
+        "file": "assets/cc0/textures/grass/nor_gl.jpg",
+        "mediaType": "image/jpeg",
+        "bytes": 449558,
+        "gzipBytes": 449551,
+        "gzipRatio": 1
+      },
+      {
+        "file": "assets/cc0/textures/ruts/nor_gl.jpg",
+        "mediaType": "image/jpeg",
+        "bytes": 367174,
+        "gzipBytes": 367259,
+        "gzipRatio": 1.0002
+      },
+      {
+        "file": "assets/cc0/textures/grass/diff.jpg",
+        "mediaType": "image/jpeg",
+        "bytes": 341762,
+        "gzipBytes": 341760,
+        "gzipRatio": 1
+      },
+      {
+        "file": "assets/cc0/textures/mountain_rock/diff.jpg",
+        "mediaType": "image/jpeg",
+        "bytes": 284798,
+        "gzipBytes": 284850,
+        "gzipRatio": 1.0002
+      },
+      {
+        "file": "assets/cc0/textures/mountain_rock/nor_gl.jpg",
+        "mediaType": "image/jpeg",
+        "bytes": 281472,
+        "gzipBytes": 281547,
+        "gzipRatio": 1.0003
+      },
+      {
+        "file": "assets/cc0/textures/cliff/diff.jpg",
+        "mediaType": "image/jpeg",
+        "bytes": 227237,
+        "gzipBytes": 227277,
+        "gzipRatio": 1.0002
+      },
+      {
+        "file": "assets/cc0/textures/dirt_path_acg/diff.jpg",
+        "mediaType": "image/jpeg",
+        "bytes": 144284,
+        "gzipBytes": 144296,
+        "gzipRatio": 1.0001
+      },
+      {
+        "file": "assets/cc0/textures/dirt_path_acg/nor_gl.jpg",
+        "mediaType": "image/jpeg",
+        "bytes": 142777,
+        "gzipBytes": 142772,
+        "gzipRatio": 1
+      },
+      {
+        "file": "assets/three-DXfBzlfD.js",
+        "mediaType": "text/javascript",
+        "bytes": 534903,
+        "gzipBytes": 134339,
+        "gzipRatio": 0.2511
+      },
+      {
+        "file": "assets/cc0/rice_scan/rice_lod2_billboard.png",
+        "mediaType": "image/png",
+        "bytes": 108095,
+        "gzipBytes": 107570,
+        "gzipRatio": 0.9951
+      },
+      {
+        "file": "assets/index-Go41YosC.js",
+        "mediaType": "text/javascript",
+        "bytes": 255171,
+        "gzipBytes": 76845,
+        "gzipRatio": 0.3012
+      },
+      {
+        "file": "assets/cc0/rice_scan/rice_leaf_scan_diff.jpg",
+        "mediaType": "image/jpeg",
+        "bytes": 13854,
+        "gzipBytes": 13657,
+        "gzipRatio": 0.9858
+      },
+      {
+        "file": "assets/index-Bd-cW3ci.css",
+        "mediaType": "text/css",
+        "bytes": 7453,
+        "gzipBytes": 2220,
+        "gzipRatio": 0.2979
+      },
+      {
+        "file": "index.html",
+        "mediaType": "text/html",
+        "bytes": 1103,
+        "gzipBytes": 551,
+        "gzipRatio": 0.4995
+      },
+      {
+        "file": "assets/cc0/models/hiker-opt.glb",
+        "mediaType": "model/gltf-binary",
+        "bytes": 1103,
+        "gzipBytes": 551,
+        "gzipRatio": 0.4995
+      }
+    ]
+  },
+  "sourceMaps": {
+    "mapFiles": [],
+    "referenced": [],
+    "hasSourceMaps": false,
+    "jsFiles": [
+      "assets/index-Go41YosC.js",
+      "assets/three-DXfBzlfD.js"
+    ],
+    "cssFiles": [
+      "assets/index-Bd-cW3ci.css"
+    ],
+    "moduleScripts": [
+      "./assets/index-Go41YosC.js"
+    ],
+    "preloadScripts": [
+      "./assets/three-DXfBzlfD.js"
+    ],
+    "likelyBundled": true
+  },
+  "glbs": [
+    {
+      "file": "assets/cc0/models/hiker-opt.glb",
+      "bytes": 1103,
+      "ok": false,
+      "error": "missing glTF magic header"
+    },
+    {
+      "file": "assets/cc0/models/trees/fir_tree_a_lod0.glb",
+      "bytes": 1778792,
+      "ok": true,
+      "version": 2,
+      "declaredLength": 1778792,
+      "chunks": [
+        {
+          "type": "JSON",
+          "bytes": 2940
+        },
+        {
+          "type": "BIN\u0000",
+          "bytes": 1775824
+        }
+      ],
+      "meshes": 2,
+      "primitives": 2,
+      "vertices": 14337,
+      "triangles": 13310,
+      "materials": [
+        {
+          "index": 0,
+          "name": "Bark",
+          "alphaMode": "OPAQUE",
+          "doubleSided": false
+        },
+        {
+          "index": 1,
+          "name": "Leaves",
+          "alphaMode": "MASK",
+          "doubleSided": true
+        }
+      ],
+      "images": [
+        {
+          "index": 0,
+          "name": null,
+          "mimeType": "image/jpeg",
+          "embedded": true,
+          "bytes": 59831,
+          "width": 512,
+          "height": 512,
+          "format": "JPEG"
+        },
+        {
+          "index": 1,
+          "name": null,
+          "mimeType": "image/jpeg",
+          "embedded": true,
+          "bytes": 102412,
+          "width": 512,
+          "height": 512,
+          "format": "JPEG"
+        },
+        {
+          "index": 2,
+          "name": null,
+          "mimeType": "image/png",
+          "embedded": true,
+          "bytes": 833066,
+          "width": 1024,
+          "height": 1024,
+          "format": "PNG"
+        },
+        {
+          "index": 3,
+          "name": null,
+          "mimeType": "image/jpeg",
+          "embedded": true,
+          "bytes": 46326,
+          "width": 512,
+          "height": 512,
+          "format": "JPEG"
+        }
+      ],
+      "textures": [
+        {
+          "index": 0,
+          "source": 0,
+          "image": {
+            "index": 0,
+            "name": null,
+            "mimeType": "image/jpeg",
+            "embedded": true,
+            "bytes": 59831,
+            "width": 512,
+            "height": 512,
+            "format": "JPEG"
+          }
+        },
+        {
+          "index": 1,
+          "source": 1,
+          "image": {
+            "index": 1,
+            "name": null,
+            "mimeType": "image/jpeg",
+            "embedded": true,
+            "bytes": 102412,
+            "width": 512,
+            "height": 512,
+            "format": "JPEG"
+          }
+        },
+        {
+          "index": 2,
+          "source": 2,
+          "image": {
+            "index": 2,
+            "name": null,
+            "mimeType": "image/png",
+            "embedded": true,
+            "bytes": 833066,
+            "width": 1024,
+            "height": 1024,
+            "format": "PNG"
+          }
+        },
+        {
+          "index": 3,
+          "source": 3,
+          "image": {
+            "index": 3,
+            "name": null,
+            "mimeType": "image/jpeg",
+            "embedded": true,
+            "bytes": 46326,
+            "width": 512,
+            "height": 512,
+            "format": "JPEG"
+          }
+        }
+      ],
+      "extensionsUsed": [],
+      "extensionsRequired": [],
+      "compression": {
+        "draco": false,
+        "meshopt": false
+      }
+    },
+    {
+      "file": "assets/cc0/models/trees/fir_tree_a_lod1.glb",
+      "bytes": 1444788,
+      "ok": true,
+      "version": 2,
+      "declaredLength": 1444788,
+      "chunks": [
+        {
+          "type": "JSON",
+          "bytes": 2936
+        },
+        {
+          "type": "BIN\u0000",
+          "bytes": 1441824
+        }
+      ],
+      "meshes": 2,
+      "primitives": 2,
+      "vertices": 7657,
+      "triangles": 9970,
+      "materials": [
+        {
+          "index": 0,
+          "name": "Bark",
+          "alphaMode": "OPAQUE",
+          "doubleSided": false
+        },
+        {
+          "index": 1,
+          "name": "Leaves",
+          "alphaMode": "MASK",
+          "doubleSided": true
+        }
+      ],
+      "images": [
+        {
+          "index": 0,
+          "name": null,
+          "mimeType": "image/jpeg",
+          "embedded": true,
+          "bytes": 59831,
+          "width": 512,
+          "height": 512,
+          "format": "JPEG"
+        },
+        {
+          "index": 1,
+          "name": null,
+          "mimeType": "image/jpeg",
+          "embedded": true,
+          "bytes": 102412,
+          "width": 512,
+          "height": 512,
+          "format": "JPEG"
+        },
+        {
+          "index": 2,
+          "name": null,
+          "mimeType": "image/png",
+          "embedded": true,
+          "bytes": 833066,
+          "width": 1024,
+          "height": 1024,
+          "format": "PNG"
+        },
+        {
+          "index": 3,
+          "name": null,
+          "mimeType": "image/jpeg",
+          "embedded": true,
+          "bytes": 46326,
+          "width": 512,
+          "height": 512,
+          "format": "JPEG"
+        }
+      ],
+      "textures": [
+        {
+          "index": 0,
+          "source": 0,
+          "image": {
+            "index": 0,
+            "name": null,
+            "mimeType": "image/jpeg",
+            "embedded": true,
+            "bytes": 59831,
+            "width": 512,
+            "height": 512,
+            "format": "JPEG"
+          }
+        },
+        {
+          "index": 1,
+          "source": 1,
+          "image": {
+            "index": 1,
+            "name": null,
+            "mimeType": "image/jpeg",
+            "embedded": true,
+            "bytes": 102412,
+            "width": 512,
+            "height": 512,
+            "format": "JPEG"
+          }
+        },
+        {
+          "index": 2,
+          "source": 2,
+          "image": {
+            "index": 2,
+            "name": null,
+            "mimeType": "image/png",
+            "embedded": true,
+            "bytes": 833066,
+            "width": 1024,
+            "height": 1024,
+            "format": "PNG"
+          }
+        },
+        {
+          "index": 3,
+          "source": 3,
+          "image": {
+            "index": 3,
+            "name": null,
+            "mimeType": "image/jpeg",
+            "embedded": true,
+            "bytes": 46326,
+            "width": 512,
+            "height": 512,
+            "format": "JPEG"
+          }
+        }
+      ],
+      "extensionsUsed": [],
+      "extensionsRequired": [],
+      "compression": {
+        "draco": false,
+        "meshopt": false
+      }
+    },
+    {
+      "file": "assets/cc0/models/trees/fir_tree_b_lod0.glb",
+      "bytes": 1427348,
+      "ok": true,
+      "version": 2,
+      "declaredLength": 1427348,
+      "chunks": [
+        {
+          "type": "JSON",
+          "bytes": 2936
+        },
+        {
+          "type": "BIN\u0000",
+          "bytes": 1424384
+        }
+      ],
+      "meshes": 2,
+      "primitives": 2,
+      "vertices": 7541,
+      "triangles": 6402,
+      "materials": [
+        {
+          "index": 0,
+          "name": "Bark",
+          "alphaMode": "OPAQUE",
+          "doubleSided": false
+        },
+        {
+          "index": 1,
+          "name": "Leaves",
+          "alphaMode": "MASK",
+          "doubleSided": true
+        }
+      ],
+      "images": [
+        {
+          "index": 0,
+          "name": null,
+          "mimeType": "image/jpeg",
+          "embedded": true,
+          "bytes": 59831,
+          "width": 512,
+          "height": 512,
+          "format": "JPEG"
+        },
+        {
+          "index": 1,
+          "name": null,
+          "mimeType": "image/jpeg",
+          "embedded": true,
+          "bytes": 102412,
+          "width": 512,
+          "height": 512,
+          "format": "JPEG"
+        },
+        {
+          "index": 2,
+          "name": null,
+          "mimeType": "image/png",
+          "embedded": true,
+          "bytes": 833066,
+          "width": 1024,
+          "height": 1024,
+          "format": "PNG"
+        },
+        {
+          "index": 3,
+          "name": null,
+          "mimeType": "image/jpeg",
+          "embedded": true,
+          "bytes": 46326,
+          "width": 512,
+          "height": 512,
+          "format": "JPEG"
+        }
+      ],
+      "textures": [
+        {
+          "index": 0,
+          "source": 0,
+          "image": {
+            "index": 0,
+            "name": null,
+            "mimeType": "image/jpeg",
+            "embedded": true,
+            "bytes": 59831,
+            "width": 512,
+            "height": 512,
+            "format": "JPEG"
+          }
+        },
+        {
+          "index": 1,
+          "source": 1,
+          "image": {
+            "index": 1,
+            "name": null,
+            "mimeType": "image/jpeg",
+            "embedded": true,
+            "bytes": 102412,
+            "width": 512,
+            "height": 512,
+            "format": "JPEG"
+          }
+        },
+        {
+          "index": 2,
+          "source": 2,
+          "image": {
+            "index": 2,
+            "name": null,
+            "mimeType": "image/png",
+            "embedded": true,
+            "bytes": 833066,
+            "width": 1024,
+            "height": 1024,
+            "format": "PNG"
+          }
+        },
+        {
+          "index": 3,
+          "source": 3,
+          "image": {
+            "index": 3,
+            "name": null,
+            "mimeType": "image/jpeg",
+            "embedded": true,
+            "bytes": 46326,
+            "width": 512,
+            "height": 512,
+            "format": "JPEG"
+          }
+        }
+      ],
+      "extensionsUsed": [],
+      "extensionsRequired": [],
+      "compression": {
+        "draco": false,
+        "meshopt": false
+      }
+    },
+    {
+      "file": "assets/cc0/models/trees/fir_tree_b_lod1.glb",
+      "bytes": 1239344,
+      "ok": true,
+      "version": 2,
+      "declaredLength": 1239344,
+      "chunks": [
+        {
+          "type": "JSON",
+          "bytes": 2932
+        },
+        {
+          "type": "BIN\u0000",
+          "bytes": 1236384
+        }
+      ],
+      "meshes": 2,
+      "primitives": 2,
+      "vertices": 3781,
+      "triangles": 4522,
+      "materials": [
+        {
+          "index": 0,
+          "name": "Bark",
+          "alphaMode": "OPAQUE",
+          "doubleSided": false
+        },
+        {
+          "index": 1,
+          "name": "Leaves",
+          "alphaMode": "MASK",
+          "doubleSided": true
+        }
+      ],
+      "images": [
+        {
+          "index": 0,
+          "name": null,
+          "mimeType": "image/jpeg",
+          "embedded": true,
+          "bytes": 59831,
+          "width": 512,
+          "height": 512,
+          "format": "JPEG"
+        },
+        {
+          "index": 1,
+          "name": null,
+          "mimeType": "image/jpeg",
+          "embedded": true,
+          "bytes": 102412,
+          "width": 512,
+          "height": 512,
+          "format": "JPEG"
+        },
+        {
+          "index": 2,
+          "name": null,
+          "mimeType": "image/png",
+          "embedded": true,
+          "bytes": 833066,
+          "width": 1024,
+          "height": 1024,
+          "format": "PNG"
+        },
+        {
+          "index": 3,
+          "name": null,
+          "mimeType": "image/jpeg",
+          "embedded": true,
+          "bytes": 46326,
+          "width": 512,
+          "height": 512,
+          "format": "JPEG"
+        }
+      ],
+      "textures": [
+        {
+          "index": 0,
+          "source": 0,
+          "image": {
+            "index": 0,
+            "name": null,
+            "mimeType": "image/jpeg",
+            "embedded": true,
+            "bytes": 59831,
+            "width": 512,
+            "height": 512,
+            "format": "JPEG"
+          }
+        },
+        {
+          "index": 1,
+          "source": 1,
+          "image": {
+            "index": 1,
+            "name": null,
+            "mimeType": "image/jpeg",
+            "embedded": true,
+            "bytes": 102412,
+            "width": 512,
+            "height": 512,
+            "format": "JPEG"
+          }
+        },
+        {
+          "index": 2,
+          "source": 2,
+          "image": {
+            "index": 2,
+            "name": null,
+            "mimeType": "image/png",
+            "embedded": true,
+            "bytes": 833066,
+            "width": 1024,
+            "height": 1024,
+            "format": "PNG"
+          }
+        },
+        {
+          "index": 3,
+          "source": 3,
+          "image": {
+            "index": 3,
+            "name": null,
+            "mimeType": "image/jpeg",
+            "embedded": true,
+            "bytes": 46326,
+            "width": 512,
+            "height": 512,
+            "format": "JPEG"
+          }
+        }
+      ],
+      "extensionsUsed": [],
+      "extensionsRequired": [],
+      "compression": {
+        "draco": false,
+        "meshopt": false
+      }
+    },
+    {
+      "file": "assets/cc0/models/trees/island_tree_02_lod0.glb",
+      "bytes": 4871472,
+      "ok": true,
+      "version": 2,
+      "declaredLength": 4871472,
+      "chunks": [
+        {
+          "type": "JSON",
+          "bytes": 4220
+        },
+        {
+          "type": "BIN\u0000",
+          "bytes": 4867224
+        }
+      ],
+      "meshes": 3,
+      "primitives": 3,
+      "vertices": 65687,
+      "triangles": 72284,
+      "materials": [
+        {
+          "index": 0,
+          "name": "Bark",
+          "alphaMode": "OPAQUE",
+          "doubleSided": false
+        },
+        {
+          "index": 1,
+          "name": "BarkBranches",
+          "alphaMode": "OPAQUE",
+          "doubleSided": false
+        },
+        {
+          "index": 2,
+          "name": "Leaves",
+          "alphaMode": "MASK",
+          "doubleSided": true
+        }
+      ],
+      "images": [
+        {
+          "index": 0,
+          "name": null,
+          "mimeType": "image/jpeg",
+          "embedded": true,
+          "bytes": 246617,
+          "width": 1024,
+          "height": 1024,
+          "format": "JPEG"
+        },
+        {
+          "index": 1,
+          "name": null,
+          "mimeType": "image/jpeg",
+          "embedded": true,
+          "bytes": 387729,
+          "width": 1024,
+          "height": 1024,
+          "format": "JPEG"
+        },
+        {
+          "index": 2,
+          "name": null,
+          "mimeType": "image/jpeg",
+          "embedded": true,
+          "bytes": 66816,
+          "width": 512,
+          "height": 512,
+          "format": "JPEG"
+        },
+        {
+          "index": 3,
+          "name": null,
+          "mimeType": "image/jpeg",
+          "embedded": true,
+          "bytes": 84906,
+          "width": 512,
+          "height": 512,
+          "format": "JPEG"
+        },
+        {
+          "index": 4,
+          "name": null,
+          "mimeType": "image/png",
+          "embedded": true,
+          "bytes": 564992,
+          "width": 1024,
+          "height": 1024,
+          "format": "PNG"
+        },
+        {
+          "index": 5,
+          "name": null,
+          "mimeType": "image/jpeg",
+          "embedded": true,
+          "bytes": 100364,
+          "width": 1024,
+          "height": 1024,
+          "format": "JPEG"
+        }
+      ],
+      "textures": [
+        {
+          "index": 0,
+          "source": 0,
+          "image": {
+            "index": 0,
+            "name": null,
+            "mimeType": "image/jpeg",
+            "embedded": true,
+            "bytes": 246617,
+            "width": 1024,
+            "height": 1024,
+            "format": "JPEG"
+          }
+        },
+        {
+          "index": 1,
+          "source": 1,
+          "image": {
+            "index": 1,
+            "name": null,
+            "mimeType": "image/jpeg",
+            "embedded": true,
+            "bytes": 387729,
+            "width": 1024,
+            "height": 1024,
+            "format": "JPEG"
+          }
+        },
+        {
+          "index": 2,
+          "source": 2,
+          "image": {
+            "index": 2,
+            "name": null,
+            "mimeType": "image/jpeg",
+            "embedded": true,
+            "bytes": 66816,
+            "width": 512,
+            "height": 512,
+            "format": "JPEG"
+          }
+        },
+        {
+          "index": 3,
+          "source": 3,
+          "image": {
+            "index": 3,
+            "name": null,
+            "mimeType": "image/jpeg",
+            "embedded": true,
+            "bytes": 84906,
+            "width": 512,
+            "height": 512,
+            "format": "JPEG"
+          }
+        },
+        {
+          "index": 4,
+          "source": 4,
+          "image": {
+            "index": 4,
+            "name": null,
+            "mimeType": "image/png",
+            "embedded": true,
+            "bytes": 564992,
+            "width": 1024,
+            "height": 1024,
+            "format": "PNG"
+          }
+        },
+        {
+          "index": 5,
+          "source": 5,
+          "image": {
+            "index": 5,
+            "name": null,
+            "mimeType": "image/jpeg",
+            "embedded": true,
+            "bytes": 100364,
+            "width": 1024,
+            "height": 1024,
+            "format": "JPEG"
+          }
+        }
+      ],
+      "extensionsUsed": [],
+      "extensionsRequired": [],
+      "compression": {
+        "draco": false,
+        "meshopt": false
+      }
+    },
+    {
+      "file": "assets/cc0/models/trees/island_tree_02_lod1.glb",
+      "bytes": 2686884,
+      "ok": true,
+      "version": 2,
+      "declaredLength": 2686884,
+      "chunks": [
+        {
+          "type": "JSON",
+          "bytes": 4200
+        },
+        {
+          "type": "BIN\u0000",
+          "bytes": 2682656
+        }
+      ],
+      "meshes": 3,
+      "primitives": 3,
+      "vertices": 23277,
+      "triangles": 33930,
+      "materials": [
+        {
+          "index": 0,
+          "name": "Bark",
+          "alphaMode": "OPAQUE",
+          "doubleSided": false
+        },
+        {
+          "index": 1,
+          "name": "BarkBranches",
+          "alphaMode": "OPAQUE",
+          "doubleSided": false
+        },
+        {
+          "index": 2,
+          "name": "Leaves",
+          "alphaMode": "MASK",
+          "doubleSided": true
+        }
+      ],
+      "images": [
+        {
+          "index": 0,
+          "name": null,
+          "mimeType": "image/jpeg",
+          "embedded": true,
+          "bytes": 246617,
+          "width": 1024,
+          "height": 1024,
+          "format": "JPEG"
+        },
+        {
+          "index": 1,
+          "name": null,
+          "mimeType": "image/jpeg",
+          "embedded": true,
+          "bytes": 387729,
+          "width": 1024,
+          "height": 1024,
+          "format": "JPEG"
+        },
+        {
+          "index": 2,
+          "name": null,
+          "mimeType": "image/jpeg",
+          "embedded": true,
+          "bytes": 66816,
+          "width": 512,
+          "height": 512,
+          "format": "JPEG"
+        },
+        {
+          "index": 3,
+          "name": null,
+          "mimeType": "image/jpeg",
+          "embedded": true,
+          "bytes": 84906,
+          "width": 512,
+          "height": 512,
+          "format": "JPEG"
+        },
+        {
+          "index": 4,
+          "name": null,
+          "mimeType": "image/png",
+          "embedded": true,
+          "bytes": 564992,
+          "width": 1024,
+          "height": 1024,
+          "format": "PNG"
+        },
+        {
+          "index": 5,
+          "name": null,
+          "mimeType": "image/jpeg",
+          "embedded": true,
+          "bytes": 100364,
+          "width": 1024,
+          "height": 1024,
+          "format": "JPEG"
+        }
+      ],
+      "textures": [
+        {
+          "index": 0,
+          "source": 0,
+          "image": {
+            "index": 0,
+            "name": null,
+            "mimeType": "image/jpeg",
+            "embedded": true,
+            "bytes": 246617,
+            "width": 1024,
+            "height": 1024,
+            "format": "JPEG"
+          }
+        },
+        {
+          "index": 1,
+          "source": 1,
+          "image": {
+            "index": 1,
+            "name": null,
+            "mimeType": "image/jpeg",
+            "embedded": true,
+            "bytes": 387729,
+            "width": 1024,
+            "height": 1024,
+            "format": "JPEG"
+          }
+        },
+        {
+          "index": 2,
+          "source": 2,
+          "image": {
+            "index": 2,
+            "name": null,
+            "mimeType": "image/jpeg",
+            "embedded": true,
+            "bytes": 66816,
+            "width": 512,
+            "height": 512,
+            "format": "JPEG"
+          }
+        },
+        {
+          "index": 3,
+          "source": 3,
+          "image": {
+            "index": 3,
+            "name": null,
+            "mimeType": "image/jpeg",
+            "embedded": true,
+            "bytes": 84906,
+            "width": 512,
+            "height": 512,
+            "format": "JPEG"
+          }
+        },
+        {
+          "index": 4,
+          "source": 4,
+          "image": {
+            "index": 4,
+            "name": null,
+            "mimeType": "image/png",
+            "embedded": true,
+            "bytes": 564992,
+            "width": 1024,
+            "height": 1024,
+            "format": "PNG"
+          }
+        },
+        {
+          "index": 5,
+          "source": 5,
+          "image": {
+            "index": 5,
+            "name": null,
+            "mimeType": "image/jpeg",
+            "embedded": true,
+            "bytes": 100364,
+            "width": 1024,
+            "height": 1024,
+            "format": "JPEG"
+          }
+        }
+      ],
+      "extensionsUsed": [],
+      "extensionsRequired": [],
+      "compression": {
+        "draco": false,
+        "meshopt": false
+      }
+    },
+    {
+      "file": "assets/cc0/models/trees/island_tree_03_lod0.glb",
+      "bytes": 4622284,
+      "ok": true,
+      "version": 2,
+      "declaredLength": 4622284,
+      "chunks": [
+        {
+          "type": "JSON",
+          "bytes": 4224
+        },
+        {
+          "type": "BIN\u0000",
+          "bytes": 4618032
+        }
+      ],
+      "meshes": 3,
+      "primitives": 3,
+      "vertices": 62704,
+      "triangles": 62279,
+      "materials": [
+        {
+          "index": 0,
+          "name": "Bark",
+          "alphaMode": "OPAQUE",
+          "doubleSided": false
+        },
+        {
+          "index": 1,
+          "name": "BarkBranches",
+          "alphaMode": "OPAQUE",
+          "doubleSided": false
+        },
+        {
+          "index": 2,
+          "name": "Leaves",
+          "alphaMode": "MASK",
+          "doubleSided": true
+        }
+      ],
+      "images": [
+        {
+          "index": 0,
+          "name": null,
+          "mimeType": "image/jpeg",
+          "embedded": true,
+          "bytes": 261337,
+          "width": 1024,
+          "height": 1024,
+          "format": "JPEG"
+        },
+        {
+          "index": 1,
+          "name": null,
+          "mimeType": "image/jpeg",
+          "embedded": true,
+          "bytes": 339333,
+          "width": 1024,
+          "height": 1024,
+          "format": "JPEG"
+        },
+        {
+          "index": 2,
+          "name": null,
+          "mimeType": "image/jpeg",
+          "embedded": true,
+          "bytes": 66816,
+          "width": 512,
+          "height": 512,
+          "format": "JPEG"
+        },
+        {
+          "index": 3,
+          "name": null,
+          "mimeType": "image/jpeg",
+          "embedded": true,
+          "bytes": 84906,
+          "width": 512,
+          "height": 512,
+          "format": "JPEG"
+        },
+        {
+          "index": 4,
+          "name": null,
+          "mimeType": "image/png",
+          "embedded": true,
+          "bytes": 564992,
+          "width": 1024,
+          "height": 1024,
+          "format": "PNG"
+        },
+        {
+          "index": 5,
+          "name": null,
+          "mimeType": "image/jpeg",
+          "embedded": true,
+          "bytes": 100364,
+          "width": 1024,
+          "height": 1024,
+          "format": "JPEG"
+        }
+      ],
+      "textures": [
+        {
+          "index": 0,
+          "source": 0,
+          "image": {
+            "index": 0,
+            "name": null,
+            "mimeType": "image/jpeg",
+            "embedded": true,
+            "bytes": 261337,
+            "width": 1024,
+            "height": 1024,
+            "format": "JPEG"
+          }
+        },
+        {
+          "index": 1,
+          "source": 1,
+          "image": {
+            "index": 1,
+            "name": null,
+            "mimeType": "image/jpeg",
+            "embedded": true,
+            "bytes": 339333,
+            "width": 1024,
+            "height": 1024,
+            "format": "JPEG"
+          }
+        },
+        {
+          "index": 2,
+          "source": 2,
+          "image": {
+            "index": 2,
+            "name": null,
+            "mimeType": "image/jpeg",
+            "embedded": true,
+            "bytes": 66816,
+            "width": 512,
+            "height": 512,
+            "format": "JPEG"
+          }
+        },
+        {
+          "index": 3,
+          "source": 3,
+          "image": {
+            "index": 3,
+            "name": null,
+            "mimeType": "image/jpeg",
+            "embedded": true,
+            "bytes": 84906,
+            "width": 512,
+            "height": 512,
+            "format": "JPEG"
+          }
+        },
+        {
+          "index": 4,
+          "source": 4,
+          "image": {
+            "index": 4,
+            "name": null,
+            "mimeType": "image/png",
+            "embedded": true,
+            "bytes": 564992,
+            "width": 1024,
+            "height": 1024,
+            "format": "PNG"
+          }
+        },
+        {
+          "index": 5,
+          "source": 5,
+          "image": {
+            "index": 5,
+            "name": null,
+            "mimeType": "image/jpeg",
+            "embedded": true,
+            "bytes": 100364,
+            "width": 1024,
+            "height": 1024,
+            "format": "JPEG"
+          }
+        }
+      ],
+      "extensionsUsed": [],
+      "extensionsRequired": [],
+      "compression": {
+        "draco": false,
+        "meshopt": false
+      }
+    },
+    {
+      "file": "assets/cc0/models/trees/island_tree_03_lod1.glb",
+      "bytes": 2430112,
+      "ok": true,
+      "version": 2,
+      "declaredLength": 2430112,
+      "chunks": [
+        {
+          "type": "JSON",
+          "bytes": 4208
+        },
+        {
+          "type": "BIN\u0000",
+          "bytes": 2425876
+        }
+      ],
+      "meshes": 3,
+      "primitives": 3,
+      "vertices": 20145,
+      "triangles": 23690,
+      "materials": [
+        {
+          "index": 0,
+          "name": "Bark",
+          "alphaMode": "OPAQUE",
+          "doubleSided": false
+        },
+        {
+          "index": 1,
+          "name": "BarkBranches",
+          "alphaMode": "OPAQUE",
+          "doubleSided": false
+        },
+        {
+          "index": 2,
+          "name": "Leaves",
+          "alphaMode": "MASK",
+          "doubleSided": true
+        }
+      ],
+      "images": [
+        {
+          "index": 0,
+          "name": null,
+          "mimeType": "image/jpeg",
+          "embedded": true,
+          "bytes": 261337,
+          "width": 1024,
+          "height": 1024,
+          "format": "JPEG"
+        },
+        {
+          "index": 1,
+          "name": null,
+          "mimeType": "image/jpeg",
+          "embedded": true,
+          "bytes": 339333,
+          "width": 1024,
+          "height": 1024,
+          "format": "JPEG"
+        },
+        {
+          "index": 2,
+          "name": null,
+          "mimeType": "image/jpeg",
+          "embedded": true,
+          "bytes": 66816,
+          "width": 512,
+          "height": 512,
+          "format": "JPEG"
+        },
+        {
+          "index": 3,
+          "name": null,
+          "mimeType": "image/jpeg",
+          "embedded": true,
+          "bytes": 84906,
+          "width": 512,
+          "height": 512,
+          "format": "JPEG"
+        },
+        {
+          "index": 4,
+          "name": null,
+          "mimeType": "image/png",
+          "embedded": true,
+          "bytes": 564992,
+          "width": 1024,
+          "height": 1024,
+          "format": "PNG"
+        },
+        {
+          "index": 5,
+          "name": null,
+          "mimeType": "image/jpeg",
+          "embedded": true,
+          "bytes": 100364,
+          "width": 1024,
+          "height": 1024,
+          "format": "JPEG"
+        }
+      ],
+      "textures": [
+        {
+          "index": 0,
+          "source": 0,
+          "image": {
+            "index": 0,
+            "name": null,
+            "mimeType": "image/jpeg",
+            "embedded": true,
+            "bytes": 261337,
+            "width": 1024,
+            "height": 1024,
+            "format": "JPEG"
+          }
+        },
+        {
+          "index": 1,
+          "source": 1,
+          "image": {
+            "index": 1,
+            "name": null,
+            "mimeType": "image/jpeg",
+            "embedded": true,
+            "bytes": 339333,
+            "width": 1024,
+            "height": 1024,
+            "format": "JPEG"
+          }
+        },
+        {
+          "index": 2,
+          "source": 2,
+          "image": {
+            "index": 2,
+            "name": null,
+            "mimeType": "image/jpeg",
+            "embedded": true,
+            "bytes": 66816,
+            "width": 512,
+            "height": 512,
+            "format": "JPEG"
+          }
+        },
+        {
+          "index": 3,
+          "source": 3,
+          "image": {
+            "index": 3,
+            "name": null,
+            "mimeType": "image/jpeg",
+            "embedded": true,
+            "bytes": 84906,
+            "width": 512,
+            "height": 512,
+            "format": "JPEG"
+          }
+        },
+        {
+          "index": 4,
+          "source": 4,
+          "image": {
+            "index": 4,
+            "name": null,
+            "mimeType": "image/png",
+            "embedded": true,
+            "bytes": 564992,
+            "width": 1024,
+            "height": 1024,
+            "format": "PNG"
+          }
+        },
+        {
+          "index": 5,
+          "source": 5,
+          "image": {
+            "index": 5,
+            "name": null,
+            "mimeType": "image/jpeg",
+            "embedded": true,
+            "bytes": 100364,
+            "width": 1024,
+            "height": 1024,
+            "format": "JPEG"
+          }
+        }
+      ],
+      "extensionsUsed": [],
+      "extensionsRequired": [],
+      "compression": {
+        "draco": false,
+        "meshopt": false
+      }
+    },
+    {
+      "file": "assets/cc0/rice_scan/rice_lod0.glb",
+      "bytes": 1418580,
+      "ok": true,
+      "version": 2,
+      "declaredLength": 1418580,
+      "chunks": [
+        {
+          "type": "JSON",
+          "bytes": 1380
+        },
+        {
+          "type": "BIN\u0000",
+          "bytes": 1417172
+        }
+      ],
+      "meshes": 1,
+      "primitives": 1,
+      "vertices": 16066,
+      "triangles": 7999,
+      "materials": [
+        {
+          "index": 0,
+          "name": "QS1596-W20-1-1",
+          "alphaMode": "OPAQUE",
+          "doubleSided": true
+        }
+      ],
+      "images": [
+        {
+          "index": 0,
+          "name": null,
+          "mimeType": "image/jpeg",
+          "embedded": true,
+          "bytes": 855062,
+          "width": 1024,
+          "height": 1024,
+          "format": "JPEG"
+        }
+      ],
+      "textures": [
+        {
+          "index": 0,
+          "source": 0,
+          "image": {
+            "index": 0,
+            "name": null,
+            "mimeType": "image/jpeg",
+            "embedded": true,
+            "bytes": 855062,
+            "width": 1024,
+            "height": 1024,
+            "format": "JPEG"
+          }
+        }
+      ],
+      "extensionsUsed": [],
+      "extensionsRequired": [],
+      "compression": {
+        "draco": false,
+        "meshopt": false
+      }
+    },
+    {
+      "file": "assets/cc0/rice_scan/rice_lod1.glb",
+      "bytes": 954628,
+      "ok": true,
+      "version": 2,
+      "declaredLength": 954628,
+      "chunks": [
+        {
+          "type": "JSON",
+          "bytes": 1368
+        },
+        {
+          "type": "BIN\u0000",
+          "bytes": 953232
+        }
+      ],
+      "meshes": 1,
+      "primitives": 1,
+      "vertices": 2862,
+      "triangles": 1097,
+      "materials": [
+        {
+          "index": 0,
+          "name": "QS1596-W20-1-1",
+          "alphaMode": "OPAQUE",
+          "doubleSided": true
+        }
+      ],
+      "images": [
+        {
+          "index": 0,
+          "name": null,
+          "mimeType": "image/jpeg",
+          "embedded": true,
+          "bytes": 855062,
+          "width": 1024,
+          "height": 1024,
+          "format": "JPEG"
+        }
+      ],
+      "textures": [
+        {
+          "index": 0,
+          "source": 0,
+          "image": {
+            "index": 0,
+            "name": null,
+            "mimeType": "image/jpeg",
+            "embedded": true,
+            "bytes": 855062,
+            "width": 1024,
+            "height": 1024,
+            "format": "JPEG"
+          }
+        }
+      ],
+      "extensionsUsed": [],
+      "extensionsRequired": [],
+      "compression": {
+        "draco": false,
+        "meshopt": false
+      }
+    }
+  ]
+}

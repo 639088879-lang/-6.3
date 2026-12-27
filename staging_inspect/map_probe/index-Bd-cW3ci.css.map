@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta
+    name="viewport"
+    content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover"
+  />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <title>青野 · 漫游</title>
+  <script type="module" crossorigin src="./assets/index-Go41YosC.js"></script>
+  <link rel="modulepreload" crossorigin href="./assets/three-DXfBzlfD.js">
+  <link rel="stylesheet" crossorigin href="./assets/index-Bd-cW3ci.css">
+</head>
+<body>
+  <div id="app">
+    <canvas id="game-canvas"></canvas>
+    <div id="hud-root"></div>
+    <div id="touch-root"></div>
+    <div id="loading-overlay">
+      <div class="loading-inner">
+        <div class="loading-title">青野 · 漫游</div>
+        <div class="loading-sub" id="loading-status">正在生成原野与天穹…</div>
+        <div class="loading-bar"><div class="loading-fill" id="loading-fill"></div></div>
+      </div>
+    </div>
+  </div>
+</body>
+</html>
