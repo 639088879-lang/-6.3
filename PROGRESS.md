@@ -484,3 +484,11 @@ WaterSystem.disposeChunk(chunkId)
 6. 实现瀑布泡沫、深洞丁达尔光、浅溪反光、单孔青石拱桥、湖泊、木栈道、码头、芦苇荡和鹅卵石滩
 
 本轮已按要求停止在第一阶段骨架，等待下一次确认。
+
+## GitHub Pages 公网预览准备记录（2026-12-27）
+
+- 根目录此前缺少 `index.html`，已新增轻量入口，根路径会自动跳转到 `world_2km/`，并提供手动链接作为回退。
+- 已修正 `world_2km/dev-server.mjs`，本地根路径现在也服务仓库根入口，和 GitHub Pages 部署行为一致。
+- 已核验 `world_2km/` 的 HTML、CSS、模块脚本和 `staging_inspect/assets/three-DXfBzlfD.js` 均使用兼容项目子路径的相对引用，没有发现运行时根绝对路径。
+- 本地验证结果为根路径、`world_2km/`、模块、CSS 和 Three.js bundle 均返回 HTTP 200，`npm run smoke` 通过。
+- Pages 兼容性修正已提交为 `a947bbd`（`fix: add GitHub Pages root entry`），并已执行 `git push origin main` 成功。GitHub Pages 仍需在仓库网页后台手动开启。
