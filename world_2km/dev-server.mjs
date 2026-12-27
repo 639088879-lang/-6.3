@@ -13,11 +13,11 @@ const mime = {
 
 function safePath(urlPath) {
   const decoded = decodeURIComponent((urlPath || '/').split('?')[0]);
-  const candidate = decoded === '/' ? '/world_2km/index.html' : decoded;
+  const candidate = decoded === '/' ? '/index.html' : decoded;
   const absolute = normalize(join(workspace, candidate));
   if (!absolute.startsWith(workspace)) return null;
   if (existsSync(absolute) && statSync(absolute).isDirectory()) return join(absolute, 'index.html');
-  if (decoded.endsWith('/')) return join(absolute, 'index.html');
+  if (decoded.endsWith('/') && !existsSync(absolute)) return join(absolute, 'index.html');
   return absolute;
 }
 
