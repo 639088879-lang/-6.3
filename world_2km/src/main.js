@@ -1,11 +1,11 @@
 import * as T from '../../staging_inspect/assets/three-DXfBzlfD.js';
-import { CHUNK_COUNT, EYE_HEIGHT, HALF_WORLD, QUALITY_PRESETS, SHOW_DEV_CONTROLS, SPAWN } from './config.js?v=20261227-2';
-import { coverageSummary, regionAt } from './biomes.js?v=20261227-2';
+import { CHUNK_COUNT, EYE_HEIGHT, HALF_WORLD, QUALITY_PRESETS, SHOW_DEV_CONTROLS, SPAWN } from './config.js?v=20261228-3';
+import { coverageSummary, regionAt } from './biomes.js?v=20261228-3';
 import { SeasonState } from './season.js';
-import { sampleTerrainHeight, TerrainSampler } from './terrain.js?v=20261227-2';
-import { ChunkScheduler, LocalAssetStreamer } from './streaming.js?v=20261227-2';
-import { installControls } from './controls.js?v=20261227-2';
-import { clamp } from './noise.js?v=20261227-2';
+import { sampleTerrainHeight, TerrainSampler } from './terrain.js?v=20261228-3';
+import { ChunkScheduler, LocalAssetStreamer } from './streaming.js?v=20261228-3';
+import { installControls } from './controls.js?v=20261228-3';
+import { clamp } from './noise.js?v=20261228-3';
 
 const canvas = document.querySelector('#world-canvas');
 const statusElement = document.querySelector('#world-status');
@@ -57,7 +57,8 @@ worldRoot.name = 'QingyeWorld2km';
 scene.add(worldRoot);
 const sampler = new TerrainSampler();
 const season = new SeasonState('autumn');
-const quality = QUALITY_PRESETS[params.get('quality')] || QUALITY_PRESETS.high;
+const fixedQuality = QUALITY_PRESETS[params.get('quality')];
+const quality = fixedQuality || QUALITY_PRESETS.high;
 const assetStreamer = new LocalAssetStreamer('../../staging_inspect/assets/cc0');
 const scheduler = new ChunkScheduler({ scene: worldRoot, sampler, season, quality, assetStreamer });
 
@@ -163,7 +164,8 @@ function resetToSpawn() {
 
 function toggleCreative() {
   if (!SHOW_DEV_CONTROLS) return;
-  setOverview(false);
+  if (state.overview) setOverview(false);
+  controls.releaseButtons();
   state.creative = !state.creative;
   state.grounded = false;
   state.jumpVelocity = 0;
@@ -219,6 +221,8 @@ window.__QINGYE_WORLD_DEBUG__ = () => ({
   pending: scheduler.stats.pending,
   lodCounts: [...scheduler.stats.lodCounts],
   assetStreamer: { ...assetStreamer.stats },
+  wheat: scheduler.wheat.stats(),
+  gpu: { ...renderer.info.memory, programs: renderer.info.programs.length, triangles: renderer.info.render.triangles },
   coverage: coverage ??= coverageSummary(),
   season: season.season,
   ...state,
@@ -233,7 +237,9 @@ let lastFrame = performance.now();
 let lastHud = 0;
 let lastUpdate;
 function frame(now) {
-  const delta = Math.min(.05, Math.max(0, (now - lastFrame) / 1000));
+  const elapsed = (now - lastFrame) / 1000;
+  const delta = Math.min(.05, Math.max(0, elapsed));
+  if (!fixedQuality) scheduler.wheat.adapt(elapsed);
   lastFrame = now;
   state.delta = delta;
   controls.applyLook();
@@ -244,6 +250,7 @@ function frame(now) {
     scheduler.update(state.x, state.z);
     lastUpdate = { x: state.x, z: state.z, season: season.season, overview: state.overview };
   }
+  scheduler.animate(state, delta);
   season.update(delta);
   setCameraFromState();
   renderer.render(scene, camera);

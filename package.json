@@ -6,7 +6,8 @@
     "dev": "node world_2km/dev-server.mjs",
     "preview": "node world_2km/dev-server.mjs",
     "smoke": "node world_2km/smoke-test.mjs",
-    "test:browser": "node world_2km/browser-test.mjs"
+    "test:browser": "node world_2km/browser-test.mjs",
+    "test:field": "node world_2km/field-test.mjs"
   },
   "engines": {
     "node": ">=20"

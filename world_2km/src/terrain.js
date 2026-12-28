@@ -1,7 +1,7 @@
 import * as T from '../../staging_inspect/assets/three-DXfBzlfD.js';
-import { CHUNK_SIZE, GRID_SIZE, HALF_WORLD, SPAWN, TERRAIN_LOD, WATER_NODES } from './config.js?v=20261227-2';
-import { fbm, hash2, lerp, smoothstep } from './noise.js?v=20261227-2';
-import { regionAt, regionColor, roadInfo, waterInfo } from './biomes.js?v=20261227-2';
+import { CHUNK_SIZE, GRID_SIZE, HALF_WORLD, SPAWN, TERRAIN_LOD, WATER_NODES } from './config.js?v=20261228-3';
+import { fbm, lerp, smoothstep } from './noise.js?v=20261228-3';
+import { surfaceColor, roadGrading, roadDistance, waterInfo } from './biomes.js?v=20261228-3';
 
 const FINE = TERRAIN_LOD[0].subdivisions;
 const STEP = CHUNK_SIZE / FINE;
@@ -23,11 +23,16 @@ function terrainNode(x, z) {
   const lake = Math.exp(-((x - lx) ** 2 / 90000 + (z - lz) ** 2 / 56000));
   const [wx, wz] = WATER_NODES.waterfall;
   const cliff = 1 - smoothstep(10, 40, Math.hypot(x - wx, z - wz));
-  const road = roadInfo(x, z)?.strength ?? 0;
+  const road = roadGrading(x, z);
   const bed = waterInfo(x, z)?.depth ?? 0;
   const base = 18 + broad * 26 + summit * 182 + ridgeX * 58 + ridgeZ * 48
     + smoothstep(580, 1000, edge) * 68 - lake * 34 + cliff * 18;
-  const surface = base + detail * (7 - road * 6) - road * .18 - bed;
+  // Along the final mountain traverse the west shoulder falls away. Keep
+  // the tread, riverbed and all other terrain on the original height field.
+  const west = 730 + (-80 - z) * (50 / 260) - x;
+  const drop = smoothstep(-334, -266, z) * (1 - smoothstep(-155, -86, z))
+    * smoothstep(3.5, 17, west) * (1 - smoothstep(21, 108, west));
+  const surface = base + detail * (7 - road * 6) - road * .18 - bed - 26 * drop;
   const clearing = smoothstep(36, 93, Math.hypot(x - SPAWN.x, z - SPAWN.z));
   return lerp(lerp(243, surface, clearing), mountains, rim);
 }
@@ -63,32 +68,13 @@ export class TerrainSampler {
   }
 }
 
-// A shared, mipmapped grain tile modulates both lightness and bump normals.
-// World-space UVs stay continuous across chunk and LOD changes.
-export function terrainMaterial() {
-  const size = 256;
-  const data = new Uint8Array(size * size * 4);
-  for (let z = 0; z < size; z++) for (let x = 0; x < size; x++) {
-    const grain = hash2(x, z) * .5 + hash2(x >> 1, z >> 1) * .3 + hash2(x >> 3, z >> 3) * .2;
-    const i = (z * size + x) * 4;
-    data[i] = data[i + 1] = data[i + 2] = 142 + grain * 113;
-    data[i + 3] = 255;
-  }
-  const tile = new T.aD(data, size, size);
-  tile.wrapS = tile.wrapT = T.E; // RepeatWrapping
-  tile.generateMipmaps = true;
-  tile.magFilter = T.ac;
-  tile.minFilter = T.a8;
-  tile.needsUpdate = true;
-  return new T.x({ vertexColors: true, roughness: .96, map: tile, bumpMap: tile, bumpScale: .018 });
-}
-
 class TerrainGeometry {
   constructor(sampler, season) {
     this.sampler = sampler;
     this.season = season;
     this.positions = [];
     this.colors = [];
+    this.surface = [];
     this.normals = [];
     this.uvs = [];
     this.indices = [];
@@ -101,18 +87,18 @@ class TerrainGeometry {
     this.positions.push(x, this.sampler.heightAt(x, z), z);
     const normal = this.sampler.normalAt(x, z, this.normal);
     this.normals.push(normal.x, normal.y, normal.z);
-    const id = Math.max(Math.abs(x), Math.abs(z)) > HALF_WORLD ? 'mountain' : regionAt(x, z);
-    const color = regionColor(id, x, z, this.season);
+    const { color, water, wheat } = surfaceColor(x, z, this.season);
+    this.surface.push(water, wheat, roadDistance(x, z, 40) < 40 ? 1 : 0);
     const cliff = Math.min(.18, (1 - normal.y) * .45);
     this.color.setRGB(color[0] + cliff, color[1] + cliff * .8, color[2] + cliff * .72).convertSRGBToLinear();
     this.colors.push(this.color.r, this.color.g, this.color.b);
-    this.uvs.push(x / 9, z / 9);
+    this.uvs.push(x / 5, z / 5);
     return index;
   }
 
   finish() {
     const geometry = new T.k();
-    for (const [key, values, size] of [['position', this.positions, 3], ['normal', this.normals, 3], ['color', this.colors, 3], ['uv', this.uvs, 2]]) {
+    for (const [key, values, size] of [['position', this.positions, 3], ['normal', this.normals, 3], ['color', this.colors, 3], ['uv', this.uvs, 2], ['surface', this.surface, 3]]) {
       geometry.setAttribute(key, new T.w(new Float32Array(values), size));
     }
     geometry.setIndex(this.indices);

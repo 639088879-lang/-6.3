@@ -1,4 +1,4 @@
-import { clamp } from './noise.js?v=20261227-2';
+import { clamp } from './noise.js?v=20261228-3';
 
 const DEG = Math.PI / 180;
 const FRAME_LIMIT = 14 * DEG;
@@ -11,8 +11,11 @@ export function installControls(canvas, state, actions) {
   const knob = document.querySelector('#joystick-knob');
   const stick = { element: area, pointerId: null };
   const look = { element: canvas, pointerId: null };
-  const flight = { pointerId: null };
-  const roles = [stick, look, flight];
+  const buttons = { jump: { pointerId: null }, rise: { pointerId: null }, descend: { pointerId: null } };
+  const roles = [stick, look, ...Object.values(buttons)];
+  function updateVertical() {
+    state.vertical = Number(buttons.rise.pointerId !== null) - Number(buttons.descend.pointerId !== null);
+  }
   let yawDelta = 0, pitchDelta = 0;
 
   function clear(role) {
@@ -22,7 +25,7 @@ export function installControls(canvas, state, actions) {
       state.moveInput.x = state.moveInput.y = 0;
       knob.style.transform = 'translate3d(0, 0, 0)';
     }
-    if (role === flight) state.vertical = 0;
+    if (role === buttons.rise || role === buttons.descend) updateVertical();
     if (id !== null && role.element.hasPointerCapture?.(id)) {
       try { role.element.releasePointerCapture(id); } catch { /* already revoked */ }
     }
@@ -81,7 +84,7 @@ export function installControls(canvas, state, actions) {
     yawDelta = clamp(yawDelta - clamp(dx, -12 * DEG, 12 * DEG), -FRAME_LIMIT, FRAME_LIMIT);
     pitchDelta = clamp(pitchDelta - clamp(dy, -10 * DEG, 10 * DEG), -FRAME_LIMIT, FRAME_LIMIT);
   }, true);
-  for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) {
+  for (const type of ['pointerup', 'pointercancel']) {
     window.addEventListener(type, event => {
       for (const role of roles) if (role.pointerId === event.pointerId) clear(role);
     }, true);
@@ -96,11 +99,12 @@ export function installControls(canvas, state, actions) {
     window.addEventListener(type, event => {
       for (const role of roles) {
         if (role.pointerId === null || role.type !== 'touch') continue;
-        if (!event.touches.length || Array.from(event.changedTouches).some(t => t.identifier === role.touchId)) clear(role);
+        if (Array.from(event.changedTouches).some(t => t.identifier === role.touchId)) clear(role);
       }
     }, { capture: true, passive: true });
   }
-  for (const type of ['blur', 'pagehide', 'contextmenu']) window.addEventListener(type, reset, true);
+  window.addEventListener('blur', reset);
+  window.addEventListener('contextmenu', event => event.preventDefault());
   document.addEventListener('visibilitychange', reset);
 
   window.addEventListener('keydown', event => {
@@ -117,26 +121,31 @@ export function installControls(canvas, state, actions) {
 
   for (const button of document.querySelectorAll('[data-action]')) {
     const action = button.dataset.action;
-    button.addEventListener('pointerdown', event => {
-      clear(stick);
-      if (action === 'rise' || action === 'descend') {
-        if (state.creative && !state.overview && claim(flight, event)) state.vertical = action === 'rise' ? 1 : -1;
-      }
+    const role = buttons[action];
+    if (role) button.addEventListener('pointerdown', event => {
+      // Non-primary fingers may never produce a click on mobile Safari.
+      if (state.overview || (action === 'jump' ? state.creative : !state.creative)) return;
+      if (!claim(role, event)) return;
+      if (action === 'jump') actions.jump();
+      else updateVertical();
     });
     button.addEventListener('click', event => {
       event.preventDefault();
-      clear(stick);
+      // Keyboard and accessibility activation still works without pointerdown.
+      if (role && event.detail !== 0) return;
       actions[action]?.();
     });
   }
 
   return {
     reset,
+    releaseButtons() { Object.values(buttons).forEach(clear); },
     applyLook() {
       state.yaw += yawDelta;
       state.pitch = clamp(state.pitch + pitchDelta, -65 * DEG, 75 * DEG);
       yawDelta = pitchDelta = 0;
     },
-    pointers: () => ({ joystick: stick.pointerId, look: look.pointerId, flight: flight.pointerId }),
+    pointers: () => ({ joystick: stick.pointerId, look: look.pointerId,
+      jump: buttons.jump.pointerId, rise: buttons.rise.pointerId, descend: buttons.descend.pointerId }),
   };
 }

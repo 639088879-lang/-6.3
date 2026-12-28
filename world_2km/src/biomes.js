@@ -1,14 +1,33 @@
-import { MAIN_ROAD, MOUNTAIN_ROAD, REGION_DEFINITIONS, REGION_PALETTE, SPAWN, WATER_NODES, WATER_PATH } from './config.js?v=20261227-2';
-import { clamp, distanceToPolyline, fbm, smoothstep } from './noise.js?v=20261227-2';
+import { MAIN_ROAD, MOUNTAIN_ROAD, REGION_DEFINITIONS, REGION_PALETTE, SPAWN, WATER_NODES, WATER_PATH } from './config.js?v=20261228-3';
+import { clamp, distanceToPolyline, fbm, smoothstep } from './noise.js?v=20261228-3';
 
-function inRect(x, z, rect) { return x >= rect[0] && x <= rect[1] && z >= rect[2] && z <= rect[3]; }
-
-export function roadInfo(x, z) {
+// Keep the established grading corridor independent of the visible footpath.
+export function roadGrading(x, z) {
   const main = distanceToPolyline(x, z, MAIN_ROAD, 7);
   const mountain = distanceToPolyline(x, z, MOUNTAIN_ROAD, 6);
-  const distance = Math.min(main.distance, mountain.distance);
-  const strength = Math.max(1 - smoothstep(3, 7, main.distance), 1 - smoothstep(2.5, 6, mountain.distance));
-  return strength > 0 ? { id: 'road', distance, strength, route: main.distance <= mountain.distance ? 'main' : 'mountain' } : null;
+  return Math.max(1 - smoothstep(3, 7, main.distance), 1 - smoothstep(2.5, 6, mountain.distance));
+}
+
+// The western trail branches from MAIN_ROAD[3] and reaches both large fields.
+// These same knots feed the fragment shader, vegetation exclusion and HUD.
+export const FIELD_ROAD = [
+  MAIN_ROAD[3], [-122, 362], [-177, 351], [-234, 352], [-315, 370],
+  [-373, 377], [-451, 374], [-507, 362], [-577, 354], [-715, 370], [-810, 408],
+];
+export const roads = [MAIN_ROAD, MOUNTAIN_ROAD, FIELD_ROAD];
+export const PATH_RADIUS = 1.02;
+
+export function roadDistance(x, z, radius = 4) {
+  let nearest = Infinity;
+  for (const route of roads) nearest = Math.min(nearest, distanceToPolyline(x, z, route, radius).distance);
+  return nearest;
+}
+
+export function waterNearby(x, z, radius) {
+  const [lx, lz] = WATER_NODES.lake;
+  return Math.hypot(x - lx, z - lz) < 185 * 1.05 + radius ||
+    distanceToPolyline(x, z, WATER_PATH, 10 + radius).distance <= 10 + radius ||
+    riverNodes.some(([nx, nz]) => Math.hypot(x - nx, z - nz) < 10 + radius);
 }
 
 export function waterInfo(x, z) {
@@ -31,46 +50,88 @@ export function waterInfo(x, z) {
 
 const riverNodes = Object.values(WATER_NODES).filter(point => point !== WATER_NODES.lake);
 
+// A rounded, warped signed distance replaces hard rectangular membership.
+// Work in world metres so vegetation and both sides of a tile agree.
+const zones = REGION_DEFINITIONS.map(({ id, asset, rect: [l, r, n, s] }) => ({
+  id, asset, x: (l + r) / 2, z: (n + s) / 2, rx: (r - l) / 2, rz: (s - n) / 2,
+}));
+const fields = zones.filter(zone => zone.id === 'wheat');
+
+function warp(x, z) {
+  return {
+    x: x + (fbm(.005 * x + 37, .006 * z, 4) - .5) * 166,
+    z: z + (fbm(.006 * x, .005 * z - 29, 4) - .5) * 155,
+  };
+}
+
+function weight(zone, point) {
+  const u = Math.abs(point.x - zone.x) / zone.rx;
+  const v = Math.abs(point.z - zone.z) / zone.rz;
+  const inside = (1 - (u ** 3 + v ** 3) ** (1 / 3)) * Math.min(zone.rx, zone.rz);
+  const margin = zone.id === 'wheat' ? 31 : 12;
+  return smoothstep(-36, 36, inside + margin);
+}
+
+export function wheatWeight(x, z) {
+  const point = warp(x, z);
+  let result = 0;
+  for (const field of fields) result = Math.max(result, weight(field, point));
+  return result;
+}
+
+export function surfaceLayers(x, z) {
+  const point = warp(x, z);
+  const layers = {};
+  let remaining = 1;
+  for (const zone of zones) {
+    const amount = weight(zone, point) * remaining;
+    if (amount > 0) layers[zone.id] = (layers[zone.id] || 0) + amount;
+    remaining -= amount;
+    if (remaining < .001) break;
+  }
+  if (remaining > 0) {
+    const rim = smoothstep(810, 970, Math.max(Math.abs(point.x), Math.abs(point.z)));
+    const open = smoothstep(.42, .74, fbm(x * .006, z * .006, 3));
+    layers.deciduous = (layers.deciduous || 0) + remaining * rim;
+    layers.meadow = (layers.meadow || 0) + remaining * (1 - rim) * open;
+    layers.mountain = remaining * (1 - rim) * (1 - open);
+  }
+  return layers;
+}
+
 export function regionAt(x, z) {
-  const water = waterInfo(x, z);
-  if (water) return water.id;
+  if (waterInfo(x, z)) return 'waterbed';
   if (Math.hypot(x - SPAWN.x, z - SPAWN.z) < 34) return 'cabin';
-  if (roadInfo(x, z)) return 'road';
-  for (const region of REGION_DEFINITIONS) if (inRect(x, z, region.rect)) return region.id;
-  const edge = Math.max(Math.abs(x), Math.abs(z));
-  if (edge > 860) return 'deciduous';
-  if (z > 470 && x > -400) return 'meadow';
-  if (fbm(x * .006, z * .006, 3) > .58) return 'meadow';
-  return 'mountain';
+  if (roadDistance(x, z) < PATH_RADIUS) return 'road';
+  const layers = surfaceLayers(x, z);
+  return Object.keys(layers).reduce((a, b) => layers[a] >= layers[b] ? a : b);
 }
 
 export function regionAssetAt(x, z) {
-  if (waterInfo(x, z)) return null;
-  if (roadInfo(x, z)) return null;
-  for (const region of REGION_DEFINITIONS) if (region.asset && inRect(x, z, region.rect)) return region.asset;
-  if (Math.max(Math.abs(x), Math.abs(z)) > 860) return 'deciduous_cluster_a';
-  return null;
+  const id = regionAt(x, z);
+  return zones.find(region => region.id === id)?.asset;
 }
 
-export function regionColor(id, x, z, season = 'autumn') {
-  const base = REGION_PALETTE[id] ?? REGION_PALETTE.mountain;
-  const r = (base >> 16) & 255; const g = (base >> 8) & 255; const b = base & 255;
-  const variation = (fbm(x * .035, z * .035, 3) - .5) * .14;
-  let seasonTint = [0, 0, 0];
-  if (season === 'autumn' && (id === 'deciduous' || id === 'orchard')) seasonTint = [.08, -.015, -.055];
-  if (season === 'winter') seasonTint = [.10, .12, .15];
-  const color = [
-    clamp(r / 255 + variation + seasonTint[0], 0, 1),
-    clamp(g / 255 + variation + seasonTint[1], 0, 1),
-    clamp(b / 255 + variation + seasonTint[2], 0, 1),
-  ];
-  if (id !== 'cabin') return color;
-  const distance = Math.hypot(x - SPAWN.x, z - SPAWN.z);
-  const path = (roadInfo(x, z)?.strength ?? 0) * smoothstep(3, 13, distance);
-  const edge = smoothstep(19, 34, distance);
-  const dirt = regionColor('road', x, z, season);
-  const grass = regionColor('meadow', x, z, season);
-  return color.map((v, i) => ((1 - edge) * v + edge * grass[i]) * (1 - path) + dirt[i] * path);
+export function surfaceColor(x, z, season) {
+  const layers = surfaceLayers(x, z);
+  const water = waterInfo(x, z);
+  const cabin = 1 - smoothstep(19, 34, Math.hypot(x - SPAWN.x, z - SPAWN.z));
+  const ground = [0, 0, 0];
+  const variation = (fbm(x * .035, z * .035, 3) - .5) * .17;
+  for (const id in layers) {
+    const tint = season === 'autumn' && (id === 'deciduous' || id === 'orchard');
+    const base = REGION_PALETTE[id];
+    ground[0] += layers[id] * (((base >> 16) & 255) / 255 + (tint ? .08 : 0));
+    ground[1] += layers[id] * (((base >> 8) & 255) / 255 - (tint ? .015 : 0));
+    ground[2] += layers[id] * ((base & 255) / 255 - (tint ? .055 : 0));
+  }
+  const color = ground.map((v, i) => {
+    const shift = 16 - i * 8;
+    const soil = (1 - cabin) * v + cabin * ((REGION_PALETTE.cabin >> shift) & 255) / 255;
+    const value = water ? ((REGION_PALETTE.waterbed >> shift) & 255) / 255 : soil;
+    return clamp(value + variation + (season === 'winter' ? [.10, .12, .15][i] : 0), 0, 1);
+  });
+  return { color, water: water ? 1 : 0, wheat: layers.wheat || 0 };
 }
 
 export function coverageSummary() {

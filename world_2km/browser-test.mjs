@@ -158,18 +158,72 @@ try {
   await stopped();
   console.log('Release outside, dead zone, concurrent touch and cancellation passed');
 
+  // Real CDP contacts, including a non-primary finger (no synthesized click).
+  const forward = { ...stick, y: stick.y - 49 };
+  const buttonPoint = async (action, id) => ({ ...await center('[data-action="' + action + '"]'), id });
+  const stillMoving = (a, b) => {
+    assert.ok(a.pointers.joystick && a.pointers.joystick === b.pointers.joystick);
+    assert.deepEqual(a.moveInput, b.moveInput);
+    assert.ok(b.z < a.z);
+  };
+  await tap('reset');
+  await touch('touchStart', forward);
+  const walking = await frames();
+  const jumpButton = await buttonPoint('jump', 3);
+  await touch('touchStart', forward, finger, jumpButton);
+  const airborne = await frames(2);
+  assert.equal(new Set([airborne.pointers.joystick, airborne.pointers.look, airborne.pointers.jump]).size, 3);
+  assert.ok(airborne.pointers.look && airborne.pointers.jump && airborne.playerY > airborne.groundY + airborne.eyeHeight);
+  stillMoving(walking, airborne);
+  await touch('touchEnd', jumpButton);
+  const released = await frames(2);
+  assert.equal(released.pointers.jump, null);
+  assert.equal(released.pointers.look, airborne.pointers.look);
+  stillMoving(airborne, released);
+  await touch('touchEnd');
+  await stopped();
+
+  await tap('creative');
+  await touch('touchStart', forward);
+  const flying = await frames();
+  const up = await buttonPoint('rise', 2), down = await buttonPoint('descend', 3);
+  await touch('touchStart', forward, up);
+  const rising = await frames(2);
+  stillMoving(flying, rising);
+  assert.ok(rising.pointers.rise && rising.playerY > flying.playerY && rising.vertical === 1);
+  await touch('touchStart', forward, up, down);
+  const balanced = await frames();
+  assert.ok(balanced.pointers.descend && balanced.pointers.descend !== balanced.pointers.rise);
+  assert.equal(balanced.vertical, 0);
+  await touch('touchEnd', up);
+  const descending = await frames(2);
+  stillMoving(balanced, descending);
+  assert.ok(descending.vertical === -1 && descending.playerY < balanced.playerY);
+  await touch('touchEnd', down);
+  const horizontal = await frames(2);
+  stillMoving(descending, horizontal);
+  assert.equal(horizontal.vertical, 0);
+  await touch('touchEnd');
+  await stopped();
+  await tap('creative');
+  console.log('Concurrent stick, look, jump, rise and descend passed');
+
   await page.evaluate(() => {
     const area = document.querySelector('#joystick-area');
     const base = document.querySelector('#joystick-base').getBoundingClientRect();
-    for (const type of ['pointercancel', 'lostpointercapture', 'touchcancel', 'touchend', 'blur', 'visibilitychange', 'contextmenu', 'click']) {
-      const params = { pointerType: 'touch', pointerId: 73, clientX: base.right, clientY: base.top, bubbles: true };
+    const params = { pointerType: 'touch', pointerId: 73, clientX: base.right, clientY: base.top, bubbles: true };
+    const moving = () => window.__QINGYE_WORLD_DEBUG__().moveInput.x;
+    for (const type of ['pointercancel', 'blur', 'visibilitychange', 'overview', 'reset']) {
       area.dispatchEvent(new PointerEvent('pointerdown', params));
-      if (!window.__QINGYE_WORLD_DEBUG__().moveInput.x) throw new Error('stick failed before ' + type);
-      if (type === 'click') document.querySelector('[data-action="speed"]').click();
-      else if (type.startsWith('touch')) window.dispatchEvent(new TouchEvent(type));
+      window.dispatchEvent(new PointerEvent('lostpointercapture', params));
+      window.dispatchEvent(new PointerEvent('contextmenu', params));
+      if (type === 'pointercancel') document.querySelector('[data-action="speed"]').click();
+      if (!moving()) throw new Error('premature stop before ' + type);
+      if (type === 'overview' || type === 'reset') document.querySelector('[data-action="' + type + '"]').click();
       else if (type === 'visibilitychange') document.dispatchEvent(new Event(type));
       else window.dispatchEvent(new PointerEvent(type, params));
-      if (window.__QINGYE_WORLD_DEBUG__().moveInput.x) throw new Error('stuck on ' + type);
+      if (moving()) throw new Error('stuck on ' + type);
+      if (type === 'overview') document.querySelector('[data-action="overview"]').click();
     }
   });
   await stopped();
