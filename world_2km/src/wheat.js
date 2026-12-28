@@ -1,15 +1,16 @@
 import * as T from '../../staging_inspect/assets/three-DXfBzlfD.js';
-import { CHUNK_SIZE, HALF_WORLD, EYE_HEIGHT, QUALITY_PRESETS, TERRAIN_LOD, VEGETATION, WHEAT } from './config.js?v=20261228-9';
-import { PATH_RADIUS, roadDistance, waterNearby, waterInfo, wheatWeight } from './biomes.js?v=20261228-9';
-import { hash2, smoothstep } from './noise.js?v=20261228-9';
-import { wheatMaterial } from './wheat-material.js?v=20261228-9';
+import { CHUNK_SIZE, HALF_WORLD, EYE_HEIGHT, QUALITY_PRESETS, TERRAIN_LOD, VEGETATION, WHEAT } from './config.js?v=20261228-10';
+import { PATH_RADIUS, roadDistance, waterNearby, waterInfo, wheatWeight } from './biomes.js?v=20261228-10';
+import { hash2, smoothstep } from './noise.js?v=20261228-10';
+import { wheatMaterial } from './wheat-material.js?v=20261228-10';
 
-// Three original GLB scenes share their embedded maps. Only keep cells
-// intersecting the corresponding overlap belt around the camera.
+// The two outer belts share the four-triangle GLB cross. The last belt
+// batches a whole terrain chunk and repeats the original ears across its width.
 export const bands = [
-  { side: 10, width: .84, sink: .035, start: 0, end: WHEAT.near + WHEAT.nearBlend },
-  { side: 5, width: 1.29, sink: .055, start: WHEAT.near - WHEAT.nearBlend, end: WHEAT.middle + WHEAT.middleBlend },
-  { side: 4, width: 2.08, sink: .08, start: WHEAT.middle - WHEAT.middleBlend, end: WHEAT.far + WHEAT.farBlend },
+  { lod: 0, side: 10, width: .84, sink: .035, start: 0, end: WHEAT.near + WHEAT.nearBlend },
+  { lod: 1, side: 4, width: 1.54, sink: .055, start: WHEAT.near - WHEAT.nearBlend, end: WHEAT.middle + WHEAT.middleBlend },
+  { lod: 2, side: 3, width: 2.72, sink: .08, start: WHEAT.middle - WHEAT.middleBlend, end: WHEAT.far + WHEAT.farBlend },
+  { lod: 2, side: 1, width: 4.6, sink: .12, start: WHEAT.far - WHEAT.farBlend, end: WHEAT.horizon + WHEAT.horizonBlend },
 ];
 const tiers = [QUALITY_PRESETS.low, QUALITY_PRESETS.medium, QUALITY_PRESETS.high];
 const REFRESH_DISTANCE = 2;
@@ -36,13 +37,13 @@ export function rootPlane(tile, x, z, plane) {
 
 function createBatch(field, cell, tile) {
   const { x, z, band, ix, iz } = cell;
-  const { side, width, sink } = bands[band];
+  const { lod, side, width, sink } = bands[band];
   const size = CHUNK_SIZE / side, radius = size / Math.SQRT2;
   const across = Math.round(size * Math.sqrt(field.preset.density[band]));
   let seed = (hash2(ix, iz) * 4294967296) >>> 0;
   const random = () => (seed = (Math.imul(1664525, seed) + 1013904223) >>> 0) / 4294967296;
   const matrix = new T.e(), data = new T.C(), plane = new T.V();
-  const mesh = new T.I(field.geometry[band], field.material, across * across);
+  const mesh = new T.I(field.geometry[lod], field.material, across * across);
   mesh.receiveShadow = field.receiveShadow;
   mesh.castShadow = band===0 && field.receiveShadow;
   mesh.customDepthMaterial = field.material.userData.depth;
@@ -151,9 +152,14 @@ export class WheatField {
         const px = (ix + .5) * size - HALF_WORLD, pz = (iz + .5) * size - HALF_WORLD;
         const distance = Math.hypot(px - x, pz - z);
         if (distance > reach) continue;
+        // Test the closest point of the cell too. A circumscribed circle
+        // alone overdraws whole rows of off-band clumps along each axis.
+        const dx = Math.max(0,Math.abs(px-x)-size*.5);
+        const dz = Math.max(0,Math.abs(pz-z)-size*.5);
+        if (dx*dx+dz*dz > (end+REFRESH_DISTANCE)**2) continue;
         const owner = Math.floor(ix / side) + ',' + Math.floor(iz / side);
         const tile = loaded.get(owner);
-        if (!tile?.hasWheat || tile.lod > (band === 2 ? 1 : 0)) continue;
+        if (!tile?.hasWheat || tile.lod > (band >= 2 ? 1 : 0)) continue;
         rootPlane(tile,px,pz,plane);
         const range = Math.hypot(distance,playerY-plane.y);
         const margin = size*.78+REFRESH_DISTANCE;
@@ -232,7 +238,7 @@ export class WheatField {
   }
 
   stats() {
-    const instances = [0, 0, 0];
+    const instances = bands.map(()=>0);
     for (const { mesh, band } of this.batches.values()) if (mesh) instances[band] += mesh.count;
     const { breeze, player, trail } = this.wind;
     return {

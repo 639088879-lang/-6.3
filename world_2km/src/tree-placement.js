@@ -1,5 +1,5 @@
-import { hash2 } from './noise.js?v=20261228-9';
-import { EYE_HEIGHT } from './config.js?v=20261228-9';
+import { hash2 } from './noise.js?v=20261228-10';
+import { EYE_HEIGHT } from './config.js?v=20261228-10';
 
 // [x,z,radius,height] in the wood primitive's local metres. Keep the
 // low trunk and first forks only. A high crown does not block the path.

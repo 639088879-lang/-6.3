@@ -1,5 +1,5 @@
 import * as T from '../../staging_inspect/assets/three-DXfBzlfD.js';
-import { sceneLighting } from './atmosphere.js?v=20261228-9';
+import { sceneLighting } from './atmosphere.js?v=20261228-10';
 
 export function woodlandMaterials(breeze) {
   const loader = typeof document === 'undefined' ? null : new T.T();

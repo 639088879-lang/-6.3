@@ -1,8 +1,8 @@
-import { sceneLighting } from './atmosphere.js?v=20261228-9';
+import { sceneLighting } from './atmosphere.js?v=20261228-10';
 import * as T from '../../staging_inspect/assets/three-DXfBzlfD.js';
-import { WHEAT } from './config.js?v=20261228-9';
-import { wheatWindGLSL } from './wheat-material.js?v=20261228-9';
-import { PATH_RADIUS, roads } from './biomes.js?v=20261228-9';
+import { WHEAT } from './config.js?v=20261228-10';
+import { wheatWindGLSL, wheatColorGLSL } from './wheat-material.js?v=20261228-10';
+import { PATH_RADIUS, roads } from './biomes.js?v=20261228-10';
 
 // Store both ends of each segment once. The closest point on the segment
 // gives a continuous distance, including at bends, forks and chunk seams.
@@ -63,24 +63,34 @@ const surface = `
   field = mix(field,rock*vec3(.9,1.02,.87),mineral);
   field *= .77+.81*vColor.rgb;
   float range = length(vViewPosition);
-  float gust = wheatGust(p);
-  float cover = smoothstep(32.,${WHEAT.far}.0,range)*smoothstep(.08,.87,wheat);
-  float swell = sin(.056*p.x-.033*p.y-breeze*.83+2.8*broad);
-  float ripple = sin(.84*p.x+.41*p.y+2.4*gust-breeze*1.25);
-  float glint = .94+.105*gust+.08*swell+.045*ripple+.35*(broad-.3);
-  vec3 heads = mix(vec3(.43,.20,.038),vec3(.89,.54,.11),clamp(hay.r*1.45+.1*swell,0.,1.));
-  heads *= seasonIndex<.5 ? vec3(.48,1.17,.9) : seasonIndex<1.5 ? vec3(.81,1.13,.82) : vec3(1.);
-  field = mix(field,heads*glint,cover);
-  field *= 1.-.5*wheat*(1.-smoothstep(12.,52.,range));
+  // Establish continuous ear colour beneath the crossed clumps before their
+  // density falls. The same world-space phase survives chunk LOD and overview.
+  float cover = smoothstep(${WHEAT.near-WHEAT.nearBlend}.0,${WHEAT.middle+WHEAT.middleBlend}.0,range)
+              * smoothstep(.12,.84,wheat);
+  vec2 waveSlope = vec2(0.);
+  if (cover>0.) {
+    float gust = wheatGust(p);
+    float swell = sin(.056*p.x-.033*p.y-breeze*.83+2.8*broad);
+    float ripple = sin(.84*p.x+.41*p.y+2.4*gust-breeze*1.25);
+    float grain = clamp(.62*(hay.r-.34)+.5*(blades-.24)+.46*(broad-.3),-.23,.23);
+    float light = 1.+.105*gust+.06*swell+.034*ripple+grain;
+    vec3 heads = wheatColor(wheatEar*light,.84,seasonIndex,.92*snow);
+    field = mix(field,heads,cover);
+    waveSlope = vec2(.092*gust+.04*ripple,.055*swell+.04*gust);
+  }
+  field *= 1.-.5*wheat*(1.-smoothstep(12.,52.,range))*(1.-cover);
+  cover *= 1.-track;
   diffuseColor.rgb = mix(field,dirt*vec3(1.49,1.31,1.16)*(.86+.59*broad),track);
   float snowCover = snow*(1.-.8*track)*(1.-vSurface.x)*(1.-.6*mineral);
-  diffuseColor.rgb = mix(diffuseColor.rgb,vec3(.76,.81,.86)*(.66+1.23*blades),snowCover*.79);
+  diffuseColor.rgb = mix(diffuseColor.rgb,vec3(.76,.81,.86)*(.66+1.23*blades),snowCover*.79*(1.-cover));
 
   // Each WebP normal map carries its own linear roughness in alpha.
   vec4 relief = mix(texture2D(normalMap,vNormalMapUv),texture2D(dryNormal,dryUv),dry);
   relief = mix(relief,texture2D(leafNormal,leafUv),under);
   relief = mix(relief,texture2D(rockNormal,rockUv),mineral);
   relief = mix(relief,texture2D(soilNormal,trailUv),track);
+  relief.xy = mix(relief.xy,vec2(.5)+.28*(relief.xy-.5)+waveSlope,cover);
+  relief.a = mix(relief.a,.84,cover);
 `;
 
 export const groundMaps = ['leafy_grass','withered_grass','forest_ground_06','mossy_rock','stony_dirt_path'];
@@ -117,10 +127,14 @@ export function terrainMaterial() {
         vMeadow=meadow;
         vUnderstory=understory;
       `);
-    shader.fragmentShader = wheatWindGLSL + groundShader + shader.fragmentShader
+    shader.fragmentShader = wheatWindGLSL + wheatColorGLSL + groundShader + shader.fragmentShader
       .replace('#include <map_fragment>',surface)
       .replace('#include <color_fragment>','')
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor=mix(clamp(relief.a,.45,1.),.96,snowCover);')
+      .replace('#include <opaque_fragment>',`
+        outgoingLight += reflectedLight.indirectDiffuse * (.37*cover);
+        #include <opaque_fragment>
+      `)
       .replace('#include <normal_fragment_maps>',`
         vec3 N = relief.rgb*2.-1.;
         N.xy *= 1.-snowCover*.52;

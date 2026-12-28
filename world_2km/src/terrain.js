@@ -1,7 +1,7 @@
 import * as T from '../../staging_inspect/assets/three-DXfBzlfD.js';
-import { CHUNK_SIZE, GRID_SIZE, HALF_WORLD, TERRAIN_LOD } from './config.js?v=20261228-9';
-import { surfaceColor, roadDistance } from './biomes.js?v=20261228-9';
-import { sampleTerrainHeight } from './height.js?v=20261228-9';
+import { CHUNK_SIZE, GRID_SIZE, HALF_WORLD, TERRAIN_LOD } from './config.js?v=20261228-10';
+import { surfaceColor, roadDistance } from './biomes.js?v=20261228-10';
+import { sampleTerrainHeight } from './height.js?v=20261228-10';
 export { sampleTerrainHeight };
 
 const FINE = TERRAIN_LOD[0].subdivisions;

@@ -175,7 +175,7 @@ try {
     const empty = await read();
     console.log('Unloaded',i,empty.gpu,empty.wheat.disposed);
     assert.equal(empty.wheat.batches, 0);
-    assert.deepEqual(empty.wheat.instances,[0,0,0]);
+    assert.deepEqual(empty.wheat.instances,[0,0,0,0]);
     if (!i) baseline = empty.gpu;
     else assert.deepEqual(empty.gpu, baseline);
   }

@@ -15,6 +15,12 @@
 - 金竹作者为 [ffish.asia / floraZia.com](https://sketchfab.com/ffishAsia-and-floraZia)，采用 [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/)。原件只扫描了一段带侧枝的竹节。已有 GLB 去掉独立比例方块，裁切扫描段，用焊接后的紧凑位置表减面，再恢复每个角点的 UV。每竿沿轴排列 14 段扫描网格，上部保留侧枝。原件只提供颜色图，未附独立竹叶或法线图。
 - 两处既有百年树继续共用 [Poly Haven Jacaranda Tree](https://polyhaven.com/a/jacaranda_tree) 的 `grove/elder.glb` 和原有三对颜色、法线图。细节档为 155742 / 21577 面。草甸近景草花使用项目自制 `woodland*.webp`。历史版本的投影和手绘麦穗图集不再加载。
 
+## 阔叶树与果树远景
+
+- `models/black-poplar-crown.glb`、`models/hong-kong-orchid-tree-crown.glb` 和 `models/sour-orange-crown.glb` 分别衍生自上表中 PlantCatalog 的黑杨、洋紫荆、酸橙，沿用 [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)。在仓库根目录运行 `node world_2km/tools/bake-crowns.mjs` 可从现有 GLB 重新生成。原模型文件保持不变。
+- 每种树取 LOD0 木质、枝、叶及花瓣的三向侧投影和俯视投影。颜色图按覆盖率预乘线性反照率后转 sRGB，细节图保存法线和叶片占比，均为 512 × 512 WebP。光照、季节染色和积雪留给运行时。每种树两个场景共享两张图，含 mipmap 约 2.67 MiB。
+- 第一个场景配合实木树干补充中景树冠，第二个场景包含完整树形。每个场景各 38 面，末级单材质实例化。渲染时跳过原黑杨、洋紫荆、酸橙 GLB 中过度简化的末级，竹竿和两棵蓝花楹保留原有层级。
+
 ## 地表
 
 [Poly Haven](https://polyhaven.com/license) 的五套 CC0 材质分别为 [Leafy Grass](https://polyhaven.com/a/leafy_grass)、[Withered Grass](https://polyhaven.com/a/withered_grass)、[Forest Ground 06](https://polyhaven.com/a/forest_ground_06)、[Mossy Rock](https://polyhaven.com/a/mossy_rock) 和 [Stony Dirt Path](https://polyhaven.com/a/stony_dirt_path)。`tools/pack-ground.mjs` 核对 2K 来源文件，缩放至 1K 并生成 `ground/` 下的十张 WebP。颜色图使用 sRGB，`-n.webp` 使用线性 OpenGL 法线，透明通道保存粗糙度。合计约 53.3 MiB。

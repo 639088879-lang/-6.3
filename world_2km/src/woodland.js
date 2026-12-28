@@ -1,14 +1,14 @@
 import * as T from '../../staging_inspect/assets/three-DXfBzlfD.js';
-import { CHUNK_SIZE, HALF_WORLD, GRID_SIZE, LANDMARKS, VEGETATION } from './config.js?v=20261228-9';
-import { regionAt, roadDistance, waterNearby, wheatWeight } from './biomes.js?v=20261228-9';
-import { hash2, valueNoise, smoothstep } from './noise.js?v=20261228-9';
-import { sampleTerrainHeight } from './height.js?v=20261228-9';
-import { rootPlane } from './wheat.js?v=20261228-9';
-import { meadowGeometry } from './woodland-geometry.js?v=20261228-9';
-import { woodlandMaterials } from './woodland-material.js?v=20261228-9';
+import { CHUNK_SIZE, HALF_WORLD, GRID_SIZE, LANDMARKS, VEGETATION } from './config.js?v=20261228-10';
+import { regionAt, roadDistance, waterNearby, wheatWeight } from './biomes.js?v=20261228-10';
+import { hash2, valueNoise, smoothstep } from './noise.js?v=20261228-10';
+import { sampleTerrainHeight } from './height.js?v=20261228-10';
+import { rootPlane } from './wheat.js?v=20261228-10';
+import { meadowGeometry } from './woodland-geometry.js?v=20261228-10';
+import { woodlandMaterials } from './woodland-material.js?v=20261228-10';
 
-import { treeMaterial, canopyTint } from './tree-assets.js?v=20261228-9';
-import { treePlacement, rootSink, trunkCircles, slide } from './tree-placement.js?v=20261228-9';
+import { treeMaterial, canopyTint, prepareBroadleaf } from './tree-assets.js?v=20261228-10';
+import { treePlacement, rootSink, trunkCircles, slide } from './tree-placement.js?v=20261228-10';
 
 // Canopy clearance, occupancy and minimum centre separation in metres.
 const species = {
@@ -80,6 +80,7 @@ function drop(meshes) {
 export class Woodland {
   constructor(breeze,assets) {
     this.surface = woodlandMaterials(breeze);
+    this.surface.uniforms.crownView={value:new T.z()};
     this.templates = new Map();
     this.patches = new Map();
     this.dirty = assets.dirty;
@@ -143,12 +144,13 @@ export class Woodland {
       if (!groups.has(key)) groups.set(key,{...group,items:[]});
       groups.get(key).items.push({matrix,tint});
     };
-    const modelBatch = (entry,lod,matrix,leaf) => {
-      for (const item of entry.levels[lod]) {
+    const modelBatch = (entry,lod,matrix,leaf,level=lod) => {
+      for (const part of entry.levels[level]) {
+        const item=lod===2 && part.part==='wood' && entry.branches ? entry.branches : part;
         if (item.part==='fruit' && this.surface.uniforms.seasonIndex.value!==2) continue;
         // Several primitives share a botanical part but have distinct UVs and maps.
         const key=entry.key+'_'+lod+'_'+item.part+'_'+item.material.name;
-        const tint=item.part==='leaf' ? leaf : [1,1,1];
+        const tint=item.part==='leaf' || item.part.startsWith('crown') ? leaf : [1,1,1];
         batch(key,{entry,geometry:item.geometry,material:item.material,lod},matrix,tint);
       }
     };
@@ -165,11 +167,16 @@ export class Woodland {
       const near=preset.near*bias, mid=preset.mid*bias;
       const bamboo=model==='bamboo', elder=model==='elder';
       const lod=elder ? Number(d>100) : d<near*.29 ? 0 : d<near ? 1 : d<mid ? 2 : 3;
-      // Keep real final-level meshes on distant ridges, with stable thinning
-      // per root. No horizontal canopy or camera-facing tree projections.
-      if (lod===3 && rank>preset.density*(1-.74*smoothstep(mid,215,d))) continue;
-      const entry=this.assets.request(model,this.decorate,tile);
-      if (!entry) continue;
+      // The small, independently streamed crowns also cover a close approach
+      // while the detailed GLB is being decoded. Never draw the pruned LOD3 wood.
+      const broadleaf=!bamboo && !elder;
+      const thinning=broadleaf ? .48 : .74;
+      if (lod===3 && rank>preset.density*(1-thinning*smoothstep(mid,215,d))) continue;
+      const entry=broadleaf && lod===3 ? null : this.assets.request(model,this.decorate,tile);
+      const crown=broadleaf && (!entry || d>preset.near*.6)
+        ? this.assets.request(model+'Crown',this.decorate,tile) : null;
+      if (!entry && !crown) continue;
+      if (entry && broadleaf) prepareBroadleaf(entry);
       const leaf=canopyTint(hash2(x+31,z+89),model==='orange');
       const sink=rootSink(model,Math.hypot(plane.x,plane.z));
       const {stems}=treePlacement(root);
@@ -180,7 +187,9 @@ export class Woodland {
         const ground=bamboo && tile.lod===0 ? sampleTerrainHeight(stem.x,stem.z) : y;
         const matrix=new T.e().set(stem.sx*a,stem.sy*stem.lean*a,-stem.sx*b,stem.x,
           0,stem.sy,0,ground-sink,stem.sx*b,stem.sy*stem.lean*b,stem.sx*a,stem.z,0,0,0,1);
-        modelBatch(entry,lod,matrix,leaf);
+        if (entry) modelBatch(entry,lod,matrix,leaf);
+        // Share a single cropped batch through the LOD1/2 transition.
+        if (crown) modelBatch(crown,entry ? 2 : 3,matrix,leaf,entry ? 0 : 1);
       }
     }
 
@@ -241,6 +250,7 @@ export class Woodland {
     this.surface.update(season);
     this.assets.collect();
     const preset = VEGETATION[quality.id];
+    this.surface.uniforms.crownView.value.set(state.x,state.playerY,state.z,overview ? 0 : preset.near);
     const last = this.last;
     const change = !last || last.preset!==preset || last.overview!==overview;
     const fruitChanged = last && last.season!==season.season;

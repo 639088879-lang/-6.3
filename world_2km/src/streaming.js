@@ -1,10 +1,10 @@
 import * as T from '../../staging_inspect/assets/three-DXfBzlfD.js';
-import { CHUNK_SIZE, GRID_SIZE, HALF_WORLD, TERRAIN_LOD } from './config.js?v=20261228-9';
-export { LocalAssetStreamer } from './model-loader.js?v=20261228-9';
-import { TerrainChunk, buildHorizon } from './terrain.js?v=20261228-9';
-import { Woodland } from './woodland.js?v=20261228-9';
-import { WheatField } from './wheat.js?v=20261228-9';
-import { terrainMaterial } from './ground-material.js?v=20261228-9';
+import { CHUNK_SIZE, GRID_SIZE, HALF_WORLD, TERRAIN_LOD } from './config.js?v=20261228-10';
+export { LocalAssetStreamer } from './model-loader.js?v=20261228-10';
+import { TerrainChunk, buildHorizon } from './terrain.js?v=20261228-10';
+import { Woodland } from './woodland.js?v=20261228-10';
+import { WheatField } from './wheat.js?v=20261228-10';
+import { terrainMaterial } from './ground-material.js?v=20261228-10';
 
 function chunkKey(cx, cz) { return `${cx},${cz}`; }
 function chunkCenter(cx, cz) { return { x: -HALF_WORLD + (cx + .5) * CHUNK_SIZE, z: -HALF_WORLD + (cz + .5) * CHUNK_SIZE }; }

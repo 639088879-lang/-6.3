@@ -1,12 +1,12 @@
 import * as T from '../../staging_inspect/assets/three-DXfBzlfD.js';
-import { CHUNK_COUNT, EYE_HEIGHT, HALF_WORLD, QUALITY_PRESETS, SHOW_DEV_CONTROLS, SPAWN, VEGETATION } from './config.js?v=20261228-9';
-import { coverageSummary, regionAt } from './biomes.js?v=20261228-9';
-import { daylight, applyLighting, CascadedShadows } from './atmosphere.js?v=20261228-9';
-import { SeasonState } from './season.js?v=20261228-9';
-import { sampleTerrainHeight, TerrainSampler } from './terrain.js?v=20261228-9';
-import { ChunkScheduler, LocalAssetStreamer } from './streaming.js?v=20261228-9';
-import { installControls } from './controls.js?v=20261228-9';
-import { clamp } from './noise.js?v=20261228-9';
+import { CHUNK_COUNT, EYE_HEIGHT, HALF_WORLD, QUALITY_PRESETS, SHOW_DEV_CONTROLS, SPAWN, VEGETATION } from './config.js?v=20261228-10';
+import { coverageSummary, regionAt } from './biomes.js?v=20261228-10';
+import { daylight, applyLighting, CascadedShadows } from './atmosphere.js?v=20261228-10';
+import { SeasonState } from './season.js?v=20261228-10';
+import { sampleTerrainHeight, TerrainSampler } from './terrain.js?v=20261228-10';
+import { ChunkScheduler, LocalAssetStreamer } from './streaming.js?v=20261228-10';
+import { installControls } from './controls.js?v=20261228-10';
+import { clamp } from './noise.js?v=20261228-10';
 
 const canvas = document.querySelector('#world-canvas');
 const statusElement = document.querySelector('#world-status');

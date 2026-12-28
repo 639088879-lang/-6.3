@@ -9,14 +9,15 @@ export const EYE_HEIGHT = 1.62;
 export const WHEAT = {
   // Last visible WebP row (alpha >= .21) within the baked GLB UV range.
   minHeight: 1.15, maxHeight: 1.35, visibleTip: (1009.5/1024-.00229)/(.999333-.00229),
-  near: 16, nearBlend: 3, middle: 44, middleBlend: 7, far: 104, farBlend: 20,
+  near: 18, nearBlend: 4, middle: 48, middleBlend: 10, far: 110, farBlend: 24,
+  horizon: 218, horizonBlend: 46,
 };
 
 export const LANDMARKS = [[43, 363], [-135, -5]];
 export const VEGETATION = {
-  high:   { density: 1, near: 34, mid: 96, shadow: 108, splits: [14, 42, 108], mapSize: 2048 },
-  medium: { density: .80, near: 28, mid: 78, shadow: 72, splits: [19, 72], mapSize: 1024 },
-  low:    { density: .62, near: 22, mid: 61, shadow: 0, splits: [], mapSize: 0 },
+  high:   { density: 1, near: 34, mid: 106, shadow: 108, splits: [14, 42, 108], mapSize: 2048 },
+  medium: { density: .80, near: 28, mid: 86, shadow: 72, splits: [19, 72], mapSize: 1024 },
+  low:    { density: .62, near: 22, mid: 68, shadow: 0, splits: [], mapSize: 0 },
 };
 
 export const TERRAIN_LOD = [
@@ -28,9 +29,9 @@ export const TERRAIN_LOD = [
 
 // Each instance contains a whole baked Wheat clump.
 export const QUALITY_PRESETS = {
-  high: { id: 'high', wheat: { density: [7.5, 2.9, .81] }, pixelRatioCap: 1.5, chunkRadius: 6, maxChunkLoadsPerFrame: 3, dynamicReflection: true, targetFps: 60 },
-  medium: { id: 'medium', wheat: { density: [6, 2.2, .60] }, pixelRatioCap: 1.25, chunkRadius: 5, maxChunkLoadsPerFrame: 3, dynamicReflection: true, targetFps: 45 },
-  low: { id: 'low', wheat: { density: [4.8, 1.6, .42] }, pixelRatioCap: 1, chunkRadius: 4, maxChunkLoadsPerFrame: 2, dynamicReflection: false, targetFps: 30 },
+  high: { id: 'high', wheat: { density: [7.5, 2.04, .44, .07] }, pixelRatioCap: 1.5, chunkRadius: 6, maxChunkLoadsPerFrame: 3, dynamicReflection: true, targetFps: 60 },
+  medium: { id: 'medium', wheat: { density: [6, 1.54, .31, .05] }, pixelRatioCap: 1.25, chunkRadius: 5, maxChunkLoadsPerFrame: 3, dynamicReflection: true, targetFps: 45 },
+  low: { id: 'low', wheat: { density: [4.8, 1.08, .21, .032] }, pixelRatioCap: 1, chunkRadius: 4, maxChunkLoadsPerFrame: 2, dynamicReflection: false, targetFps: 30 },
 };
 
 export const REGION_PALETTE = {
@@ -46,9 +47,10 @@ export const REGION_PALETTE = {
   cabin: 0xbda57a,
 };
 
-// A single GLB contains all levels and embedded WebP maps per species.
+// Detailed GLBs and their independently streamed crown atlases.
 export const ASSET_MANIFEST = {
   poplar: 'black-poplar', orchid: 'hong-kong-orchid-tree', orange: 'sour-orange',
+  poplarCrown: 'black-poplar-crown', orchidCrown: 'hong-kong-orchid-tree-crown', orangeCrown: 'sour-orange-crown',
   litter: 'red-oak-leaf-litter', bamboo: 'golden-bamboo', wheat: 'wheat',
 };
 

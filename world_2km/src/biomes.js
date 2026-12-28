@@ -1,6 +1,6 @@
-import { LANDMARKS, MAIN_ROAD, MOUNTAIN_ROAD, REGION_DEFINITIONS, REGION_PALETTE, SPAWN } from './config.js?v=20261228-9';
-import { clamp, distanceToPolyline, fbm, smoothstep } from './noise.js?v=20261228-9';
-import { sampleTerrainHeight, waterInfo, waterNearby } from './height.js?v=20261228-9';
+import { LANDMARKS, MAIN_ROAD, MOUNTAIN_ROAD, REGION_DEFINITIONS, REGION_PALETTE, SPAWN } from './config.js?v=20261228-10';
+import { clamp, distanceToPolyline, fbm, smoothstep } from './noise.js?v=20261228-10';
+import { sampleTerrainHeight, waterInfo, waterNearby } from './height.js?v=20261228-10';
 export { waterInfo, waterNearby };
 
 // The western trail branches from MAIN_ROAD[3] and reaches both large fields.
