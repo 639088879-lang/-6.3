@@ -1,9 +1,10 @@
 import * as T from '../../staging_inspect/assets/three-DXfBzlfD.js';
-import { ASSET_MANIFEST, CHUNK_SIZE, GRID_SIZE, HALF_WORLD, TERRAIN_LOD } from './config.js?v=20261228-4';
-import { regionAssetAt } from './biomes.js?v=20261228-4';
-import { TerrainChunk, buildHorizon } from './terrain.js?v=20261228-4';
-import { WheatField } from './wheat.js?v=20261228-4';
-import { terrainMaterial } from './ground-material.js?v=20261228-4';
+import { ASSET_MANIFEST, CHUNK_SIZE, GRID_SIZE, HALF_WORLD, TERRAIN_LOD } from './config.js?v=20261228-5';
+import { regionAssetAt } from './biomes.js?v=20261228-5';
+import { TerrainChunk, buildHorizon } from './terrain.js?v=20261228-5';
+import { Woodland } from './woodland.js?v=20261228-5';
+import { WheatField } from './wheat.js?v=20261228-5';
+import { terrainMaterial } from './ground-material.js?v=20261228-5';
 
 function chunkKey(cx, cz) { return `${cx},${cz}`; }
 function chunkCenter(cx, cz) { return { x: -HALF_WORLD + (cx + .5) * CHUNK_SIZE, z: -HALF_WORLD + (cz + .5) * CHUNK_SIZE }; }
@@ -76,6 +77,7 @@ export class ChunkScheduler {
     this.assetStreamer = assetStreamer;
     this.material = terrainMaterial();
     this.wheat = new WheatField(scene, this.material.userData.breeze);
+    this.woodland = new Woodland(this.material.userData.breeze);
     this.horizon = new T.M(buildHorizon(sampler, season.season), this.material);
     this.horizon.name = 'OuterRidges';
     scene.add(this.horizon);
@@ -143,6 +145,7 @@ export class ChunkScheduler {
       const lod = level(cx, cz);
       // Re-anchor clumps when their terrain changes resolution, even at rest.
       if (tile.lod !== lod && (lod <= 1 || tile.lod <= 1)) this.wheat.last = null;
+      if (tile.lod !== lod) this.woodland.dirty.add(tile);
       tile.update(lod, this.season.season, [
         level(cx - 1, cz), level(cx, cz + 1), level(cx + 1, cz), level(cx, cz - 1),
       ]);
@@ -177,10 +180,13 @@ export class ChunkScheduler {
   animate(state, delta) {
     this.wheat.updateWind(state, delta);
     this.wheat.sync(state, this.loaded, this.quality, this.overview);
+    const effective = this.wheat.effectiveQuality(this.quality);
+    this.woodland.update(this.tiles,state,this.season,effective,this.overview);
   }
 
   unload(key) {
     this.wheat.unload(key);
+    if (!this.disposing) this.woodland.unload(this.loaded.get(key));
     const reference = this.assetRefs.get(key);
     if (reference?.entry) this.assetStreamer.release(reference.entry);
     this.assetRefs.delete(key);
@@ -195,8 +201,10 @@ export class ChunkScheduler {
   }
 
   dispose() {
+    this.disposing = true;
     for (const key of this.loaded.keys()) this.unload(key);
     this.wheat.clear();
+    this.woodland.dispose();
     for (const tile of this.tiles) tile.dispose();
     this.tiles.length = 0;
     this.horizon.removeFromParent();

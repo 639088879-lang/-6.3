@@ -1,11 +1,11 @@
 import * as T from '../../staging_inspect/assets/three-DXfBzlfD.js';
-import { CHUNK_COUNT, EYE_HEIGHT, HALF_WORLD, QUALITY_PRESETS, SHOW_DEV_CONTROLS, SPAWN } from './config.js?v=20261228-4';
-import { coverageSummary, regionAt } from './biomes.js?v=20261228-4';
+import { CHUNK_COUNT, EYE_HEIGHT, HALF_WORLD, QUALITY_PRESETS, SHOW_DEV_CONTROLS, SPAWN, VEGETATION } from './config.js?v=20261228-5';
+import { coverageSummary, regionAt } from './biomes.js?v=20261228-5';
 import { SeasonState } from './season.js';
-import { sampleTerrainHeight, TerrainSampler } from './terrain.js?v=20261228-4';
-import { ChunkScheduler, LocalAssetStreamer } from './streaming.js?v=20261228-4';
-import { installControls } from './controls.js?v=20261228-4';
-import { clamp } from './noise.js?v=20261228-4';
+import { sampleTerrainHeight, TerrainSampler } from './terrain.js?v=20261228-5';
+import { ChunkScheduler, LocalAssetStreamer } from './streaming.js?v=20261228-5';
+import { installControls } from './controls.js?v=20261228-5';
+import { clamp } from './noise.js?v=20261228-5';
 
 const canvas = document.querySelector('#world-canvas');
 const statusElement = document.querySelector('#world-status');
@@ -50,7 +50,7 @@ const hemi = new T.H(0xcde4ff, 0x574e39, 1.6);
 const ambient = new T.j(0x283a45, .42);
 const sun = new T.D(0xf0c17b, 2.2);
 sun.position.set(-260, 420, 260);
-scene.add(hemi, ambient, sun);
+scene.add(hemi, ambient, sun, sun.target);
 
 const worldRoot = new T.G();
 worldRoot.name = 'QingyeWorld2km';
@@ -61,6 +61,35 @@ const fixedQuality = QUALITY_PRESETS[params.get('quality')];
 const quality = fixedQuality || QUALITY_PRESETS.high;
 const assetStreamer = new LocalAssetStreamer('../../staging_inspect/assets/cc0');
 const scheduler = new ChunkScheduler({ scene: worldRoot, sampler, season, quality, assetStreamer });
+
+// A moving orthographic shadow window follows the walker. Its light direction
+// stays fixed so the near shadow pass also works with a future time-of-day rig.
+let shadowPreset;
+function updateShadows() {
+  const preset = VEGETATION[scheduler.wheat.effectiveQuality(quality).id];
+  const radius = state.overview ? 0 : preset.shadow;
+  if (shadowPreset !== radius) {
+    shadowPreset = radius;
+    onResize();
+    renderer.shadowMap.enabled = sun.castShadow = radius > 0;
+    for (const tile of scheduler.tiles) tile.mesh.receiveShadow = radius > 0;
+    sun.shadow.map?.dispose();
+    sun.shadow.map = null;
+    if (radius) {
+      sun.shadow.mapSize.set(preset.mapSize,preset.mapSize);
+      Object.assign(sun.shadow.camera, { left:-radius,right:radius,bottom:-radius,top:radius,near:300,far:850 });
+      sun.shadow.camera.updateProjectionMatrix();
+      sun.shadow.bias = -.00016;
+      sun.shadow.normalBias = .055;
+    }
+  }
+  if (radius) {
+    const step = 2*radius/preset.mapSize;
+    const snap = x => Math.round(x/step)*step;
+    sun.target.position.set(snap(state.x),snap(state.groundY),snap(state.z));
+    sun.position.set(-260,420,260).add(sun.target.position);
+  }
+}
 
 const warmLight = new T.a3(0xffc36e, 3.2, 28, 1.8);
 warmLight.position.set(SPAWN.x, sampleTerrainHeight(SPAWN.x, SPAWN.z) + 4.2, SPAWN.z);
@@ -198,7 +227,7 @@ function updateHud() {
 }
 
 function onResize() {
-  renderer.setPixelRatio(Math.min(devicePixelRatio || 1, quality.pixelRatioCap));
+  renderer.setPixelRatio(Math.min(devicePixelRatio || 1, scheduler.wheat.effectiveQuality(quality).pixelRatioCap));
   renderer.setSize(innerWidth, innerHeight, false);
   camera.aspect = innerWidth / Math.max(1, innerHeight);
   camera.updateProjectionMatrix();
@@ -222,6 +251,7 @@ window.__QINGYE_WORLD_DEBUG__ = () => ({
   lodCounts: [...scheduler.stats.lodCounts],
   assetStreamer: { ...assetStreamer.stats },
   wheat: scheduler.wheat.stats(),
+  vegetation: { pending: scheduler.woodland.queue.length, shadowRadius: shadowPreset },
   gpu: { ...renderer.info.memory, programs: renderer.info.programs.length, triangles: renderer.info.render.triangles },
   coverage: coverage ??= coverageSummary(),
   season: season.season,
@@ -251,6 +281,7 @@ function frame(now) {
     lastUpdate = { x: state.x, z: state.z, season: season.season, overview: state.overview };
   }
   scheduler.animate(state, delta);
+  updateShadows();
   season.update(delta);
   setCameraFromState();
   renderer.render(scene, camera);

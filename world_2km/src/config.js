@@ -11,6 +11,13 @@ export const WHEAT = {
   near: 70, nearBlend: 10, middle: 220, middleBlend: 30,
 };
 
+export const LANDMARKS = [[43, 363], [-135, -5]];
+export const VEGETATION = {
+  high:   { density: 1, near: 60, mid: 265, shadow: 76, mapSize: 1536 },
+  medium: { density: .80, near: 48, mid: 215, shadow: 48, mapSize: 1024 },
+  low:    { density: .62, near: 36, mid: 170, shadow: 0, mapSize: 0 },
+};
+
 export const TERRAIN_LOD = [
   { id: 0, maxDistance: 170, subdivisions: 32 },
   { id: 1, maxDistance: 420, subdivisions: 16 },
@@ -30,7 +37,8 @@ export const REGION_PALETTE = {
   meadow: 0x789b56,
   wheat: 0xc39a43,
   bamboo: 0x3d735a,
-  deciduous: 0x536d68,
+  deciduous: 0x716340,
+  ancient: 0x8c9753,
   orchard: 0xb27852,
   mountain: 0x66726b,
   road: 0x8b6c4a,
@@ -45,22 +53,23 @@ export const ASSET_MANIFEST = {
     atlas: ['wheat.webp', 'wheat-normal.webp'], textureBudgetMiB: 43,
     lod: ['bent stems and sheaves', 'crossed clumps', 'terrain canopy'], stream: false,
   },
-  bamboo_cluster_a: { kind: 'vegetation', stream: false, lod: ['bamboo/cluster_a_lod0.glb', 'bamboo/cluster_a_lod1.glb', 'bamboo/cluster_a_billboard.ktx2'], gpuTexture: 'ktx2' },
-  deciduous_cluster_a: { kind: 'vegetation', stream: false, lod: ['deciduous/cluster_a_lod0.glb', 'deciduous/cluster_a_lod1.glb', 'deciduous/cluster_a_billboard.ktx2'], gpuTexture: 'ktx2' },
-  orchard_tree_a: { kind: 'vegetation', stream: false, lod: ['orchard/tree_a_lod0.glb', 'orchard/tree_a_lod1.glb', 'orchard/tree_a_billboard.ktx2'], gpuTexture: 'ktx2' },
+  woodland: {
+    kind: 'vegetation', source: 'tools/bake_woodland.py', unit: 'm',
+    license: 'CC0 Poly Haven island_tree_02 and project-original',
+    atlas: ['woodland.webp', 'woodland-normal.webp', 'woodland-roughness.webp'],
+    lod: ['branched mesh', 'simplified crown', 'silhouette'], stream: false,
+  },
 };
 
 export const REGION_DEFINITIONS = [
-  { id: 'wheat', asset: 'wheat_cluster_a', rect: [-920, -520, 250, 650] },
-  { id: 'wheat', asset: 'wheat_cluster_a', rect: [-500, -120, 130, 510] },
-  { id: 'wheat', asset: 'wheat_cluster_a', rect: [120, 500, 290, 710] },
-  { id: 'wheat', asset: 'wheat_cluster_a', rect: [-780, -250, -220, 50] },
-  { id: 'meadow', rect: [-80, 480, 160, 650] },
-  { id: 'meadow', rect: [-220, 280, -400, -20] },
-  { id: 'bamboo', asset: 'bamboo_cluster_a', rect: [520, 920, -100, 360] },
-  { id: 'deciduous', asset: 'deciduous_cluster_a', rect: [-920, -380, -720, 180] },
-  { id: 'deciduous', asset: 'deciduous_cluster_a', rect: [-970, -550, -180, 140] },
-  { id: 'orchard', asset: 'orchard_tree_a', rect: [240, 700, -700, -260] },
+  { id: 'wheat', asset: 'wheat_cluster_a', rect: [-845, -140, 112, 568] },
+  { id: 'wheat', asset: 'wheat_cluster_a', rect: [-850, -155, -318, 8] },
+  { id: 'bamboo', asset: 'woodland', rect: [383, 944, -174, 410] },
+  { id: 'orchard', asset: 'woodland', rect: [161, 806, -764, -239] },
+  { id: 'meadow', asset: 'woodland', rect: [-95, 455, 143, 681] },
+  { id: 'meadow', asset: 'woodland', rect: [-209, 271, -432, -6] },
+  { id: 'deciduous', asset: 'woodland', rect: [-952, -262, -823, -131] },
+  { id: 'deciduous', asset: 'woodland', rect: [292, 936, 329, 842] },
 ];
 
 export const WATER_PATH = [

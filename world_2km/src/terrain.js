@@ -1,62 +1,11 @@
 import * as T from '../../staging_inspect/assets/three-DXfBzlfD.js';
-import { CHUNK_SIZE, GRID_SIZE, HALF_WORLD, SPAWN, TERRAIN_LOD, WATER_NODES } from './config.js?v=20261228-4';
-import { fbm, lerp, smoothstep } from './noise.js?v=20261228-4';
-import { surfaceColor, roadGrading, roadDistance, waterInfo } from './biomes.js?v=20261228-4';
+import { CHUNK_SIZE, GRID_SIZE, HALF_WORLD, TERRAIN_LOD } from './config.js?v=20261228-5';
+import { surfaceColor, roadDistance } from './biomes.js?v=20261228-5';
+import { sampleTerrainHeight } from './height.js?v=20261228-5';
+export { sampleTerrainHeight };
 
 const FINE = TERRAIN_LOD[0].subdivisions;
 const STEP = CHUNK_SIZE / FINE;
-const SIDE = GRID_SIZE * FINE + 1;
-const heights = new Float32Array(SIDE * SIDE).fill(NaN);
-
-function terrainNode(x, z) {
-  const edge = Math.max(Math.abs(x), Math.abs(z));
-  // Continue the enclosing ridge beyond the walkable square, out into the fog.
-  const rim = smoothstep(830, 1190, edge);
-  const mountains = rim > 0 ? 130 + 360 * fbm(x * .0031, z * .0031, 4) : 0;
-  if (rim === 1) return mountains;
-  const broad = fbm(x * .0024 + 12, z * .0024 - 5, 5);
-  const detail = fbm(x * .012 - 7, z * .012 + 9, 4) - .5;
-  const summit = Math.exp(-(x ** 2 / 210000 + (z - 735) ** 2 / 150000));
-  const ridgeX = Math.exp(-((x - 560) ** 2) / 130000) * smoothstep(-800, 620, z) * .55;
-  const ridgeZ = Math.exp(-((z + 720) ** 2) / 180000) * .45;
-  const [lx, lz] = WATER_NODES.lake;
-  const lake = Math.exp(-((x - lx) ** 2 / 90000 + (z - lz) ** 2 / 56000));
-  const [wx, wz] = WATER_NODES.waterfall;
-  const cliff = 1 - smoothstep(10, 40, Math.hypot(x - wx, z - wz));
-  const road = roadGrading(x, z);
-  const bed = waterInfo(x, z)?.depth ?? 0;
-  const base = 18 + broad * 26 + summit * 182 + ridgeX * 58 + ridgeZ * 48
-    + smoothstep(580, 1000, edge) * 68 - lake * 34 + cliff * 18;
-  // Along the final mountain traverse the west shoulder falls away. Keep
-  // the tread, riverbed and all other terrain on the original height field.
-  const west = 730 + (-80 - z) * (50 / 260) - x;
-  const drop = smoothstep(-334, -266, z) * (1 - smoothstep(-155, -86, z))
-    * smoothstep(3.5, 17, west) * (1 - smoothstep(21, 108, west));
-  const surface = base + detail * (7 - road * 6) - road * .18 - bed - 26 * drop;
-  const clearing = smoothstep(36, 93, Math.hypot(x - SPAWN.x, z - SPAWN.z));
-  return lerp(lerp(243, surface, clearing), mountains, rim);
-}
-
-function nodeHeight(ix, iz) {
-  const index = iz * SIDE + ix;
-  if (Number.isNaN(heights[index])) heights[index] = terrainNode(ix * STEP - HALF_WORLD, iz * STEP - HALF_WORLD);
-  return heights[index];
-}
-
-// Interpolate on the exact b–c diagonal drawn at LOD0, including at chunk borders.
-// Coarser vertices are a subset of this lattice. The scheduler pins LOD0 underfoot.
-export function sampleTerrainHeight(x, z) {
-  if (Math.max(Math.abs(x), Math.abs(z)) > HALF_WORLD) return terrainNode(x, z);
-  const gx = (x + HALF_WORLD) / STEP;
-  const gz = (z + HALF_WORLD) / STEP;
-  const ix = Math.min(SIDE - 2, Math.floor(gx));
-  const iz = Math.min(SIDE - 2, Math.floor(gz));
-  const u = gx - ix, v = gz - iz;
-  if (!u && !v) return nodeHeight(ix, iz);
-  const b = nodeHeight(ix + 1, iz), c = nodeHeight(ix, iz + 1);
-  if (u + v <= 1) return (1 - u - v) * nodeHeight(ix, iz) + u * b + v * c;
-  return (u + v - 1) * nodeHeight(ix + 1, iz + 1) + (1 - v) * b + (1 - u) * c;
-}
 
 export class TerrainSampler {
   heightAt(x, z) { return sampleTerrainHeight(x, z); }
@@ -75,6 +24,7 @@ class TerrainGeometry {
     this.positions = [];
     this.colors = [];
     this.surface = [];
+    this.meadow = [];
     this.normals = [];
     this.uvs = [];
     this.indices = [];
@@ -87,8 +37,10 @@ class TerrainGeometry {
     this.positions.push(x, this.sampler.heightAt(x, z), z);
     const normal = this.sampler.normalAt(x, z, this.normal);
     this.normals.push(normal.x, normal.y, normal.z);
-    const { color, water, wheat } = surfaceColor(x, z, this.season);
+    const { color, water, wheat, meadow } = surfaceColor(x, z, this.season);
     this.surface.push(water, wheat, Math.max(0, 1 - roadDistance(x, z, 40) / 40));
+    this.meadow.push(meadow);
+    if (meadow > .15) this.hasMeadow = true;
     if (wheat > 0) this.hasWheat = true;
     const cliff = Math.min(.18, (1 - normal.y) * .45);
     this.color.setRGB(color[0] + cliff, color[1] + cliff * .8, color[2] + cliff * .72).convertSRGBToLinear();
@@ -99,7 +51,7 @@ class TerrainGeometry {
 
   finish() {
     const geometry = new T.k();
-    for (const [key, values, size] of [['position', this.positions, 3], ['normal', this.normals, 3], ['color', this.colors, 3], ['uv', this.uvs, 2], ['surface', this.surface, 3]]) {
+    for (const [key, values, size] of [['position', this.positions, 3], ['normal', this.normals, 3], ['color', this.colors, 3], ['uv', this.uvs, 2], ['surface', this.surface, 3], ['meadow', this.meadow, 1]]) {
       geometry.setAttribute(key, new T.w(new Float32Array(values), size));
     }
     geometry.setIndex(this.indices);
@@ -154,6 +106,7 @@ export class TerrainChunk {
     }
     this.mesh.geometry.dispose();
     this.mesh.geometry = grid.finish();
+    this.hasMeadow = !!grid.hasMeadow;
     this.hasWheat = !!grid.hasWheat;
     if (this.hasWheat) this.mesh.geometry.boundingSphere.radius += 1.5;
     this.mesh.name = `TerrainChunk_${this.cx}_${this.cz}_LOD${lod}`;

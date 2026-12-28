@@ -1,8 +1,8 @@
 import * as T from '../../staging_inspect/assets/three-DXfBzlfD.js';
-import { CHUNK_SIZE, HALF_WORLD, EYE_HEIGHT, QUALITY_PRESETS, TERRAIN_LOD, WHEAT } from './config.js?v=20261228-4';
-import { PATH_RADIUS, roadDistance, waterNearby, waterInfo, wheatWeight } from './biomes.js?v=20261228-4';
-import { hash2, smoothstep } from './noise.js?v=20261228-4';
-import { wheatGeometry, wheatMaterial } from './wheat-material.js?v=20261228-4';
+import { CHUNK_SIZE, HALF_WORLD, EYE_HEIGHT, QUALITY_PRESETS, TERRAIN_LOD, VEGETATION, WHEAT } from './config.js?v=20261228-5';
+import { PATH_RADIUS, roadDistance, waterNearby, waterInfo, wheatWeight } from './biomes.js?v=20261228-5';
+import { hash2, smoothstep } from './noise.js?v=20261228-5';
+import { wheatGeometry, wheatMaterial } from './wheat-material.js?v=20261228-5';
 
 // The near mesh uses two atlas scales to keep individual ears at arm's
 // length without paying for 33 instances per square metre all the way to 70 m.
@@ -17,7 +17,7 @@ const REFRESH_DISTANCE = 2;
 
 // Fit broad clumps to the slope of the underlying terrain grid. Its first
 // (n+1)² vertices form the regular lattice, before any edge stitching.
-function rootPlane(tile, x, z, plane) {
+export function rootPlane(tile, x, z, plane) {
   const n = TERRAIN_LOD[tile.lod].subdivisions;
   const step = CHUNK_SIZE / n;
   const gx = (x + HALF_WORLD - tile.cx * CHUNK_SIZE) / step;
@@ -45,17 +45,16 @@ function createBatch(field, cell, tile) {
   const matrix = new T.e(), data = new T.C(), plane = new T.V();
   const crossed = band === 2;
   const mesh = new T.I(field.geometry[Number(crossed)], field.material, across * across);
+  mesh.receiveShadow = !crossed && field.receiveShadow;
   mesh.name = 'Wheat_' + cell.key;
   const nearRoad = roadDistance(x, z, radius + 4) < radius + 4;
   const nearWater = waterNearby(x, z, radius);
-  const interior = wheatWeight(x, z) === 1 && [-1, 1].every(a => [-1, 1].every(b =>
-    wheatWeight(x + a * size / 2, z + b * size / 2) === 1));
   let n = 0, bottom = Infinity, top = -Infinity;
   for (let i = 0; i < across * across; i++) {
     // Stratified jitter prevents large bare holes at low density.
     const px = x + ((i % across + random()) / across - .5) * size;
     const pz = z + ((Math.floor(i / across) + random()) / across - .5) * size;
-    if (!interior && random() >= smoothstep(.33, .78, wheatWeight(px, pz))) continue;
+    if (random() >= smoothstep(.33, .78, wheatWeight(px, pz))) continue;
     if (nearWater && waterInfo(px, pz)) continue;
     const distance = nearRoad ? roadDistance(px, pz) : Infinity;
     const verge = !band && distance > PATH_RADIUS && distance < PATH_RADIUS + .38 && random() < .065;
@@ -67,6 +66,7 @@ function createBatch(field, cell, tile) {
       WHEAT.minHeight + (WHEAT.maxHeight - WHEAT.minHeight) * Math.sqrt(random());
     const angle = Math.PI * 2 * random(), a = Math.cos(angle), b = Math.sin(angle);
     rootPlane(tile, px, pz, plane);
+    if (Math.hypot(plane.x,plane.z) > .42) continue;
     // Only bury the root. The visible tip is measured from the soil surface.
     matrix.set(span*a, 0, -depth*b, px,
       span*(a*plane.x + b*plane.z), height + sink, depth*(a*plane.z - b*plane.x), plane.y - sink,
@@ -121,7 +121,7 @@ export class WheatField {
   // Explicit quality selections stay fixed. In automatic mode use a longer
   // recovery window than the step-down window to avoid oscillation.
   adapt(elapsed) {
-    if (!this.material || elapsed <= 0 || elapsed > .5) return;
+    if (elapsed <= 0 || elapsed > .5) return;
     this.seconds += elapsed;
     this.frames++;
     if (this.seconds < 2) return;
@@ -133,6 +133,10 @@ export class WheatField {
       this.fastWindows = 0;
     }
     this.seconds = this.frames = 0;
+  }
+
+  effectiveQuality(quality) {
+    return tiers[Math.min(this.tier, tiers.findIndex(t => t.id === quality.id))] ?? quality;
   }
 
   plan({ x, z, playerY }, loaded) {
@@ -168,10 +172,11 @@ export class WheatField {
 
   sync(state, loaded, quality, overview) {
     if (overview) { this.clear(); return; }
-    quality = tiers[Math.min(this.tier, tiers.findIndex(t => t.id === quality.id))] ?? quality;
+    quality = this.effectiveQuality(quality);
     if (quality.wheat !== this.preset) {
       this.last = null;
       this.preset = quality.wheat;
+      this.receiveShadow = VEGETATION[quality.id].shadow > 0;
     }
     const last = this.last;
     if (!last || Math.hypot(state.x - last.x, state.z - last.z, state.playerY - last.playerY) >= REFRESH_DISTANCE) {
@@ -229,7 +234,7 @@ export class WheatField {
       quality: tiers.find(entry => entry.wheat === this.preset)?.id,
       instances, batches: this.batches.size, disposed: this.disposed, pending: this.pending,
       time: breeze.value, player: player.value.toArray(), trail: trail.value.map(point => point.toArray()),
-      ready: !!this.material?.uniforms.relief.value.image && !!this.material?.uniforms.albedo.value.image,
+      ready: !!this.material?.normalMap.image && !!this.material?.map.image,
     };
   }
 }

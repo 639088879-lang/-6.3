@@ -1,12 +1,7 @@
-import { MAIN_ROAD, MOUNTAIN_ROAD, REGION_DEFINITIONS, REGION_PALETTE, SPAWN, WATER_NODES, WATER_PATH } from './config.js?v=20261228-4';
-import { clamp, distanceToPolyline, fbm, smoothstep } from './noise.js?v=20261228-4';
-
-// Keep the established grading corridor independent of the visible footpath.
-export function roadGrading(x, z) {
-  const main = distanceToPolyline(x, z, MAIN_ROAD, 7);
-  const mountain = distanceToPolyline(x, z, MOUNTAIN_ROAD, 6);
-  return Math.max(1 - smoothstep(3, 7, main.distance), 1 - smoothstep(2.5, 6, mountain.distance));
-}
+import { LANDMARKS, MAIN_ROAD, MOUNTAIN_ROAD, REGION_DEFINITIONS, REGION_PALETTE, SPAWN } from './config.js?v=20261228-5';
+import { clamp, distanceToPolyline, fbm, smoothstep } from './noise.js?v=20261228-5';
+import { sampleTerrainHeight, waterInfo, waterNearby } from './height.js?v=20261228-5';
+export { waterInfo, waterNearby };
 
 // The western trail branches from MAIN_ROAD[3] and reaches both large fields.
 // These same knots feed the fragment shader, vegetation exclusion and HUD.
@@ -23,33 +18,6 @@ export function roadDistance(x, z, radius = 4) {
   return nearest;
 }
 
-export function waterNearby(x, z, radius) {
-  const [lx, lz] = WATER_NODES.lake;
-  return Math.hypot(x - lx, z - lz) < 185 * 1.05 + radius ||
-    distanceToPolyline(x, z, WATER_PATH, 10 + radius).distance <= 10 + radius ||
-    riverNodes.some(([nx, nz]) => Math.hypot(x - nx, z - nz) < 10 + radius);
-}
-
-export function waterInfo(x, z) {
-  const [lx, lz] = WATER_NODES.lake;
-  const lake = Math.hypot((x - lx) / 185, (z - lz) / 125);
-  const river = distanceToPolyline(x, z, WATER_PATH, 7);
-  const basin = 1 - smoothstep(.35, 1.05, lake);
-  const stream = 1 - smoothstep(0, 7, river.distance);
-  // Widen the bed at the reserved spring, waterfall, cave and crossing.
-  let node = 0;
-  for (const [nx, nz] of riverNodes) {
-    if (Math.abs(x - nx) <= 10 && Math.abs(z - nz) <= 10) {
-      node = Math.max(node, 1 - smoothstep(2, 10, Math.hypot(x - nx, z - nz)));
-    }
-  }
-  const strength = Math.max(basin, stream, node);
-  if (!strength) return null;
-  return { id: 'waterbed', kind: basin ? 'lake' : 'stream', strength, depth: Math.max(basin * 8, stream * 2.2, node * 1.6) };
-}
-
-const riverNodes = Object.values(WATER_NODES).filter(point => point !== WATER_NODES.lake);
-
 // A rounded, warped signed distance replaces hard rectangular membership.
 // Work in world metres so vegetation and both sides of a tile agree.
 const zones = REGION_DEFINITIONS.map(({ id, asset, rect: [l, r, n, s] }) => ({
@@ -64,37 +32,71 @@ function warp(x, z) {
   };
 }
 
-function weight(zone, point) {
+function inside(zone, point) {
   const u = Math.abs(point.x - zone.x) / zone.rx;
   const v = Math.abs(point.z - zone.z) / zone.rz;
-  const inside = (1 - (u ** 3 + v ** 3) ** (1 / 3)) * Math.min(zone.rx, zone.rz);
-  const margin = zone.id === 'wheat' ? 31 : 12;
-  return smoothstep(-36, 36, inside + margin);
+  return (1 - (u ** 3 + v ** 3) ** (1 / 3)) * Math.min(zone.rx, zone.rz);
 }
 
-export function wheatWeight(x, z) {
-  const point = warp(x, z);
-  let result = 0;
-  for (const field of fields) result = Math.max(result, weight(field, point));
-  return result;
+// Prefer the flat valley floor. Cliffs, banks and uplands can never be
+// selected, even if a field boundary runs across them.
+function valleyScore(x, z, point) {
+  const margin = Math.max(inside(fields[0], point), inside(fields[1], point));
+  if (margin < -90 || x < -890 || Math.abs(point.z - 60) < 9 || waterNearby(x,z,2)) return -Infinity;
+  const h = sampleTerrainHeight(x,z);
+  if (h > 151) return -Infinity;
+  const dx = sampleTerrainHeight(x+6.25,z) - sampleTerrainHeight(x-6.25,z);
+  const dz = sampleTerrainHeight(x,z+6.25) - sampleTerrainHeight(x,z-6.25);
+  const grade = Math.hypot(dx,dz) / 12.5;
+  if (grade > .42) return -Infinity;
+  return margin - 85*smoothstep(.22,.42,grade) - 52*smoothstep(99,151,h);
+}
+
+// Select a common contour once on the same 20 m lattice used by the HUD.
+// Changing either valley or its slope limit keeps the combined area near 15%.
+const sampleStep = 20;
+function valleyContour() {
+  const scores = [];
+  for (let z = -490; z < 790; z += sampleStep) for (let x = -890; x < 0; x += sampleStep) {
+    const score = valleyScore(x,z,warp(x,z));
+    if (Number.isFinite(score) && roadDistance(x,z) > PATH_RADIUS) scores.push(score);
+  }
+  scores.sort((a,b) => b-a);
+  const target = Math.round(.15 * (2000/sampleStep)**2);
+  return scores[Math.min(target - 1, scores.length - 1)] ?? 0;
+}
+const contour = valleyContour();
+
+export function wheatWeight(x, z, point = warp(x,z)) {
+  return smoothstep(contour-19, contour+19, valleyScore(x,z,point));
 }
 
 export function surfaceLayers(x, z) {
   const point = warp(x, z);
   const layers = {};
-  let remaining = 1;
+  const ancient = Math.max(...LANDMARKS.map(([ax,az]) => 1-smoothstep(22,36,Math.hypot(x-ax,z-az))));
+  const corridor = 1-smoothstep(13,32,distanceToPolyline(x,z,MOUNTAIN_ROAD,32).distance);
+  const wheat = wheatWeight(x,z,point);
+  if (ancient) layers.ancient = ancient;
+  if (wheat) layers.wheat = wheat * (1-ancient);
+  let remaining = (1-ancient)*(1-wheat);
+  if (corridor) layers.deciduous = remaining*corridor;
+  remaining *= 1-corridor;
   for (const zone of zones) {
-    const amount = weight(zone, point) * remaining;
+    if (zone.id === 'wheat') continue;
+    const amount = smoothstep(-36,36,inside(zone,point)+12) * remaining;
     if (amount > 0) layers[zone.id] = (layers[zone.id] || 0) + amount;
     remaining -= amount;
     if (remaining < .001) break;
   }
   if (remaining > 0) {
-    const rim = smoothstep(810, 970, Math.max(Math.abs(point.x), Math.abs(point.z)));
-    const open = smoothstep(.42, .74, fbm(x * .006, z * .006, 3));
-    layers.deciduous = (layers.deciduous || 0) + remaining * rim;
-    layers.meadow = (layers.meadow || 0) + remaining * (1 - rim) * open;
-    layers.mountain = remaining * (1 - rim) * (1 - open);
+    const rim = smoothstep(790,962,Math.max(Math.abs(point.x),Math.abs(point.z)));
+    const noise = fbm(x*.005,z*.005,3);
+    const forest = Math.max(rim,1-smoothstep(.35,.54,noise));
+    const open = smoothstep(.47,.65,noise);
+    layers.deciduous = (layers.deciduous || 0) + remaining*forest;
+    layers.meadow = (layers.meadow || 0) + remaining*(1-forest)*open;
+    layers.mountain = remaining*(1-forest)*(1-open);
   }
   return layers;
 }
@@ -131,12 +133,11 @@ export function surfaceColor(x, z, season) {
     const value = water ? ((REGION_PALETTE.waterbed >> shift) & 255) / 255 : soil;
     return clamp(value + variation + (season === 'winter' ? [.10, .12, .15][i] : 0), 0, 1);
   });
-  return { color, water: water ? 1 : 0, wheat: layers.wheat || 0 };
+  return { color, water: water ? 1 : 0, wheat: water ? 0 : layers.wheat || 0, meadow: water ? 0 : layers.meadow || 0 };
 }
 
 export function coverageSummary() {
   const counts = {};
-  const sampleStep = 20;
   for (let z = -1000; z < 1000; z += sampleStep) for (let x = -1000; x < 1000; x += sampleStep) {
     const id = regionAt(x + sampleStep * .5, z + sampleStep * .5); counts[id] = (counts[id] || 0) + 1;
   }

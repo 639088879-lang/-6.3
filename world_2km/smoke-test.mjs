@@ -2,10 +2,10 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import * as T from '../staging_inspect/assets/three-DXfBzlfD.js';
 import { CHUNK_COUNT, CHUNK_SIZE, EYE_HEIGHT, GRID_SIZE, HALF_WORLD, QUALITY_PRESETS, SPAWN, TERRAIN_LOD, WATER_NODES } from './src/config.js';
-import { sampleTerrainHeight, TerrainSampler } from './src/terrain.js?v=20261228-4';
+import { sampleTerrainHeight, TerrainSampler } from './src/terrain.js?v=20261228-5';
 import { ChunkScheduler, LocalAssetStreamer } from './src/streaming.js';
 import { SeasonState } from './src/season.js';
-import { regionAt, coverageSummary, roads, roadDistance, PATH_RADIUS, waterInfo, wheatWeight } from './src/biomes.js?v=20261228-4';
+import { regionAt, coverageSummary, roads, roadDistance, PATH_RADIUS, waterInfo, wheatWeight } from './src/biomes.js?v=20261228-5';
 
 const scene = new T.a();
 const sampler = new TerrainSampler();
@@ -29,7 +29,9 @@ assert.equal(bed.length, 10096);
 assert.equal(createHash('sha256').update(Buffer.from(new Float32Array(bed).buffer)).digest('hex'),
   'd24c40afc90983e279878d9a15239dcf0527c1d0e34191ae8952a6f843eb94a7');
 const coverage = coverageSummary();
-assert.ok(coverage.wheat >= 18 && coverage.wheat <= 22);
+console.log('20 m regional coverage (%)', coverage);
+assert.ok(coverage.wheat >= 14 && coverage.wheat <= 16);
+assert.equal(coverage.deciduous, Math.max(...Object.values(coverage)));
 for (const route of roads) for (let i = 1; i < route.length; i++) {
   const [ax, az] = route[i-1], [bx, bz] = route[i];
   const length = Math.hypot(bx-ax,bz-az);
@@ -145,7 +147,7 @@ for (const quality of [QUALITY_PRESETS.low, QUALITY_PRESETS.medium, QUALITY_PRES
   assert.ok(stats.instances.every(n => n > 0));
   densities.push(stats.instances.reduce((a,b) => a+b));
   if (densities.length === 1) {
-    for (const name of ['albedo', 'relief']) field.material.uniforms[name].value.addEventListener('dispose', () => textures++);
+    for (const name of ['map', 'normalMap']) field.material[name].addEventListener('dispose', () => textures++);
   }
   let verge = 0;
   for (const cell of field.batches.values()) {

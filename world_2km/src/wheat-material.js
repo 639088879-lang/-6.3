@@ -1,5 +1,5 @@
 import * as T from '../../staging_inspect/assets/three-DXfBzlfD.js';
-import { ASSET_MANIFEST, WHEAT } from './config.js?v=20261228-4';
+import { ASSET_MANIFEST, WHEAT } from './config.js?v=20261228-5';
 
 // The same wave phase drives stems, crossed clumps and the distant canopy.
 export const wheatWindGLSL = `
@@ -10,16 +10,15 @@ export const wheatWindGLSL = `
   }
 `;
 
-const vertexShader = `
+const wheatHeader = `
   ${wheatWindGLSL}
   // First visible row of each 1024 px tile, excluding transparent headroom.
   const float tipRow[10] = float[10](40.,23.,48.,34.,46.,112.,2.,2.,33.,20.);
   uniform vec3 player;
   uniform vec2 heading;
   uniform vec4 trail[6];
-  varying vec2 atlasUv;
   varying vec3 tint;
-  varying float stalkHeight, depth, visibility;
+  varying float stalkHeight, visibility;
 
   // Sweep the last metre-scale steps as segments so fast motion leaves
   // no isolated holes. The recorded time controls the spring-back.
@@ -49,7 +48,9 @@ const vertexShader = `
     return .61 * push;
   }
 
-  void main() {
+`;
+
+const projectWheat = `
     vec3 root = instanceMatrix[3].xyz;
     float index = instanceColor.x;
     bool closeGroup = index < 7.5;
@@ -67,9 +68,10 @@ const vertexShader = `
     }
     float width = closeGroup ? .125 : .5;
     vec2 origin = closeGroup ? vec2(index * .125, .5) : vec2((index - 8.) * .5, 0.);
-    atlasUv = origin + vec2(.001 + uv.x * (width - .002),
+    vMapUv = origin + vec2(.001 + uv.x * (width - .002),
       mix(.001, .5 - tipRow[int(index)] / 2048., uv.y));
 
+    vNormalMapUv = vMapUv;
     float h = uv.y;
     vec3 world = (instanceMatrix * vec4(position,1.)).xyz;
     float gust = wheatGust(root.xz);
@@ -85,36 +87,8 @@ const vertexShader = `
     tint = vec3(1., .98 + instanceColor.z*.10, .88 + instanceColor.z*.22)
       * instanceColor.y * (1. + .125*gust + .035*flutter);
     stalkHeight = h;
-    vec4 view = viewMatrix * vec4(world,1.);
-    depth = -view.z;
-    gl_Position = projectionMatrix * view;
-  }
-`;
-
-const fragmentShader = `
-  uniform sampler2D albedo, relief;
-  varying vec2 atlasUv;
-  varying vec3 tint;
-  varying float stalkHeight, depth, visibility;
-  void main() {
-    vec4 sampleColor = texture2D(albedo, atlasUv);
-    float cutoff = mix(.36, .14, smoothstep(1., 12., depth));
-    if (sampleColor.a < mix(1.01, cutoff, visibility)) discard;
-    // The lower-right atlas tile is used only by the crossed mid-field mesh.
-    vec3 light = vec3(1.14, 1.07, .95);
-    if (atlasUv.y > .5 || atlasUv.x < .5) {
-      vec3 n = texture2D(relief,atlasUv).rgb*2.-1.;
-      float direct = max(0., dot(n, vec3(-.57,.68,.46)));
-      float rim = pow(1.-clamp(n.z,0.,1.),2.);
-      light = vec3(.63,.62,.61) + vec3(1.12,.98,.73)*direct + vec3(.32,.24,.1)*rim;
-    }
-    float ao = mix(.21,1., smoothstep(.02,.92,stalkHeight));
-    vec3 color = sampleColor.rgb * tint * light * ao;
-    color += vec3(.068,.039,.007)*smoothstep(.6,.94,stalkHeight);
-    gl_FragColor = vec4(mix(color, vec3(.37,.53,.63), smoothstep(3., 75., depth)*.11), 1.);
-    #include <tonemapping_fragment>
-    #include <colorspace_fragment>
-  }
+    vec4 mvPosition = modelViewMatrix * vec4(world,1.);
+    gl_Position = projectionMatrix * mvPosition;
 `;
 
 // Segmented strips bend along the stem. Curve the near surfaces across
@@ -144,6 +118,7 @@ export function wheatGeometry(crossed) {
   geometry.setAttribute('position', new T.F(vertices, 3));
   geometry.setAttribute('uv', new T.F(uvs, 2));
   geometry.setIndex(faces);
+  geometry.computeVertexNormals();
   geometry.computeBoundingSphere();
   return geometry;
 }
@@ -153,10 +128,29 @@ export function wheatMaterial(wind) {
   const [albedo, relief] = ASSET_MANIFEST.wheat_cluster_a.atlas.map(file =>
     loader ? loader.load(new URL('../assets/' + file, import.meta.url).href) : new T.aw());
   albedo.colorSpace = T.S;
-  const material = new T.d({
-    side: T.X, vertexShader, fragmentShader,
-    uniforms: { ...wind, albedo: { value: albedo }, relief: { value: relief } },
+  const material = new T.x({
+    map: albedo, normalMap: relief, side: T.X, alphaTest: .2,
+    roughness: .84, metalness: 0, toneMapped: true,
   });
+  material.normalScale.set(.55,.55);
+  material.onBeforeCompile = shader => {
+    Object.assign(shader.uniforms,wind);
+    shader.vertexShader = wheatHeader + shader.vertexShader
+      .replace('#include <project_vertex>', projectWheat)
+      .replace('#include <worldpos_vertex>', 'vec4 worldPosition = modelMatrix * vec4(world,1.);');
+    shader.fragmentShader = 'varying vec3 tint; varying float stalkHeight, visibility;\n' + shader.fragmentShader
+      .replace('#include <color_fragment>', `
+        diffuseColor.rgb *= tint * mix(.29,1.08,smoothstep(.02,.92,stalkHeight));
+      `)
+      .replace('#include <alphatest_fragment>', `
+        float threshold = mix(.36,.14,smoothstep(1.,12.,vViewPosition.z));
+        if (diffuseColor.a < mix(1.01,threshold,visibility)) discard;
+      `)
+      .replace('#include <normal_fragment_maps>', `
+        #include <normal_fragment_maps>
+        normal = normalize(normal + mat3(viewMatrix)*vec3(0.,.82,0.));
+      `);
+  };
   material.addEventListener('dispose', () => { albedo.dispose(); relief.dispose(); });
   return material;
 }

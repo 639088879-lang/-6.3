@@ -1,7 +1,7 @@
 import * as T from '../../staging_inspect/assets/three-DXfBzlfD.js';
-import { WHEAT } from './config.js?v=20261228-4';
-import { wheatWindGLSL } from './wheat-material.js?v=20261228-4';
-import { PATH_RADIUS, roads } from './biomes.js?v=20261228-4';
+import { WHEAT } from './config.js?v=20261228-5';
+import { wheatWindGLSL } from './wheat-material.js?v=20261228-5';
+import { PATH_RADIUS, roads } from './biomes.js?v=20261228-5';
 
 // Store both ends of each segment once. The closest point on the segment
 // gives a continuous distance, including at bends, forks and chunk seams.
@@ -16,18 +16,20 @@ const segments = roads.flatMap(route => route.slice(1).map(([x, z], i) => {
 const canopyVertex = `
   #include <begin_vertex>
   vSurface = surface;
+  vMeadow = meadow;
   if (surface.y > 0.) {
     float range = distance(cameraPosition, position);
     float cover = smoothstep(${WHEAT.middle - WHEAT.middleBlend}.0, ${WHEAT.middle + WHEAT.middleBlend}.0, range);
     float verge = smoothstep(${PATH_RADIUS}, 4., (1. - surface.z) * 40.);
     float field = smoothstep(.16, .76, surface.y) * (1. - surface.x) * verge;
     float swell = sin(dot(position.xz, vec2(.056, -.033)) - breeze*.83);
-    transformed.y += cover * field * (1.25 + .07*swell + .035*wheatGust(position.xz));
+    transformed.y += cover * field * (.86 + .10*swell + .05*wheatGust(position.xz));
   }
 `;
 
 const groundShader = `
   varying vec3 vSurface;
+  varying float vMeadow;
   uniform vec4 paths[${segments.length}];
   uniform sampler2D soilMap, soilNormal;
   uniform float snow;
@@ -71,6 +73,13 @@ const surface = `
     vec3 heads = mix(vec3(.44,.232,.041), vec3(.79,.535,.152), clamp(blades*1.9 + .12*swell, 0., 1.));
     field = mix(field, heads * glint, cover);
   }
+  // Low herbaceous cover continues beyond the last individual grass blades.
+  if (vMeadow > .08 && range > 30.) {
+    float seedheads = smoothstep(.33,.51,blades+.05*gust);
+    vec3 herbs = mix(vec3(.16,.245,.071),vec3(.49,.43,.175),seedheads);
+    herbs += vec3(.27,.18,.18) * smoothstep(.48,.61,broad+.22*blades);
+    field = mix(field, herbs*(.91+.09*gust), vMeadow*smoothstep(30.,155.,range)*.78);
+  }
   // Darker, worn soil under the canopy. Feather into the trampled margin.
   float nearby = 1. - smoothstep(12., 50., range);
   field *= 1. - nearby * wheat * .58;
@@ -100,7 +109,7 @@ export function terrainMaterial() {
     Object.assign(shader.uniforms, {
       paths: { value: segments }, soilMap: { value: soil }, soilNormal: { value: relief }, snow, breeze,
     });
-    shader.vertexShader = wheatWindGLSL + 'attribute vec3 surface; varying vec3 vSurface;\n' +
+    shader.vertexShader = wheatWindGLSL + 'attribute vec3 surface; varying vec3 vSurface; attribute float meadow; varying float vMeadow;\n' +
       shader.vertexShader.replace('#include <begin_vertex>', canopyVertex);
     shader.fragmentShader = wheatWindGLSL + groundShader + shader.fragmentShader
       .replace('#include <map_fragment>', surface)
