@@ -1,62 +1,96 @@
 import * as T from '../../staging_inspect/assets/three-DXfBzlfD.js';
-import { CHUNK_SIZE, HALF_WORLD, EYE_HEIGHT, QUALITY_PRESETS } from './config.js?v=20261228-3';
-import { PATH_RADIUS, roadDistance, waterNearby, waterInfo, wheatWeight } from './biomes.js?v=20261228-3';
-import { hash2, smoothstep } from './noise.js?v=20261228-3';
-import { wheatGeometry, wheatMaterial } from './wheat-material.js?v=20261228-3';
+import { CHUNK_SIZE, HALF_WORLD, EYE_HEIGHT, QUALITY_PRESETS, TERRAIN_LOD, WHEAT } from './config.js?v=20261228-4';
+import { PATH_RADIUS, roadDistance, waterNearby, waterInfo, wheatWeight } from './biomes.js?v=20261228-4';
+import { hash2, smoothstep } from './noise.js?v=20261228-4';
+import { wheatGeometry, wheatMaterial } from './wheat-material.js?v=20261228-4';
 
-// A cell is a draw batch owned by one 100 m terrain chunk. Only the closest
-// LOD0 terrain is eligible, so every root uses the rendered triangle height.
-const SIDE = 12;
-const SIZE = CHUNK_SIZE / SIDE;
-const HALF_DIAGONAL = SIZE / Math.SQRT2;
-const WIDTH = [.34, 1.18, 1.92];
+// The near mesh uses two atlas scales to keep individual ears at arm's
+// length without paying for 33 instances per square metre all the way to 70 m.
+// Every cell belongs to one terrain chunk, including the wider mid-field cells.
+const bands = [
+  { side: 12, width: .34, sink: .035, end: 11 },
+  { side: 5, width: 1.32, sink: .06, end: WHEAT.near + WHEAT.nearBlend },
+  { side: 2, width: 3.6, sink: .10, end: WHEAT.middle + WHEAT.middleBlend },
+];
 const tiers = [QUALITY_PRESETS.low, QUALITY_PRESETS.medium, QUALITY_PRESETS.high];
+const REFRESH_DISTANCE = 2;
 
-function createBatch(field, cell) {
-  const { x, z, lod } = cell;
-  const count = Math.ceil(SIZE * SIZE * field.preset.density[lod]);
-  let seed = (hash2(cell.ix, cell.iz) * 4294967296) >>> 0;
+// Fit broad clumps to the slope of the underlying terrain grid. Its first
+// (n+1)² vertices form the regular lattice, before any edge stitching.
+function rootPlane(tile, x, z, plane) {
+  const n = TERRAIN_LOD[tile.lod].subdivisions;
+  const step = CHUNK_SIZE / n;
+  const gx = (x + HALF_WORLD - tile.cx * CHUNK_SIZE) / step;
+  const gz = (z + HALF_WORLD - tile.cz * CHUNK_SIZE) / step;
+  const ix = Math.min(n-1, Math.floor(gx)), iz = Math.min(n-1, Math.floor(gz));
+  const u = gx - ix, v = gz - iz;
+  const pos = tile.mesh.geometry.attributes.position;
+  const i = iz * (n+1) + ix;
+  const b = pos.getY(i+1), c = pos.getY(i+n+1);
+  if (u + v <= 1) {
+    const a = pos.getY(i);
+    return plane.set((b-a)/step, a + u*(b-a) + v*(c-a), (c-a)/step);
+  }
+  const d = pos.getY(i+n+2);
+  return plane.set((d-c)/step, d + (1-u)*(c-d) + (1-v)*(b-d), (d-b)/step);
+}
+
+function createBatch(field, cell, tile) {
+  const { x, z, band, ix, iz } = cell;
+  const { side, width, sink } = bands[band];
+  const size = CHUNK_SIZE / side, radius = size / Math.SQRT2;
+  const across = Math.round(size * Math.sqrt(field.preset.density[band]));
+  let seed = (hash2(ix, iz) * 4294967296) >>> 0;
   const random = () => (seed = (Math.imul(1664525, seed) + 1013904223) >>> 0) / 4294967296;
-  const matrix = new T.e(), data = new T.C();
-  const mesh = new T.I(field.geometry[lod], field.material, count);
-  mesh.name = 'Wheat_' + cell.key + '_LOD' + lod;
-  // Skip expensive per-root masks in the interior. Bound the road search
-  // by the whole batch and test water only within its expanded corridor.
-  const nearRoad = roadDistance(x, z, HALF_DIAGONAL + 4) < HALF_DIAGONAL + 4;
-  const nearWater = waterNearby(x, z, HALF_DIAGONAL);
+  const matrix = new T.e(), data = new T.C(), plane = new T.V();
+  const crossed = band === 2;
+  const mesh = new T.I(field.geometry[Number(crossed)], field.material, across * across);
+  mesh.name = 'Wheat_' + cell.key;
+  const nearRoad = roadDistance(x, z, radius + 4) < radius + 4;
+  const nearWater = waterNearby(x, z, radius);
   const interior = wheatWeight(x, z) === 1 && [-1, 1].every(a => [-1, 1].every(b =>
-    wheatWeight(x + a * SIZE / 2, z + b * SIZE / 2) === 1));
-  let n = 0;
-  for (let i = 0; i < count; i++) {
-    const px = x + (random() - .5) * SIZE, pz = z + (random() - .5) * SIZE;
-    if (random() > (interior ? 1 : smoothstep(.33, .78, wheatWeight(px, pz)))) continue;
+    wheatWeight(x + a * size / 2, z + b * size / 2) === 1));
+  let n = 0, bottom = Infinity, top = -Infinity;
+  for (let i = 0; i < across * across; i++) {
+    // Stratified jitter prevents large bare holes at low density.
+    const px = x + ((i % across + random()) / across - .5) * size;
+    const pz = z + ((Math.floor(i / across) + random()) / across - .5) * size;
+    if (!interior && random() >= smoothstep(.33, .78, wheatWeight(px, pz))) continue;
     if (nearWater && waterInfo(px, pz)) continue;
     const distance = nearRoad ? roadDistance(px, pz) : Infinity;
-    const verge = !lod && distance > PATH_RADIUS && distance < PATH_RADIUS + .38 && random() < .065;
-    if (!verge && distance < PATH_RADIUS + WIDTH[lod] * .43 + random() * .12) continue;
-    const kind = verge ? (random() < .74 ? 6 : 7) : lod ? lod + 7 : Math.floor(random() * 6);
-    const width = WIDTH[lod] * (.86 + .25 * random());
-    const height = verge ? .52 + random() * .49 : 1.28 + .13 * random();
+    const verge = !band && distance > PATH_RADIUS && distance < PATH_RADIUS + .38 && random() < .065;
+    if (!verge && distance < PATH_RADIUS + width * .5 + random() * .12) continue;
+    const kind = verge ? (random() < .74 ? 6 : 7) : band ? band + 7 : Math.floor(random() * 6);
+    const span = width * (.86 + .25 * random());
+    const depth = crossed ? span : 1;
+    const height = verge ? .52 + random() * .49 :
+      WHEAT.minHeight + (WHEAT.maxHeight - WHEAT.minHeight) * Math.sqrt(random());
     const angle = Math.PI * 2 * random(), a = Math.cos(angle), b = Math.sin(angle);
-    const base = field.sampler.heightAt(px, pz) - [.035, .085, .15][lod];
-    matrix.set(width*a, 0, -b, px, 0, height, 0, base, width*b, 0, a, pz, 0, 0, 0, 1);
+    rootPlane(tile, px, pz, plane);
+    // Only bury the root. The visible tip is measured from the soil surface.
+    matrix.set(span*a, 0, -depth*b, px,
+      span*(a*plane.x + b*plane.z), height + sink, depth*(a*plane.z - b*plane.x), plane.y - sink,
+      span*b, 0, depth*a, pz, 0, 0, 0, 1);
     mesh.setMatrixAt(n, matrix);
     mesh.setColorAt(n++, data.setRGB(kind, .73 + .48 * random(), random()));
+    bottom = Math.min(bottom, plane.y);
+    top = Math.max(top, plane.y);
   }
   mesh.count = n;
   if (!n) { mesh.dispose(); return null; }
-  mesh.computeBoundingSphere();
-  mesh.boundingSphere.radius += 1.6;
+  mesh.boundingSphere = mesh.geometry.boundingSphere.clone();
+  mesh.boundingSphere.center.set(x, (bottom + top) / 2, z);
+  mesh.boundingSphere.radius = Math.hypot(radius, (top - bottom) / 2) + width + 2;
   return mesh;
 }
 
 export class WheatField {
-  constructor(scene, sampler, breeze) {
+  constructor(scene, breeze) {
     this.scene = scene;
-    this.sampler = sampler;
     this.batches = new Map();
+    this.queue = [];
     this.wind = {
-      breeze, horizon: { value: 0 }, player: { value: new T.V() }, heading: { value: new T.i(0, -1) },
+      breeze, player: { value: new T.V() }, heading: { value: new T.i(0, -1) },
       trail: { value: Array.from({ length: 6 }, () => new T.z(0, 0, -10, 0)) },
     };
     this.disposed = 0;
@@ -101,58 +135,67 @@ export class WheatField {
     this.seconds = this.frames = 0;
   }
 
+  plan({ x, z, playerY }, loaded) {
+    this.last = { x, z, playerY };
+    const desired = new Set();
+    this.queue.length = 0;
+    for (const [band, { side, end }] of bands.entries()) {
+      const size = CHUNK_SIZE / side;
+      const reach = end + size / Math.SQRT2 + REFRESH_DISTANCE;
+      const start = v => Math.floor((v + HALF_WORLD - reach) / size);
+      const stop = v => Math.ceil((v + HALF_WORLD + reach) / size);
+      for (let iz = start(z); iz < stop(z); iz++) for (let ix = start(x); ix < stop(x); ix++) {
+        const px = (ix + .5) * size - HALF_WORLD, pz = (iz + .5) * size - HALF_WORLD;
+        const distance = Math.hypot(px - x, pz - z);
+        if (distance > reach) continue;
+        const owner = Math.floor(ix / side) + ',' + Math.floor(iz / side);
+        const tile = loaded.get(owner);
+        if (!tile?.hasWheat || tile.lod > (band === 2 ? 1 : 0)) continue;
+        const bounds = tile.mesh.geometry.boundingSphere;
+        if (Math.abs(playerY - bounds.center.y) > bounds.radius + end + REFRESH_DISTANCE) continue;
+        const key = band + ':' + ix + ',' + iz;
+        desired.add(key);
+        const current = this.batches.get(key);
+        if (current?.preset === this.preset && current.terrainLod === tile.lod) continue;
+        this.queue.push({ key, owner, ix, iz, x: px, z: pz, band, distance,
+          preset: this.preset, terrainLod: tile.lod });
+      }
+    }
+    for (const [key, batch] of this.batches) if (!desired.has(key)) this.remove(key, batch);
+    // Pop nearest first and reuse the remaining queue across stationary frames.
+    this.queue.sort((a, b) => b.distance - a.distance);
+  }
+
   sync(state, loaded, quality, overview) {
-    quality = tiers[Math.min(this.tier, tiers.indexOf(quality))] ?? quality;
+    if (overview) { this.clear(); return; }
+    quality = tiers[Math.min(this.tier, tiers.findIndex(t => t.id === quality.id))] ?? quality;
     if (quality.wheat !== this.preset) {
       this.last = null;
       this.preset = quality.wheat;
     }
-    const { x, z } = state;
-    const distances = this.preset.distance;
-    const far = distances[2];
-    this.wind.horizon.value = far;
-    const hidden = overview || Math.abs(state.playerY - state.groundY) > far;
-    if (hidden) { this.clear(); return; }
-    if (!this.pending && this.last && Math.hypot(x - this.last.x, z - this.last.z) < 1.5) return;
-    this.last = { x, z };
-    const desired = new Set(), queue = [];
-    const start = v => Math.floor((v + HALF_WORLD - far - HALF_DIAGONAL) / SIZE);
-    const end = v => Math.ceil((v + HALF_WORLD + far + HALF_DIAGONAL) / SIZE);
-    for (let iz = start(z); iz < end(z); iz++) for (let ix = start(x); ix < end(x); ix++) {
-      const px = (ix + .5) * SIZE - HALF_WORLD, pz = (iz + .5) * SIZE - HALF_WORLD;
-      const distance = Math.hypot(px - x, pz - z);
-      if (distance > far + HALF_DIAGONAL) continue;
-      const owner = Math.floor(ix / SIDE) + ',' + Math.floor(iz / SIDE);
-      if (loaded.get(owner)?.lod !== 0) continue;
-      const key = ix + ',' + iz;
-      const current = this.batches.get(key);
-      if (!current && wheatWeight(px, pz) < .035) continue;
-      desired.add(key);
-      const lod = distance < distances[0] + 2 ? 0 : distance < distances[1] + 2 ? 1 : 2;
-      if (current?.preset === this.preset && (current.lod === lod || (lod > current.lod && distance < distances[current.lod] + 4))) continue;
-      queue.push({ key, owner, ix, iz, x: px, z: pz, lod, distance, preset: this.preset });
+    const last = this.last;
+    if (!last || Math.hypot(state.x - last.x, state.z - last.z, state.playerY - last.playerY) >= REFRESH_DISTANCE) {
+      this.plan(state, loaded);
     }
-    for (const [key, batch] of this.batches) if (!desired.has(key)) this.remove(key, batch);
-    queue.sort((a, b) => a.distance - b.distance);
-    let budget = quality.maxChunkLoadsPerFrame * 4;
-    let remaining = queue.length;
-    for (const cell of queue) {
-      if (budget <= 0 && cell.distance > 10) break;
+    let budget = quality.maxChunkLoadsPerFrame * 1800;
+    while (this.queue.length && budget > 0) {
+      const cell = this.queue.pop();
       if (!this.material) {
         this.material = wheatMaterial(this.wind);
-        this.geometry = [0, 1, 2].map(wheatGeometry);
+        this.geometry = [wheatGeometry(false), wheatGeometry(true)];
       }
       const old = this.batches.get(cell.key);
       if (old) this.remove(cell.key, old);
-      cell.mesh = createBatch(this, cell);
+      cell.mesh = createBatch(this, cell, loaded.get(cell.owner));
       if (cell.mesh) this.scene.add(cell.mesh);
       this.batches.set(cell.key, cell);
-      remaining--;
-      budget -= [6, 2, 1][cell.lod];
+      const size = CHUNK_SIZE / bands[cell.band].side;
+      budget -= size * size * this.preset.density[cell.band];
     }
-    this.pending = remaining;
     if (!this.batches.size && this.material) this.clear();
   }
+
+  get pending() { return this.queue.length; }
 
   remove(key, batch) {
     if (batch.mesh) {
@@ -164,6 +207,7 @@ export class WheatField {
   }
 
   unload(owner) {
+    this.last = null;
     for (const [key, batch] of this.batches) if (batch.owner === owner) this.remove(key, batch);
     if (!this.batches.size && this.material) this.clear();
   }
@@ -173,13 +217,13 @@ export class WheatField {
     this.material?.dispose();
     this.geometry?.forEach(g => g.dispose());
     this.material = this.geometry = this.last = null;
-    this.pending = 0;
+    this.queue.length = 0;
     this.seconds = this.frames = this.fastWindows = 0;
   }
 
   stats() {
     const instances = [0, 0, 0];
-    for (const { mesh, lod } of this.batches.values()) if (mesh) instances[lod] += mesh.count;
+    for (const { mesh, band } of this.batches.values()) if (mesh) instances[band] += mesh.count;
     const { breeze, player, trail } = this.wind;
     return {
       quality: tiers.find(entry => entry.wheat === this.preset)?.id,

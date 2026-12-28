@@ -1,11 +1,11 @@
 import * as T from '../../staging_inspect/assets/three-DXfBzlfD.js';
-import { CHUNK_COUNT, EYE_HEIGHT, HALF_WORLD, QUALITY_PRESETS, SHOW_DEV_CONTROLS, SPAWN } from './config.js?v=20261228-3';
-import { coverageSummary, regionAt } from './biomes.js?v=20261228-3';
+import { CHUNK_COUNT, EYE_HEIGHT, HALF_WORLD, QUALITY_PRESETS, SHOW_DEV_CONTROLS, SPAWN } from './config.js?v=20261228-4';
+import { coverageSummary, regionAt } from './biomes.js?v=20261228-4';
 import { SeasonState } from './season.js';
-import { sampleTerrainHeight, TerrainSampler } from './terrain.js?v=20261228-3';
-import { ChunkScheduler, LocalAssetStreamer } from './streaming.js?v=20261228-3';
-import { installControls } from './controls.js?v=20261228-3';
-import { clamp } from './noise.js?v=20261228-3';
+import { sampleTerrainHeight, TerrainSampler } from './terrain.js?v=20261228-4';
+import { ChunkScheduler, LocalAssetStreamer } from './streaming.js?v=20261228-4';
+import { installControls } from './controls.js?v=20261228-4';
+import { clamp } from './noise.js?v=20261228-4';
 
 const canvas = document.querySelector('#world-canvas');
 const statusElement = document.querySelector('#world-status');
@@ -44,7 +44,7 @@ renderer.toneMapping = T.A;
 renderer.toneMappingExposure = 1.08;
 const scene = new T.a();
 scene.background = new T.C(0xa7c1cf);
-scene.fog = { isFog: true, isFogExp2: false, color: new T.C(0xa7c1cf), near: 570, far: 2100 };
+scene.fog = { isFog: true, isFogExp2: false, color: new T.C(0xa7c1cf), near: 570, far: 2250 };
 const camera = new T.b(60, innerWidth / Math.max(1, innerHeight), .08, 5000);
 const hemi = new T.H(0xcde4ff, 0x574e39, 1.6);
 const ambient = new T.j(0x283a45, .42);

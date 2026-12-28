@@ -1,9 +1,9 @@
 import * as T from '../../staging_inspect/assets/three-DXfBzlfD.js';
-import { ASSET_MANIFEST, CHUNK_SIZE, GRID_SIZE, HALF_WORLD, TERRAIN_LOD } from './config.js?v=20261228-3';
-import { regionAssetAt } from './biomes.js?v=20261228-3';
-import { TerrainChunk, buildHorizon } from './terrain.js?v=20261228-3';
-import { WheatField } from './wheat.js?v=20261228-3';
-import { terrainMaterial } from './ground-material.js?v=20261228-3';
+import { ASSET_MANIFEST, CHUNK_SIZE, GRID_SIZE, HALF_WORLD, TERRAIN_LOD } from './config.js?v=20261228-4';
+import { regionAssetAt } from './biomes.js?v=20261228-4';
+import { TerrainChunk, buildHorizon } from './terrain.js?v=20261228-4';
+import { WheatField } from './wheat.js?v=20261228-4';
+import { terrainMaterial } from './ground-material.js?v=20261228-4';
 
 function chunkKey(cx, cz) { return `${cx},${cz}`; }
 function chunkCenter(cx, cz) { return { x: -HALF_WORLD + (cx + .5) * CHUNK_SIZE, z: -HALF_WORLD + (cz + .5) * CHUNK_SIZE }; }
@@ -75,7 +75,7 @@ export class ChunkScheduler {
     this.quality = quality;
     this.assetStreamer = assetStreamer;
     this.material = terrainMaterial();
-    this.wheat = new WheatField(scene, sampler, this.material.userData.breeze);
+    this.wheat = new WheatField(scene, this.material.userData.breeze);
     this.horizon = new T.M(buildHorizon(sampler, season.season), this.material);
     this.horizon.name = 'OuterRidges';
     scene.add(this.horizon);
@@ -140,7 +140,10 @@ export class ChunkScheduler {
     const level = (x, z) => x < 0 || x >= GRID_SIZE || z < 0 || z >= GRID_SIZE ? 0 : levels[z * GRID_SIZE + x];
     for (const tile of this.tiles) {
       const { cx, cz } = tile;
-      tile.update(level(cx, cz), this.season.season, [
+      const lod = level(cx, cz);
+      // Re-anchor clumps when their terrain changes resolution, even at rest.
+      if (tile.lod !== lod && (lod <= 1 || tile.lod <= 1)) this.wheat.last = null;
+      tile.update(lod, this.season.season, [
         level(cx - 1, cz), level(cx, cz + 1), level(cx + 1, cz), level(cx, cz - 1),
       ]);
     }
@@ -156,7 +159,6 @@ export class ChunkScheduler {
 
   load(item) {
     const key = chunkKey(item.cx, item.cz);
-    if (item.lod === 0) this.wheat.last = null;
     this.loaded.set(key, this.tiles[item.cz * GRID_SIZE + item.cx]);
     const center = chunkCenter(item.cx, item.cz);
     const assetId = regionAssetAt(center.x, center.z);

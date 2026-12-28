@@ -1,5 +1,7 @@
 import * as T from '../../staging_inspect/assets/three-DXfBzlfD.js';
-import { PATH_RADIUS, roads } from './biomes.js?v=20261228-3';
+import { WHEAT } from './config.js?v=20261228-4';
+import { wheatWindGLSL } from './wheat-material.js?v=20261228-4';
+import { PATH_RADIUS, roads } from './biomes.js?v=20261228-4';
 
 // Store both ends of each segment once. The closest point on the segment
 // gives a continuous distance, including at bends, forks and chunk seams.
@@ -7,6 +9,22 @@ const segments = roads.flatMap(route => route.slice(1).map(([x, z], i) => {
   const [ax, az] = route[i];
   return new T.z(ax, az, x - ax, z - az);
 }));
+
+// All 400 tiles keep a surface, including tiles outside the streaming radius.
+// Lift their wheat vertices into a continuous canopy without another draw call.
+// Shared edge vertices use exactly the same world-space displacement.
+const canopyVertex = `
+  #include <begin_vertex>
+  vSurface = surface;
+  if (surface.y > 0.) {
+    float range = distance(cameraPosition, position);
+    float cover = smoothstep(${WHEAT.middle - WHEAT.middleBlend}.0, ${WHEAT.middle + WHEAT.middleBlend}.0, range);
+    float verge = smoothstep(${PATH_RADIUS}, 4., (1. - surface.z) * 40.);
+    float field = smoothstep(.16, .76, surface.y) * (1. - surface.x) * verge;
+    float swell = sin(dot(position.xz, vec2(.056, -.033)) - breeze*.83);
+    transformed.y += cover * field * (1.25 + .07*swell + .035*wheatGust(position.xz));
+  }
+`;
 
 const groundShader = `
   varying vec3 vSurface;
@@ -39,11 +57,22 @@ const surface = `
   float edge = ${PATH_RADIUS} + .45 * (broad - .31) + .38 * (blades - .24);
   float track = (1. - smoothstep(edge - .17 - aa, edge + .19 + aa, d)) * (1. - vSurface.x);
   float wheat = vSurface.y * (1. - vSurface.x);
-  float gust = sin(.54*p.x + .28*p.y + 1.7*sin(p.y*.21) - breeze*1.9);
+  float gust = wheatGust(p);
   float patchTint = clamp(.48 + 1.55 * blades + .44 * (broad - .30), .35, 1.85);
   vec3 field = vColor.rgb * patchTint * (1. + wheat * (.08*gust + .06 * sin(.12*p.y - breeze)));
+  // Texture the gaps between distant clumps and continue the waves through
+  // the scene fog. Broader swells stay legible from the mountain and overhead.
+  float range = length(vViewPosition);
+  float cover = smoothstep(38., 145., range) * smoothstep(.08, .87, wheat);
+  if (cover > 0.) {
+    float swell = sin(.056*p.x - .033*p.y - breeze*.83 + 2.8*broad);
+    float ripple = sin(.84*p.x + .41*p.y + 2.4*gust - breeze*1.25);
+    float glint = .94 + .115*gust + .09*swell + .055*ripple + .4*(broad - .3);
+    vec3 heads = mix(vec3(.44,.232,.041), vec3(.79,.535,.152), clamp(blades*1.9 + .12*swell, 0., 1.));
+    field = mix(field, heads * glint, cover);
+  }
   // Darker, worn soil under the canopy. Feather into the trampled margin.
-  float nearby = 1. - smoothstep(12., 50., length(vViewPosition));
+  float nearby = 1. - smoothstep(12., 50., range);
   field *= 1. - nearby * wheat * .58;
   float verge = 1. - smoothstep(.0, .64, abs(d - edge));
   field *= 1. - .24 * nearby * verge;
@@ -71,9 +100,9 @@ export function terrainMaterial() {
     Object.assign(shader.uniforms, {
       paths: { value: segments }, soilMap: { value: soil }, soilNormal: { value: relief }, snow, breeze,
     });
-    shader.vertexShader = 'attribute vec3 surface; varying vec3 vSurface;\n' + shader.vertexShader.replace(
-      '#include <begin_vertex>', '#include <begin_vertex>\n vSurface = surface;');
-    shader.fragmentShader = 'uniform float breeze;\n' + groundShader + shader.fragmentShader
+    shader.vertexShader = wheatWindGLSL + 'attribute vec3 surface; varying vec3 vSurface;\n' +
+      shader.vertexShader.replace('#include <begin_vertex>', canopyVertex);
+    shader.fragmentShader = wheatWindGLSL + groundShader + shader.fragmentShader
       .replace('#include <map_fragment>', surface)
       .replace('#include <color_fragment>', '')
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(roughness, .76 + dirt.g * .2, track);')

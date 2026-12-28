@@ -5,7 +5,11 @@ export const GRID_SIZE = WORLD_SIZE / CHUNK_SIZE;
 export const CHUNK_COUNT = GRID_SIZE * GRID_SIZE;
 export const SPAWN = { x: 0, z: 780, yaw: 0.08, pitch: -0.16 };
 export const SHOW_DEV_CONTROLS = true;
-export const EYE_HEIGHT = 1.75;
+export const EYE_HEIGHT = 1.62;
+export const WHEAT = {
+  minHeight: 1.15, maxHeight: 1.35,
+  near: 70, nearBlend: 10, middle: 220, middleBlend: 30,
+};
 
 export const TERRAIN_LOD = [
   { id: 0, maxDistance: 170, subdivisions: 32 },
@@ -14,10 +18,12 @@ export const TERRAIN_LOD = [
   { id: 3, maxDistance: Infinity, subdivisions: 4 },
 ];
 
+// Instances per m² for detailed stems, wider near sheaves and crossed mid-field clumps.
+// The far canopy uses the terrain itself at every quality level.
 export const QUALITY_PRESETS = {
-  high: { id: 'high', wheat: { density: [33, 5.2, 1.35], distance: [10, 26, 62] }, pixelRatioCap: 1.5, chunkRadius: 6, maxChunkLoadsPerFrame: 3, dynamicReflection: true, targetFps: 60 },
-  medium: { id: 'medium', wheat: { density: [24, 4, 1.05], distance: [8, 22, 51] }, pixelRatioCap: 1.25, chunkRadius: 5, maxChunkLoadsPerFrame: 3, dynamicReflection: true, targetFps: 45 },
-  low: { id: 'low', wheat: { density: [16, 2.8, .8], distance: [6, 17, 40] }, pixelRatioCap: 1, chunkRadius: 4, maxChunkLoadsPerFrame: 2, dynamicReflection: false, targetFps: 30 },
+  high: { id: 'high', wheat: { density: [33, 1.65, .16] }, pixelRatioCap: 1.5, chunkRadius: 6, maxChunkLoadsPerFrame: 3, dynamicReflection: true, targetFps: 60 },
+  medium: { id: 'medium', wheat: { density: [24, 1.25, .12] }, pixelRatioCap: 1.25, chunkRadius: 5, maxChunkLoadsPerFrame: 3, dynamicReflection: true, targetFps: 45 },
+  low: { id: 'low', wheat: { density: [16, .9, .085] }, pixelRatioCap: 1, chunkRadius: 4, maxChunkLoadsPerFrame: 2, dynamicReflection: false, targetFps: 30 },
 };
 
 export const REGION_PALETTE = {
@@ -37,7 +43,7 @@ export const ASSET_MANIFEST = {
   wheat_cluster_a: {
     kind: 'vegetation', source: 'tools/bake_wheat.py', license: 'project-original', unit: 'm',
     atlas: ['wheat.webp', 'wheat-normal.webp'], textureBudgetMiB: 43,
-    lod: ['bent stems', 'sheaves', 'canopy'], stream: false,
+    lod: ['bent stems and sheaves', 'crossed clumps', 'terrain canopy'], stream: false,
   },
   bamboo_cluster_a: { kind: 'vegetation', stream: false, lod: ['bamboo/cluster_a_lod0.glb', 'bamboo/cluster_a_lod1.glb', 'bamboo/cluster_a_billboard.ktx2'], gpuTexture: 'ktx2' },
   deciduous_cluster_a: { kind: 'vegetation', stream: false, lod: ['deciduous/cluster_a_lod0.glb', 'deciduous/cluster_a_lod1.glb', 'deciduous/cluster_a_billboard.ktx2'], gpuTexture: 'ktx2' },

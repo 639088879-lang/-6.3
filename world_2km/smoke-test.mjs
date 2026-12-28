@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import * as T from '../staging_inspect/assets/three-DXfBzlfD.js';
-import { CHUNK_COUNT, CHUNK_SIZE, GRID_SIZE, HALF_WORLD, QUALITY_PRESETS, SPAWN, TERRAIN_LOD, WATER_NODES } from './src/config.js';
-import { sampleTerrainHeight, TerrainSampler } from './src/terrain.js?v=20261228-3';
+import { CHUNK_COUNT, CHUNK_SIZE, EYE_HEIGHT, GRID_SIZE, HALF_WORLD, QUALITY_PRESETS, SPAWN, TERRAIN_LOD, WATER_NODES } from './src/config.js';
+import { sampleTerrainHeight, TerrainSampler } from './src/terrain.js?v=20261228-4';
 import { ChunkScheduler, LocalAssetStreamer } from './src/streaming.js';
 import { SeasonState } from './src/season.js';
-import { regionAt, coverageSummary, roads, roadDistance, PATH_RADIUS, waterInfo, wheatWeight } from './src/biomes.js?v=20261228-3';
+import { regionAt, coverageSummary, roads, roadDistance, PATH_RADIUS, waterInfo, wheatWeight } from './src/biomes.js?v=20261228-4';
 
 const scene = new T.a();
 const sampler = new TerrainSampler();
@@ -133,7 +133,7 @@ scheduler.setOverview(false);
 scheduler.update(SPAWN.x, SPAWN.z);
 assert.ok(scheduler.stats.loaded > 0 && scheduler.stats.loaded < CHUNK_COUNT);
 // Cross into an actual wheat field and change quality without moving.
-const player = { x: -315, z: 370, yaw: 1.69, groundY: 72.54, playerY: 74.29 };
+const player = { x: -315, z: 370, yaw: 1.69, groundY: 72.54, playerY: 72.54 + EYE_HEIGHT };
 const densities = [];
 let disposedMeshes = 0, expectedMeshes = 0, textures = 0;
 for (const quality of [QUALITY_PRESETS.low, QUALITY_PRESETS.medium, QUALITY_PRESETS.high]) {
@@ -150,7 +150,8 @@ for (const quality of [QUALITY_PRESETS.low, QUALITY_PRESETS.medium, QUALITY_PRES
   let verge = 0;
   for (const cell of field.batches.values()) {
     const {mesh, owner} = cell;
-    assert.equal(scheduler.loaded.get(owner).lod, 0);
+    assert.equal(scheduler.loaded.get(owner).lod, cell.terrainLod);
+    assert.ok(cell.terrainLod <= (cell.band === 2 ? 1 : 0));
     if (!mesh) continue;
     expectedMeshes++;
     mesh.addEventListener('dispose', () => disposedMeshes++);
@@ -165,10 +166,11 @@ for (const quality of [QUALITY_PRESETS.low, QUALITY_PRESETS.medium, QUALITY_PRES
       if (kind === 6 || kind === 7) {
         verge++;
         assert.ok(distance < PATH_RADIUS + .381);
-      } else if (cell.lod === 0) {
-        assert.ok(Math.abs(y - sampleTerrainHeight(x,z) + .035) < .001);
-        const head = a[index + 5] * .94 - .035;
-        assert.ok(head >= 1.1 && head <= 1.3);
+      } else {
+        const sink = [.035, .06, .10][cell.band];
+        if (cell.terrainLod === 0) assert.ok(Math.abs(y - sampleTerrainHeight(x,z) + sink) < .001);
+        const head = a[index + 5] - sink;
+        assert.ok(head >= 1.15 && head <= 1.35);
       }
     }
   }

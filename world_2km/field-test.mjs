@@ -153,7 +153,7 @@ try {
     return wheat.trail.every(([px,pz]) => px === x && pz === z);
   }));
   let baseline;
-  const outside = [0, 0, 0, -.4];
+  const outside = [0, -900, 0, -.4]; // Beyond the 250 m mid-field overlap.
   for (let i = 0; i < 3; i++) {
     if (i) {
       await visit(...road);

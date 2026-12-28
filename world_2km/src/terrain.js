@@ -1,7 +1,7 @@
 import * as T from '../../staging_inspect/assets/three-DXfBzlfD.js';
-import { CHUNK_SIZE, GRID_SIZE, HALF_WORLD, SPAWN, TERRAIN_LOD, WATER_NODES } from './config.js?v=20261228-3';
-import { fbm, lerp, smoothstep } from './noise.js?v=20261228-3';
-import { surfaceColor, roadGrading, roadDistance, waterInfo } from './biomes.js?v=20261228-3';
+import { CHUNK_SIZE, GRID_SIZE, HALF_WORLD, SPAWN, TERRAIN_LOD, WATER_NODES } from './config.js?v=20261228-4';
+import { fbm, lerp, smoothstep } from './noise.js?v=20261228-4';
+import { surfaceColor, roadGrading, roadDistance, waterInfo } from './biomes.js?v=20261228-4';
 
 const FINE = TERRAIN_LOD[0].subdivisions;
 const STEP = CHUNK_SIZE / FINE;
@@ -88,7 +88,8 @@ class TerrainGeometry {
     const normal = this.sampler.normalAt(x, z, this.normal);
     this.normals.push(normal.x, normal.y, normal.z);
     const { color, water, wheat } = surfaceColor(x, z, this.season);
-    this.surface.push(water, wheat, roadDistance(x, z, 40) < 40 ? 1 : 0);
+    this.surface.push(water, wheat, Math.max(0, 1 - roadDistance(x, z, 40) / 40));
+    if (wheat > 0) this.hasWheat = true;
     const cliff = Math.min(.18, (1 - normal.y) * .45);
     this.color.setRGB(color[0] + cliff, color[1] + cliff * .8, color[2] + cliff * .72).convertSRGBToLinear();
     this.colors.push(this.color.r, this.color.g, this.color.b);
@@ -153,6 +154,8 @@ export class TerrainChunk {
     }
     this.mesh.geometry.dispose();
     this.mesh.geometry = grid.finish();
+    this.hasWheat = !!grid.hasWheat;
+    if (this.hasWheat) this.mesh.geometry.boundingSphere.radius += 1.5;
     this.mesh.name = `TerrainChunk_${this.cx}_${this.cz}_LOD${lod}`;
   }
 

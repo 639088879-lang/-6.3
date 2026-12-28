@@ -1,5 +1,5 @@
-import { MAIN_ROAD, MOUNTAIN_ROAD, REGION_DEFINITIONS, REGION_PALETTE, SPAWN, WATER_NODES, WATER_PATH } from './config.js?v=20261228-3';
-import { clamp, distanceToPolyline, fbm, smoothstep } from './noise.js?v=20261228-3';
+import { MAIN_ROAD, MOUNTAIN_ROAD, REGION_DEFINITIONS, REGION_PALETTE, SPAWN, WATER_NODES, WATER_PATH } from './config.js?v=20261228-4';
+import { clamp, distanceToPolyline, fbm, smoothstep } from './noise.js?v=20261228-4';
 
 // Keep the established grading corridor independent of the visible footpath.
 export function roadGrading(x, z) {
