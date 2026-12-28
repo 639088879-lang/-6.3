@@ -13,9 +13,9 @@ export const WHEAT = {
 
 export const LANDMARKS = [[43, 363], [-135, -5]];
 export const VEGETATION = {
-  high:   { density: 1, near: 60, mid: 265, shadow: 76, mapSize: 1536 },
-  medium: { density: .80, near: 48, mid: 215, shadow: 48, mapSize: 1024 },
-  low:    { density: .62, near: 36, mid: 170, shadow: 0, mapSize: 0 },
+  high:   { density: 1, near: 34, mid: 96, shadow: 43, mapSize: 2048 },
+  medium: { density: .80, near: 28, mid: 78, shadow: 30, mapSize: 1024 },
+  low:    { density: .62, near: 22, mid: 61, shadow: 0, mapSize: 0 },
 };
 
 export const TERRAIN_LOD = [
@@ -34,15 +34,15 @@ export const QUALITY_PRESETS = {
 };
 
 export const REGION_PALETTE = {
-  meadow: 0x789b56,
-  wheat: 0xc39a43,
-  bamboo: 0x3d735a,
-  deciduous: 0x716340,
+  meadow: 0x969758,
+  wheat: 0xd7a44d,
+  bamboo: 0x73764f,
+  deciduous: 0x807252,
   ancient: 0x8c9753,
-  orchard: 0xb27852,
-  mountain: 0x66726b,
+  orchard: 0x8a865a,
+  mountain: 0x83805e,
   road: 0x8b6c4a,
-  waterbed: 0x315d70,
+  waterbed: 0x756f5b,
   cabin: 0xbda57a,
 };
 
@@ -54,30 +54,35 @@ export const ASSET_MANIFEST = {
     lod: ['bent stems and sheaves', 'crossed clumps', 'terrain canopy'], stream: false,
   },
   woodland: {
-    kind: 'vegetation', source: 'tools/bake_woodland.py', unit: 'm',
-    license: 'CC0 Poly Haven island_tree_02 and project-original',
+    kind: 'vegetation', source: 'assets/grove/SOURCES.md', unit: 'm',
+    license: 'CC0 Poly Haven and Nobiax, project-original meadow',
     atlas: ['woodland.webp', 'woodland-normal.webp', 'woodland-roughness.webp'],
-    lod: ['branched mesh', 'simplified crown', 'silhouette'], stream: false,
+    lod: ['GLB', 'reduced GLB', 'projected canopy'], stream: false,
   },
 };
 
+// Rounded footprints are evaluated after a continuous, metre-scale warp.
+// The eastern bamboo basin has priority over every broadleaf shade corridor.
 export const REGION_DEFINITIONS = [
-  { id: 'wheat', asset: 'wheat_cluster_a', rect: [-845, -140, 112, 568] },
-  { id: 'wheat', asset: 'wheat_cluster_a', rect: [-850, -155, -318, 8] },
-  { id: 'bamboo', asset: 'woodland', rect: [383, 944, -174, 410] },
-  { id: 'orchard', asset: 'woodland', rect: [161, 806, -764, -239] },
-  { id: 'meadow', asset: 'woodland', rect: [-95, 455, 143, 681] },
-  { id: 'meadow', asset: 'woodland', rect: [-209, 271, -432, -6] },
-  { id: 'deciduous', asset: 'woodland', rect: [-952, -262, -823, -131] },
-  { id: 'deciduous', asset: 'woodland', rect: [292, 936, 329, 842] },
+  { id: 'wheat', asset: 'wheat_cluster_a', rect: [-885, -131, 88, 608] },
+  { id: 'wheat', asset: 'wheat_cluster_a', rect: [-879, -114, -290, 27] },
+  { id: 'bamboo', asset: 'woodland', rect: [275, 970, -248, 691] },
+  { id: 'orchard', asset: 'woodland', rect: [55, 849.4, -838, -249] },
+  { id: 'deciduous', asset: 'woodland', rect: [-960, -645, 514, 937] },
+  { id: 'deciduous', asset: 'woodland', rect: [-746, -117, 577, 955] },
+  { id: 'deciduous', asset: 'woodland', rect: [-218, 167, -966, -498] },
+  { id: 'deciduous', asset: 'woodland', rect: [319, 976, 487, 956] },
+  { id: 'meadow', asset: 'woodland', rect: [-246, 417, -414, 652] },
 ];
 
 export const WATER_PATH = [
-  [330, 500], [280, 350], [205, 180], [170, -40], [80, -230], [-110, -390], [-320, -500], [-520, -560],
+  [330, 500], [293, 443], [300, 392], [280, 350], [250, 260], [208, 190],
+  [196, 121], [150, 48], [170, -40], [102, -144], [80, -230],
+  [24, -268], [-30, -351], [-110, -390], [-209, -402], [-320, -500], [-520, -560],
 ];
 
 export const MAIN_ROAD = [
-  [0, 780], [-10, 650], [-30, 520], [-70, 380], [-80, 220], [-150, 80], [-270, -70], [-390, -220], [-540, -390],
+  [0, 780], [-10, 650], [-30, 520], [-70, 380], [-80, 220], [-150, 80], [-270, -70], [-390, -220], [-530, -325],
 ];
 
 export const MOUNTAIN_ROAD = [

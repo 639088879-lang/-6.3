@@ -1,6 +1,6 @@
 // Height, grading and drainage are upstream of all habitat decisions.
-import { CHUNK_SIZE, GRID_SIZE, HALF_WORLD, MAIN_ROAD, MOUNTAIN_ROAD, SPAWN, TERRAIN_LOD, WATER_NODES, WATER_PATH } from './config.js?v=20261228-5';
-import { distanceToPolyline, fbm, lerp, smoothstep } from './noise.js?v=20261228-5';
+import { CHUNK_SIZE, GRID_SIZE, HALF_WORLD, MAIN_ROAD, MOUNTAIN_ROAD, SPAWN, TERRAIN_LOD, WATER_NODES, WATER_PATH } from './config.js?v=20261228-8';
+import { distanceToPolyline, fbm, lerp, smoothstep } from './noise.js?v=20261228-8';
 
 // Keep the established grading corridor independent of the visible footpath.
 export function roadGrading(x, z) {
@@ -9,32 +9,46 @@ export function roadGrading(x, z) {
   return Math.max(1 - smoothstep(3, 7, main.distance), 1 - smoothstep(2.5, 6, mountain.distance));
 }
 
-export function waterNearby(x, z, radius) {
-  const [lx, lz] = WATER_NODES.lake;
-  return Math.hypot(x - lx, z - lz) < 185 * 1.05 + radius ||
-    distanceToPolyline(x, z, WATER_PATH, 10 + radius).distance <= 10 + radius ||
-    riverNodes.some(([nx, nz]) => Math.hypot(x - nx, z - nz) < 10 + radius);
+// Reserve the full banks and floodplain as well as the channel. No water
+// geometry is rendered. The future wet width can be much smaller upstream.
+const pools = [
+  [WATER_NODES.spring, 41, 4], [WATER_NODES.waterfall, 59, 8],
+  [WATER_NODES.cave, 83, 13], [WATER_NODES.stream, 63, 4],
+  [WATER_NODES.bridge, 48, 3],
+];
+
+function lakeMargin(x, z) {
+  const [lx,lz] = WATER_NODES.lake;
+  const r = Math.hypot((x-lx)/403, (z-lz+79)/267);
+  if (r > 1.65) return (1-r)*267;
+  return (1-r)*267 + 42*(fbm(x*.005+12,z*.006,3)-.5) + 10*Math.sin(x*.024+z*.019);
 }
 
-export function waterInfo(x, z) {
-  const [lx, lz] = WATER_NODES.lake;
-  const lake = Math.hypot((x - lx) / 185, (z - lz) / 125);
-  const river = distanceToPolyline(x, z, WATER_PATH, 7);
-  const basin = 1 - smoothstep(.35, 1.05, lake);
-  const stream = 1 - smoothstep(0, 7, river.distance);
-  // Widen the bed at the reserved spring, waterfall, cave and crossing.
-  let node = 0;
-  for (const [nx, nz] of riverNodes) {
-    if (Math.abs(x - nx) <= 10 && Math.abs(z - nz) <= 10) {
-      node = Math.max(node, 1 - smoothstep(2, 10, Math.hypot(x - nx, z - nz)));
-    }
+function drainage(x,z,buffer) {
+  const lake = lakeMargin(x,z);
+  const river = distanceToPolyline(x,z,WATER_PATH,87+buffer);
+  const width = 26 + 44*smoothstep(-365,380,160-z) + 9*Math.sin(.028*z-.016*x);
+  const channel = width-river.distance;
+  let basin = -Infinity, depth = 0;
+  for (const [[nx,nz],radius,cut] of pools) {
+    const margin = radius-Math.hypot(x-nx,z-nz);
+    basin = Math.max(basin,margin);
+    if (margin>0) depth = Math.max(depth,cut*smoothstep(0,radius*.87,margin));
   }
-  const strength = Math.max(basin, stream, node);
-  if (!strength) return null;
-  return { id: 'waterbed', kind: basin ? 'lake' : 'stream', strength, depth: Math.max(basin * 8, stream * 2.2, node * 1.6) };
+  const margin = Math.max(lake,channel,basin);
+  if (margin <= -buffer) return null;
+  const strength = smoothstep(0,34,margin);
+  return {id:'waterbed', kind:lake>0?'lake':basin>0?'pool':'stream', strength, lake,
+    depth:Math.max(depth, 16*smoothstep(0,165,lake), 3.6*smoothstep(0,width,channel))};
 }
 
-const riverNodes = Object.values(WATER_NODES).filter(point => point !== WATER_NODES.lake);
+export function waterNearby(x,z,radius) {
+  return !!drainage(x,z,radius);
+}
+
+export function waterInfo(x,z) {
+  return drainage(x,z,0);
+}
 
 const FINE = TERRAIN_LOD[0].subdivisions;
 const STEP = CHUNK_SIZE / FINE;
@@ -44,7 +58,7 @@ const heights = new Float32Array(SIDE * SIDE).fill(NaN);
 function terrainNode(x, z) {
   const edge = Math.max(Math.abs(x), Math.abs(z));
   // Continue the enclosing ridge beyond the walkable square, out into the fog.
-  const rim = smoothstep(830, 1190, edge);
+  const rim = smoothstep(876, 1310, edge);
   const mountains = rim > 0 ? 130 + 360 * fbm(x * .0031, z * .0031, 4) : 0;
   if (rim === 1) return mountains;
   const broad = fbm(x * .0024 + 12, z * .0024 - 5, 5);
@@ -57,7 +71,7 @@ function terrainNode(x, z) {
   const [wx, wz] = WATER_NODES.waterfall;
   const cliff = 1 - smoothstep(10, 40, Math.hypot(x - wx, z - wz));
   const road = roadGrading(x, z);
-  const bed = waterInfo(x, z)?.depth ?? 0;
+  const bed = drainage(x,z,121);
   const base = 18 + broad * 26 + summit * 182 + ridgeX * 58 + ridgeZ * 48
     + smoothstep(580, 1000, edge) * 68 - lake * 34 + cliff * 18;
   // Along the final mountain traverse the west shoulder falls away. Keep
@@ -65,9 +79,17 @@ function terrainNode(x, z) {
   const west = 730 + (-80 - z) * (50 / 260) - x;
   const drop = smoothstep(-334, -266, z) * (1 - smoothstep(-155, -86, z))
     * smoothstep(3.5, 17, west) * (1 - smoothstep(21, 108, west));
-  const surface = base + detail * (7 - road * 6) - road * .18 - bed - 26 * drop;
+  // A broad bench flattens the valley naturally beyond both field edges.
+  const bench = smoothstep(-985,-858,x)*(1-smoothstep(-179,58,x))
+    * smoothstep(-393,-258,z)*(1-smoothstep(564,848,z));
+  const valley = 38 + broad*16 + .000082*(x+475)**2 + .000061*(z+42)**2;
+  const summitApron = smoothstep(-350,0,x)*smoothstep(345,710,z);
+  const graded = lerp(base,valley,.95*bench*(1-summitApron));
+  const shore = bed ? smoothstep(-121,10,bed.lake) : 0;
+  const surface = lerp(graded,32,shore) + detail * (7 - 4*bench - road*2) * (1-.74*shore)
+    - road * .18 - (bed?.depth ?? 0) - 26 * drop;
   const clearing = smoothstep(36, 93, Math.hypot(x - SPAWN.x, z - SPAWN.z));
-  return lerp(lerp(243, surface, clearing), mountains, rim);
+  return lerp(lerp(243, surface, clearing), mountains, rim*(1-shore));
 }
 
 function nodeHeight(ix, iz) {

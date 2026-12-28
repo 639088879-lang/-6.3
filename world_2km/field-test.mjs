@@ -43,6 +43,14 @@ try {
           setCameraFromState();
         }
       };
+      window.readyForComparison = () => {
+        const grove=scheduler.woodland;
+        do scheduler.animate(state,0); while (grove.dirty.size || grove.queue.length);
+        if (grove.assets.errors.length) throw Error(grove.assets.errors.join(','));
+        if (grove.assets.pending || scheduler.material.userData.textures.some(t=>!t.image)) return false;
+        for (let i=0;i<91;i++) grove.assets.collect();
+        return !scheduler.wheat.material || scheduler.wheat.stats().ready;
+      };
       window.draw = () => {
         onResize();
         renderer.render(scene,camera);
@@ -98,6 +106,8 @@ try {
   const frames = n => page.evaluate(n => window.step(n), n);
   const visit = async (...location) => {
     await page.evaluate(coords => { window.visit(...coords); window.step(1,true); }, location);
+    // Compare stable GPU counts after asynchronous trees and grass have settled.
+    await page.waitForFunction(()=>window.readyForComparison());
   };
   const waitForField = async () => {
     await page.waitForFunction(() => window.__QINGYE_WORLD_DEBUG__().wheat.ready);
@@ -172,6 +182,7 @@ try {
   await page.keyboard.press('o');
   await page.evaluate(() => window.step(1,true));
   assert.equal((await read()).loadedChunks, 400);
+  await page.waitForFunction(()=>window.readyForComparison());
   await shot('overview');
   assert.deepEqual(errors, []);
   console.log('Wheat rendering, GPU player position, trail decay and streaming passed');

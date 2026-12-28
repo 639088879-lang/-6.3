@@ -1,5 +1,6 @@
+import { heightFog } from './atmosphere.js?v=20261228-8';
 import * as T from '../../staging_inspect/assets/three-DXfBzlfD.js';
-import { ASSET_MANIFEST, WHEAT } from './config.js?v=20261228-5';
+import { ASSET_MANIFEST, WHEAT } from './config.js?v=20261228-8';
 
 // The same wave phase drives stems, crossed clumps and the distant canopy.
 export const wheatWindGLSL = `
@@ -134,21 +135,29 @@ export function wheatMaterial(wind) {
   });
   material.normalScale.set(.55,.55);
   material.onBeforeCompile = shader => {
+    heightFog(shader);
     Object.assign(shader.uniforms,wind);
     shader.vertexShader = wheatHeader + shader.vertexShader
       .replace('#include <project_vertex>', projectWheat)
       .replace('#include <worldpos_vertex>', 'vec4 worldPosition = modelMatrix * vec4(world,1.);');
-    shader.fragmentShader = 'varying vec3 tint; varying float stalkHeight, visibility;\n' + shader.fragmentShader
+    shader.fragmentShader = 'uniform float crownSnow; varying vec3 tint; varying float stalkHeight, visibility;\n' + shader.fragmentShader
       .replace('#include <color_fragment>', `
-        diffuseColor.rgb *= tint * mix(.29,1.08,smoothstep(.02,.92,stalkHeight));
+        float tip = smoothstep(.47,.93,stalkHeight);
+        diffuseColor.rgb *= tint * vec3(1.32,1.02,.64) * mix(.55,1.16,tip);
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.79,.83,.88), .77*crownSnow*tip);
       `)
       .replace('#include <alphatest_fragment>', `
         float threshold = mix(.36,.14,smoothstep(1.,12.,vViewPosition.z));
         if (diffuseColor.a < mix(1.01,threshold,visibility)) discard;
       `)
+      .replace('#include <opaque_fragment>', `
+        // Backlit kernels respond to the incident light even at dusk.
+        outgoingLight += reflectedLight.indirectDiffuse * (.18+.38*tip);
+        #include <opaque_fragment>
+      `)
       .replace('#include <normal_fragment_maps>', `
         #include <normal_fragment_maps>
-        normal = normalize(normal + mat3(viewMatrix)*vec3(0.,.82,0.));
+        normal = normalize(normal*.62 + mat3(viewMatrix)*vec3(0.,.88,0.));
       `);
   };
   material.addEventListener('dispose', () => { albedo.dispose(); relief.dispose(); });

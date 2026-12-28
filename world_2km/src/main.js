@@ -1,11 +1,12 @@
 import * as T from '../../staging_inspect/assets/three-DXfBzlfD.js';
-import { CHUNK_COUNT, EYE_HEIGHT, HALF_WORLD, QUALITY_PRESETS, SHOW_DEV_CONTROLS, SPAWN, VEGETATION } from './config.js?v=20261228-5';
-import { coverageSummary, regionAt } from './biomes.js?v=20261228-5';
+import { CHUNK_COUNT, EYE_HEIGHT, HALF_WORLD, QUALITY_PRESETS, SHOW_DEV_CONTROLS, SPAWN, VEGETATION } from './config.js?v=20261228-8';
+import { coverageSummary, regionAt } from './biomes.js?v=20261228-8';
+import { daylight, applyLighting } from './atmosphere.js?v=20261228-8';
 import { SeasonState } from './season.js';
-import { sampleTerrainHeight, TerrainSampler } from './terrain.js?v=20261228-5';
-import { ChunkScheduler, LocalAssetStreamer } from './streaming.js?v=20261228-5';
-import { installControls } from './controls.js?v=20261228-5';
-import { clamp } from './noise.js?v=20261228-5';
+import { sampleTerrainHeight, TerrainSampler } from './terrain.js?v=20261228-8';
+import { ChunkScheduler, LocalAssetStreamer } from './streaming.js?v=20261228-8';
+import { installControls } from './controls.js?v=20261228-8';
+import { clamp } from './noise.js?v=20261228-8';
 
 const canvas = document.querySelector('#world-canvas');
 const statusElement = document.querySelector('#world-status');
@@ -41,16 +42,18 @@ window.addEventListener('unhandledrejection', (event) => {
 const renderer = new T.W({ canvas, antialias: true, powerPreference: 'high-performance', preserveDrawingBuffer: false });
 renderer.outputColorSpace = T.S;
 renderer.toneMapping = T.A;
-renderer.toneMappingExposure = 1.08;
 const scene = new T.a();
-scene.background = new T.C(0xa7c1cf);
-scene.fog = { isFog: true, isFogExp2: false, color: new T.C(0xa7c1cf), near: 570, far: 2250 };
+scene.background = new T.C(0xcbd8dd);
+scene.fog = { isFog: true, isFogExp2: false, color: new T.C(0xcbd8dd), near: 570, far: 2250 };
 const camera = new T.b(60, innerWidth / Math.max(1, innerHeight), .08, 5000);
-const hemi = new T.H(0xcde4ff, 0x574e39, 1.6);
-const ambient = new T.j(0x283a45, .42);
-const sun = new T.D(0xf0c17b, 2.2);
-sun.position.set(-260, 420, 260);
-scene.add(hemi, ambient, sun, sun.target);
+const hemi = new T.H(0xfff9ed, 0xaf9775, 1.91);
+const ambient = new T.j(0xb0c9e0, .36);
+const sun = new T.D(0xffe4b6, 2.46);
+const sunOffset = new T.V();
+const lighting = {renderer,scene,sun,sunOffset,hemi,ambient};
+applyLighting(lighting);
+scene.add(hemi, ambient, sun, sun.target, daylight(sun));
+renderer.shadowMap.type = 2; // PCFSoftShadowMap in the bundled Three.js revision
 
 const worldRoot = new T.G();
 worldRoot.name = 'QingyeWorld2km';
@@ -80,14 +83,14 @@ function updateShadows() {
       Object.assign(sun.shadow.camera, { left:-radius,right:radius,bottom:-radius,top:radius,near:300,far:850 });
       sun.shadow.camera.updateProjectionMatrix();
       sun.shadow.bias = -.00016;
-      sun.shadow.normalBias = .055;
+      sun.shadow.normalBias = .033;
     }
   }
   if (radius) {
     const step = 2*radius/preset.mapSize;
     const snap = x => Math.round(x/step)*step;
     sun.target.position.set(snap(state.x),snap(state.groundY),snap(state.z));
-    sun.position.set(-260,420,260).add(sun.target.position);
+    sun.position.copy(sunOffset).add(sun.target.position);
   }
 }
 
@@ -143,8 +146,11 @@ function move(delta) {
   const distance = speed * delta / Math.max(1, Math.hypot(forward, strafe));
   const sin = Math.sin(state.yaw), cos = Math.cos(state.yaw);
   const limit = HALF_WORLD - 12;
-  state.x = clamp(state.x + (cos * strafe - sin * forward) * distance, -limit, limit);
-  state.z = clamp(state.z - (cos * forward + sin * strafe) * distance, -limit, limit);
+  const moved = scheduler.woodland.move(scheduler.tiles,state,
+    (cos*strafe-sin*forward)*distance, -(cos*forward+sin*strafe)*distance,
+    scheduler.wheat.effectiveQuality(quality));
+  state.x = clamp(moved.x,-limit,limit);
+  state.z = clamp(moved.z,-limit,limit);
   state.groundY = groundAt(state.x, state.z);
   if (state.creative) {
     const vertical = state.vertical + held('Space') - Math.max(shift, held('KeyC'));
@@ -166,7 +172,7 @@ function move(delta) {
 
 function setCameraFromState() {
   if (state.overview) {
-    camera.position.set(0, 1850 / Math.min(1, camera.aspect), 1);
+    camera.position.set(0, 2030 / Math.min(1, camera.aspect), 1);
     camera.lookAt(0, 0, 0);
     return;
   }
@@ -198,7 +204,10 @@ function toggleCreative() {
   state.creative = !state.creative;
   state.grounded = false;
   state.jumpVelocity = 0;
-  if (!state.creative) land();
+  if (!state.creative) {
+    Object.assign(state,scheduler.woodland.move(scheduler.tiles,state,0,0,scheduler.wheat.effectiveQuality(quality)));
+    land();
+  }
   creativeButton.setAttribute('aria-pressed', String(state.creative));
   creativeButton.textContent = `创造模式 · ${state.creative ? '开' : '关'}`;
   document.documentElement.classList.toggle('creative', state.creative);
@@ -213,7 +222,7 @@ function nextSpeed() {
 const controls = installControls(canvas, state, {
   jump, overview: () => setOverview(!state.overview), reset: resetToSpawn,
   creative: toggleCreative, speed: nextSpeed,
-  autumn: () => season.setSeason('autumn'), winter: () => season.setSeason('winter'),
+  season: name => season.setSeason(name),
 });
 document.querySelector('.dev-controls').hidden = !SHOW_DEV_CONTROLS;
 
@@ -221,7 +230,7 @@ function updateHud() {
   const stats = scheduler.stats;
   chunkElement.textContent = `活跃区块 ${stats.loaded} / ${CHUNK_COUNT}`;
   lodElement.textContent = `LOD ${stats.lodCounts.join(' · ')}`;
-  seasonElement.textContent = season.season === 'winter' ? '冬季' : '秋季';
+  seasonElement.textContent = ({ spring:'春季', summer:'夏季', autumn:'秋季', winter:'冬季' })[season.season];
   statusElement.textContent = state.overview ? '2×2km 俯瞰布局 · 20×20 分块' :
     `${state.creative ? '自由飞行' : '地面漫游'} · ${regionAt(state.x, state.z)} · 海拔 ${state.playerY.toFixed(1)} m`;
 }
@@ -251,8 +260,8 @@ window.__QINGYE_WORLD_DEBUG__ = () => ({
   lodCounts: [...scheduler.stats.lodCounts],
   assetStreamer: { ...assetStreamer.stats },
   wheat: scheduler.wheat.stats(),
-  vegetation: { pending: scheduler.woodland.queue.length, shadowRadius: shadowPreset },
-  gpu: { ...renderer.info.memory, programs: renderer.info.programs.length, triangles: renderer.info.render.triangles },
+  vegetation: { pending: scheduler.woodland.queue.length + scheduler.woodland.assets.pending, errors:scheduler.woodland.assets.errors, shadowRadius: shadowPreset },
+  gpu: { ...renderer.info.memory, calls:renderer.info.render.calls, programs: renderer.info.programs.length, triangles: renderer.info.render.triangles },
   coverage: coverage ??= coverageSummary(),
   season: season.season,
   ...state,
@@ -270,13 +279,15 @@ function frame(now) {
   const elapsed = (now - lastFrame) / 1000;
   const delta = Math.min(.05, Math.max(0, elapsed));
   if (!fixedQuality) scheduler.wheat.adapt(elapsed);
+  const effective = scheduler.wheat.effectiveQuality(quality);
   lastFrame = now;
   state.delta = delta;
   controls.applyLook();
   if (!state.overview) move(delta);
   // Even at 20×, replace coarse ground well before the camera reaches it.
-  if (!lastUpdate || scheduler.stats.pending || lastUpdate.season !== season.season ||
+  if (!lastUpdate || scheduler.stats.pending || scheduler.quality !== effective || lastUpdate.season !== season.season ||
     state.overview !== lastUpdate.overview || Math.hypot(state.x - lastUpdate.x, state.z - lastUpdate.z) >= 15) {
+    scheduler.setQuality(effective);
     scheduler.update(state.x, state.z);
     lastUpdate = { x: state.x, z: state.z, season: season.season, overview: state.overview };
   }

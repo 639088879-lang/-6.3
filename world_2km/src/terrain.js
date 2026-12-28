@@ -1,7 +1,7 @@
 import * as T from '../../staging_inspect/assets/three-DXfBzlfD.js';
-import { CHUNK_SIZE, GRID_SIZE, HALF_WORLD, TERRAIN_LOD } from './config.js?v=20261228-5';
-import { surfaceColor, roadDistance } from './biomes.js?v=20261228-5';
-import { sampleTerrainHeight } from './height.js?v=20261228-5';
+import { CHUNK_SIZE, GRID_SIZE, HALF_WORLD, TERRAIN_LOD } from './config.js?v=20261228-8';
+import { surfaceColor, roadDistance } from './biomes.js?v=20261228-8';
+import { sampleTerrainHeight } from './height.js?v=20261228-8';
 export { sampleTerrainHeight };
 
 const FINE = TERRAIN_LOD[0].subdivisions;
@@ -18,13 +18,13 @@ export class TerrainSampler {
 }
 
 class TerrainGeometry {
-  constructor(sampler, season) {
+  constructor(sampler) {
     this.sampler = sampler;
-    this.season = season;
     this.positions = [];
     this.colors = [];
     this.surface = [];
     this.meadow = [];
+    this.understory = [];
     this.normals = [];
     this.uvs = [];
     this.indices = [];
@@ -37,9 +37,10 @@ class TerrainGeometry {
     this.positions.push(x, this.sampler.heightAt(x, z), z);
     const normal = this.sampler.normalAt(x, z, this.normal);
     this.normals.push(normal.x, normal.y, normal.z);
-    const { color, water, wheat, meadow } = surfaceColor(x, z, this.season);
+    const { color, water, wheat, meadow, shade, grove } = surfaceColor(x, z);
     this.surface.push(water, wheat, Math.max(0, 1 - roadDistance(x, z, 40) / 40));
     this.meadow.push(meadow);
+    this.understory.push(shade,grove);
     if (meadow > .15) this.hasMeadow = true;
     if (wheat > 0) this.hasWheat = true;
     const cliff = Math.min(.18, (1 - normal.y) * .45);
@@ -51,7 +52,7 @@ class TerrainGeometry {
 
   finish() {
     const geometry = new T.k();
-    for (const [key, values, size] of [['position', this.positions, 3], ['normal', this.normals, 3], ['color', this.colors, 3], ['uv', this.uvs, 2], ['surface', this.surface, 3], ['meadow', this.meadow, 1]]) {
+    for (const [key, values, size] of [['position', this.positions, 3], ['normal', this.normals, 3], ['color', this.colors, 3], ['uv', this.uvs, 2], ['surface', this.surface, 3], ['meadow', this.meadow, 1], ['understory', this.understory, 2]]) {
       geometry.setAttribute(key, new T.w(new Float32Array(values), size));
     }
     geometry.setIndex(this.indices);
@@ -71,14 +72,13 @@ export class TerrainChunk {
 
   // Split only the coarse side of a shared edge. A fan also handles corners
   // with two finer neighbours and temporary 1:8 ratios during streaming.
-  update(lod, season, neighbours) {
+  update(lod, neighbours) {
     const n = TERRAIN_LOD[lod].subdivisions;
     const ratios = neighbours.map(level => Math.max(1, TERRAIN_LOD[level].subdivisions / n));
-    if (lod === this.lod && season === this.season && ratios.every((ratio, i) => ratio === this.ratios[i])) return;
+    if (lod === this.lod && ratios.every((ratio, i) => ratio === this.ratios[i])) return;
     this.lod = lod;
-    this.season = season;
     this.ratios = ratios;
-    const grid = new TerrainGeometry(this.sampler, season);
+    const grid = new TerrainGeometry(this.sampler);
     const step = CHUNK_SIZE / n;
     const x0 = -HALF_WORLD + this.cx * CHUNK_SIZE, z0 = -HALF_WORLD + this.cz * CHUNK_SIZE;
     const vertex = (x, z) => grid.vertex(x0 + x * step, z0 + z * step);
@@ -120,8 +120,8 @@ export class TerrainChunk {
 
 // Concentric ridges share the outermost LOD0 edge, then halve the density
 // as the distance increases. No vertical wall or open edge at the world limit.
-export function buildHorizon(sampler, season) {
-  const grid = new TerrainGeometry(sampler, season);
+export function buildHorizon(sampler) {
+  const grid = new TerrainGeometry(sampler);
   let previous;
   let segments = GRID_SIZE * FINE;
   for (const distance of [0, 8, 24, 56, 120, 220, 360, 560, 840, 1200, 1700, 2300]) {

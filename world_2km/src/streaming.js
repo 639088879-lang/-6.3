@@ -1,10 +1,10 @@
 import * as T from '../../staging_inspect/assets/three-DXfBzlfD.js';
-import { ASSET_MANIFEST, CHUNK_SIZE, GRID_SIZE, HALF_WORLD, TERRAIN_LOD } from './config.js?v=20261228-5';
-import { regionAssetAt } from './biomes.js?v=20261228-5';
-import { TerrainChunk, buildHorizon } from './terrain.js?v=20261228-5';
-import { Woodland } from './woodland.js?v=20261228-5';
-import { WheatField } from './wheat.js?v=20261228-5';
-import { terrainMaterial } from './ground-material.js?v=20261228-5';
+import { ASSET_MANIFEST, CHUNK_SIZE, GRID_SIZE, HALF_WORLD, TERRAIN_LOD } from './config.js?v=20261228-8';
+import { regionAssetAt } from './biomes.js?v=20261228-8';
+import { TerrainChunk, buildHorizon } from './terrain.js?v=20261228-8';
+import { Woodland } from './woodland.js?v=20261228-8';
+import { WheatField } from './wheat.js?v=20261228-8';
+import { terrainMaterial } from './ground-material.js?v=20261228-8';
 
 function chunkKey(cx, cz) { return `${cx},${cz}`; }
 function chunkCenter(cx, cz) { return { x: -HALF_WORLD + (cx + .5) * CHUNK_SIZE, z: -HALF_WORLD + (cz + .5) * CHUNK_SIZE }; }
@@ -78,7 +78,8 @@ export class ChunkScheduler {
     this.material = terrainMaterial();
     this.wheat = new WheatField(scene, this.material.userData.breeze);
     this.woodland = new Woodland(this.material.userData.breeze);
-    this.horizon = new T.M(buildHorizon(sampler, season.season), this.material);
+    this.wheat.wind.crownSnow = this.woodland.surface.uniforms.crownSnow;
+    this.horizon = new T.M(buildHorizon(sampler), this.material);
     this.horizon.name = 'OuterRidges';
     scene.add(this.horizon);
     this.tiles = Array.from({ length: GRID_SIZE ** 2 }, (_, i) => new TerrainChunk({
@@ -146,16 +147,11 @@ export class ChunkScheduler {
       // Re-anchor clumps when their terrain changes resolution, even at rest.
       if (tile.lod !== lod && (lod <= 1 || tile.lod <= 1)) this.wheat.last = null;
       if (tile.lod !== lod) this.woodland.dirty.add(tile);
-      tile.update(lod, this.season.season, [
+      tile.update(lod, [
         level(cx - 1, cz), level(cx, cz + 1), level(cx + 1, cz), level(cx, cz - 1),
       ]);
     }
-    if (this.lastSeason && this.lastSeason !== this.season.season) {
-      this.horizon.geometry.dispose();
-      this.horizon.geometry = buildHorizon(this.sampler, this.season.season);
-    }
-    this.material.userData.snow.value = Number(this.season.snowEnabled);
-    this.lastSeason = this.season.season;
+    this.material.userData.setSnow(this.season.snowEnabled);
     this.stats.pending = this.queue.length;
     this.refreshStats();
   }

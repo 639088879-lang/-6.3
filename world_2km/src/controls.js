@@ -1,4 +1,4 @@
-import { clamp } from './noise.js?v=20261228-5';
+import { clamp } from './noise.js?v=20261228-8';
 
 const DEG = Math.PI / 180;
 const FRAME_LIMIT = 14 * DEG;
@@ -114,8 +114,8 @@ export function installControls(canvas, state, actions) {
     if (event.code === 'Space') actions.jump();
     if (event.code === 'KeyO') actions.overview();
     if (event.code === 'KeyR') actions.reset();
-    if (event.code === 'Digit1') actions.autumn();
-    if (event.code === 'Digit2') actions.winter();
+    const season = {Digit1:'autumn', Digit2:'winter', Digit3:'spring', Digit4:'summer'}[event.code];
+    if (season) actions.season(season);
   });
   window.addEventListener('keyup', event => state.keys.delete(event.code));
 

@@ -1,92 +1,84 @@
 import * as T from '../../staging_inspect/assets/three-DXfBzlfD.js';
-import { ASSET_MANIFEST } from './config.js?v=20261228-5';
-import { wheatWindGLSL } from './wheat-material.js?v=20261228-5';
+import { ASSET_MANIFEST } from './config.js?v=20261228-8';
+import { wheatWindGLSL } from './wheat-material.js?v=20261228-8';
+import { heightFog } from './atmosphere.js?v=20261228-8';
 
-// Keep the standard material's direct/indirect lighting, shadow, ACES, colour
-// management and fog chunks. The atlas only changes surface inputs and wind.
+import { seasonalLeaves } from './tree-assets.js?v=20261228-8';
+
 export function woodlandMaterials(breeze) {
   const loader = typeof document === 'undefined' ? null : new T.T();
-  const [map,normalMap,roughnessMap] = ASSET_MANIFEST.woodland.atlas.map(name =>
-    loader ? loader.load(new URL('../assets/'+name, import.meta.url).href) : new T.aw());
-  map.colorSpace = T.S;
-  map.anisotropy = 4;
-  const uniforms = { breeze, seasonIndex: { value: 2 }, crownSnow: { value: 0 } };
-  const materials = [false,true].map(far => {
-    const material = new T.x({
-      map, normalMap: far ? null : normalMap, roughnessMap: far ? null : roughnessMap,
-      metalness: 0, roughness: far ? .85 : 1, alphaTest: far ? .19 : .33,
-      side: T.X, shadowSide: T.X, toneMapped: true,
-    });
-    material.normalScale.set(.47,.47);
-    material.customProgramCacheKey = () => far ? 'woodland-skyline' : 'woodland-branches';
-    material.onBeforeCompile = shader => {
+  // These filenames predate the change in atlas layout. Keep cached images
+  // on the same revision as the UVs even on a repeat visit to the site.
+  const revision=new URL(import.meta.url).search;
+  const texture = name=>loader ? loader.load(new URL('../assets/'+name+revision,import.meta.url).href) : new T.aw();
+  const [map,normalMap,roughnessMap] = ASSET_MANIFEST.woodland.atlas.map(texture);
+  const skyline=texture('grove/skyline.webp');
+  map.colorSpace=skyline.colorSpace=T.S;
+  map.anisotropy=4;
+  const uniforms = {breeze,seasonIndex:{value:2},crownSnow:{value:0}};
+  const materials = [false,true].map(far=>{
+    const m=new T.x({map:far?skyline:map,normalMap:far?null:normalMap,roughnessMap:far?null:roughnessMap,
+      roughness:far?.87:1,metalness:0,alphaTest:far ? .18 : .31,side:T.X,shadowSide:T.X});
+    m.normalScale.set(.42,.42);
+    m.customProgramCacheKey=()=>far?'grove-views':'meadow';
+    m.onBeforeCompile=shader=>{
+      heightFog(shader);
       Object.assign(shader.uniforms,uniforms);
-      shader.vertexShader = wheatWindGLSL + 'varying vec3 vPlant;\n' + shader.vertexShader
-        .replace('#include <uv_vertex>', `
+      shader.vertexShader=wheatWindGLSL+'varying vec3 vPlant;\n'+shader.vertexShader
+        .replace('#include <uv_vertex>',`
           #include <uv_vertex>
-          float tile = floor(uv.x*4.) + 4.*(3.-floor(uv.y*4.));
-          ${far ? `
-            tile = instanceColor.r;
-            vMapUv += vec2(mod(tile,4.),-floor(tile/4.))*.25;
-          ` : ''}
-          vPlant = vec3(tile,instanceColor.gb);
+          vPlant=instanceColor;
+          ${far?`
+            float first=instanceColor.r;
+            float side=first>=14. ? 0. : floor(uv.x);
+            if (first==12.) side=step(2.,side);
+            float cell=first+side;
+            vMapUv=(vec2(fract(uv.x),uv.y)+vec2(mod(cell,4.),3.-floor(cell/4.)))*.25;
+          `:''}
         `)
-        .replace('#include <begin_vertex>', `
+        .replace('#include <begin_vertex>',`
           #include <begin_vertex>
-          vec3 root = instanceMatrix[3].xyz;
-          float height = clamp(position.y,0.,1.);
-          if (tile == 15.) {
-            float rise = smoothstep(175.,245.,distance(cameraPosition,root));
-            transformed.y *= rise * (1. + .07*wheatGust(root.xz));
-            transformed.x += .012*height*wheatGust(root.xz);
-          } else if (tile > .5) {
-            float wind = sin(dot(root.xz,vec2(.17,.09)) - breeze*1.63 + position.x*2.);
-            float flex = (tile == 6. || tile == 7. || tile == 12.) ? .073 : .016;
-            transformed.x += wind*flex*height*height;
+          vec3 root=instanceMatrix[3].xyz;
+          if (vPlant.x==15.) {
+            float rise=smoothstep(175.,245.,distance(cameraPosition,root));
+            transformed.y*=rise*(1.+.07*wheatGust(root.xz));
+            transformed.x+=.012*position.y*wheatGust(root.xz);
+          } else {
+            transformed.x+=sin(dot(root.xz,vec2(.17,.09))-breeze*1.63+position.x*2.)
+              * (vPlant.x==14. ? .068 : .009)*position.y*position.y;
           }
         `);
-      shader.fragmentShader = `
-        varying vec3 vPlant;
-        uniform float seasonIndex, crownSnow;
-      ` + shader.fragmentShader
-        .replace('#include <color_fragment>', `
-          float plantTile = floor(vPlant.x+.5);
-          bool bark = plantTile < .5 || plantTile == 4.;
-          if (!bark) {
-            bool deciduous = plantTile == 1. || plantTile == 2. || plantTile == 8. ||
-              plantTile == 9. || plantTile == 13. || plantTile == 14.;
-            float lum = dot(diffuseColor.rgb, vec3(.39,.53,.08));
-            if (seasonIndex < 1.5 && (deciduous || plantTile == 3. || plantTile == 10.)) {
-              diffuseColor.rgb = lum * mix(vec3(.83,1.45,.26),vec3(.32,1.03,.21),seasonIndex);
-            } else if (deciduous) {
-              diffuseColor.rgb *= mix(vec3(1.04,.33,.38),vec3(1.12,1.58,.76),vPlant.y);
-            }
-            if (seasonIndex > 2.5) {
-              float dust = crownSnow*smoothstep(.26,.92,(normalize(vNormal)*mat3(viewMatrix)).y*.28 + .63*lum + .4);
-              diffuseColor.rgb = mix(diffuseColor.rgb*vec3(.62,.74,.79),vec3(.82,.88,.92),dust);
-            }
+      shader.fragmentShader=seasonalLeaves+'varying vec3 vPlant;\n'+shader.fragmentShader
+        .replace('#include <color_fragment>',`
+          float slot=floor(vPlant.x+.5);
+          if (slot < 14.) {
+            float t=fract(vPlant.y);
+            vec3 hue=vPlant.y>=2. ? vec3(.68+t*.65,1.05+t*.34,.49+t*.18) : autumnTint(t);
+            if (slot==12.) hue=vec3(.63,1.04,.46);
+            vec3 base=diffuseColor.rgb;
+            float leaf=smoothstep(.00,.035,base.g-base.b);
+            diffuseColor.rgb=mix(base,foliage(base,hue,.61),leaf)*vPlant.z;
+          } else {
+            if (slot==15.) diffuseColor.rgb*=vec3(1.32,1.02,.64);
+            diffuseColor.rgb=mix(diffuseColor.rgb*vPlant.z,vec3(.79,.86,.91),crownSnow*.63);
           }
-          diffuseColor.rgb *= vPlant.z;
         `)
-        .replace('#include <normal_fragment_maps>', `
+        .replace('#include <normal_fragment_maps>',`
           #include <normal_fragment_maps>
-          if (!bark) {
-            vec3 soft = normalize(vNormal);
-            normal = normalize(mix(soft,normal * faceDirection,.29));
-          }
+          normal=normalize(mix(normalize(vNormal),normal*faceDirection,.26));
         `);
     };
-    return material;
+    return m;
   });
   return {
-    materials,
+    materials,uniforms,
     update(season) {
-      uniforms.seasonIndex.value = season.supported.indexOf(season.season);
-      uniforms.crownSnow.value = season.snowEnabled ? .92 : 0;
+      uniforms.seasonIndex.value=season.supported.indexOf(season.season);
+      uniforms.crownSnow.value=season.snowEnabled?.92:0;
     },
     dispose() {
-      materials.forEach(material => material.dispose());
-      for (const texture of [map,normalMap,roughnessMap]) texture.dispose();
+      materials.forEach(m=>m.dispose());
+      for (const texture of [map,normalMap,roughnessMap,skyline]) texture.dispose();
     },
   };
 }

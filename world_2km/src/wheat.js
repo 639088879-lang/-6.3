@@ -1,8 +1,8 @@
 import * as T from '../../staging_inspect/assets/three-DXfBzlfD.js';
-import { CHUNK_SIZE, HALF_WORLD, EYE_HEIGHT, QUALITY_PRESETS, TERRAIN_LOD, VEGETATION, WHEAT } from './config.js?v=20261228-5';
-import { PATH_RADIUS, roadDistance, waterNearby, waterInfo, wheatWeight } from './biomes.js?v=20261228-5';
-import { hash2, smoothstep } from './noise.js?v=20261228-5';
-import { wheatGeometry, wheatMaterial } from './wheat-material.js?v=20261228-5';
+import { CHUNK_SIZE, HALF_WORLD, EYE_HEIGHT, QUALITY_PRESETS, TERRAIN_LOD, VEGETATION, WHEAT } from './config.js?v=20261228-8';
+import { PATH_RADIUS, roadDistance, waterNearby, waterInfo, wheatWeight } from './biomes.js?v=20261228-8';
+import { hash2, smoothstep } from './noise.js?v=20261228-8';
+import { wheatGeometry, wheatMaterial } from './wheat-material.js?v=20261228-8';
 
 // The near mesh uses two atlas scales to keep individual ears at arm's
 // length without paying for 33 instances per square metre all the way to 70 m.
@@ -66,7 +66,7 @@ function createBatch(field, cell, tile) {
       WHEAT.minHeight + (WHEAT.maxHeight - WHEAT.minHeight) * Math.sqrt(random());
     const angle = Math.PI * 2 * random(), a = Math.cos(angle), b = Math.sin(angle);
     rootPlane(tile, px, pz, plane);
-    if (Math.hypot(plane.x,plane.z) > .42) continue;
+    if (Math.hypot(plane.x,plane.z) > .27) continue;
     // Only bury the root. The visible tip is measured from the soil surface.
     matrix.set(span*a, 0, -depth*b, px,
       span*(a*plane.x + b*plane.z), height + sink, depth*(a*plane.z - b*plane.x), plane.y - sink,
