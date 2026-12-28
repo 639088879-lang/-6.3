@@ -1,6 +1,6 @@
 // Height, grading and drainage are upstream of all habitat decisions.
-import { CHUNK_SIZE, GRID_SIZE, HALF_WORLD, MAIN_ROAD, MOUNTAIN_ROAD, SPAWN, TERRAIN_LOD, WATER_NODES, WATER_PATH } from './config.js?v=20261228-8';
-import { distanceToPolyline, fbm, lerp, smoothstep } from './noise.js?v=20261228-8';
+import { CHUNK_SIZE, GRID_SIZE, HALF_WORLD, MAIN_ROAD, MOUNTAIN_ROAD, SPAWN, TERRAIN_LOD, WATER_NODES, WATER_PATH } from './config.js?v=20261228-9';
+import { distanceToPolyline, fbm, lerp, smoothstep } from './noise.js?v=20261228-9';
 
 // Keep the established grading corridor independent of the visible footpath.
 export function roadGrading(x, z) {
@@ -19,9 +19,9 @@ const pools = [
 
 function lakeMargin(x, z) {
   const [lx,lz] = WATER_NODES.lake;
-  const r = Math.hypot((x-lx)/403, (z-lz+79)/267);
-  if (r > 1.65) return (1-r)*267;
-  return (1-r)*267 + 42*(fbm(x*.005+12,z*.006,3)-.5) + 10*Math.sin(x*.024+z*.019);
+  const r = Math.hypot((x-lx)/480, (z-lz+79)/305);
+  if (r > 1.65) return (1-r)*305;
+  return (1-r)*305 + 42*(fbm(x*.005+12,z*.006,3)-.5) + 10*Math.sin(x*.024+z*.019);
 }
 
 function drainage(x,z,buffer) {

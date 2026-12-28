@@ -1,16 +1,12 @@
-"""Bake grass, flowers and orthographic projections of shipped tree meshes.
-Requires Pillow, NumPy and Node. All inputs are local.
+"""Bake the three meadow cells. Requires Pillow and NumPy.
 """
 from pathlib import Path
 from random import Random
 from math import sin, cos, pi, degrees
-from subprocess import run
-from tempfile import TemporaryDirectory
 import numpy as np
 from PIL import Image, ImageDraw, ImageOps
 
 out = Path(__file__).resolve().parents[1] / 'assets'
-grove = out / 'grove'
 rng = Random(3821)
 rand = rng.uniform
 S = 640
@@ -79,7 +75,7 @@ tiles = [meadow(False), meadow(True)]
 grass = blank()
 for i in range(16):
     place(grass,tiles[i%2],rand(45,595),rand(254,447),186,rand(352,535),rand(-.28,.28))
-tiles.extend([grass, Image.open(out/'wheat.webp').crop((1024,1024,2048,2048)).resize((S,S))])
+tiles.append(grass)
 
 # Leave a gutter at every mip boundary. Derive tangent-space relief and
 # roughness from the luminance of veins, cuticles and fibres, not the alpha edge.
@@ -107,28 +103,3 @@ for i,tile in enumerate(tiles):
 atlas.save(out/'woodland.webp',quality=93,method=5,exact=True)
 normal.save(out/'woodland-normal.webp',quality=86,method=5)
 rough.resize((512,512)).save(out/'woodland-roughness.webp',quality=90,method=5)
-
-# A 4x4 sheet carries two elevations and a plan for each tree species,
-# a stand of bamboo seen from the side and above, then grass and wheat.
-skyline = Image.new('RGBA',(2048,2048))
-with TemporaryDirectory() as tmp:
-    folder = Path(tmp)
-    for name in ['island_tree_01','island2','island3','twig','leaf','bamboo',
-                 'jacaranda_tree_trunk','jacaranda_tree_branches','jacaranda_tree_leaves']:
-        texture = Image.open(grove/(name+'.webp')).convert('RGBA')
-        (folder/(name+'.rgba')).write_bytes(texture.tobytes())
-    run(['node',Path(__file__).with_name('project-grove.mjs'),folder],check=True)
-    for i in range(16):
-        if i<14:
-            tile = Image.frombytes('RGBA',(1024,1024),(folder/f'{i}.rgba').read_bytes())
-        else:
-            x = (i%2)*S
-            tile = atlas.crop((x,S,x+S,S*2))
-        rgba = np.array(tile.resize((504,504),Image.Resampling.LANCZOS))
-        if i<14 and i not in (2,5,8,11,13):
-            # Reduce ground-level ambient light in the unshadowed distant LOD.
-            rgba[:,:,:3] = rgba[:,:,:3]*np.linspace(1,.72,504)[:,None,None]
-        rgba[rgba[:,:,3]==0,:3] = [94,101,51] if i<15 else [188,149,81]
-        rgba[:,:,3] = np.minimum(255,rgba[:,:,3]*1.31)
-        skyline.paste(Image.fromarray(rgba),((i%4)*512+4,(i//4)*512+4))
-skyline.save(grove/'skyline.webp',quality=93,method=5,exact=True)

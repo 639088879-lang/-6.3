@@ -1,12 +1,12 @@
 import * as T from '../../staging_inspect/assets/three-DXfBzlfD.js';
-import { CHUNK_COUNT, EYE_HEIGHT, HALF_WORLD, QUALITY_PRESETS, SHOW_DEV_CONTROLS, SPAWN, VEGETATION } from './config.js?v=20261228-8';
-import { coverageSummary, regionAt } from './biomes.js?v=20261228-8';
-import { daylight, applyLighting } from './atmosphere.js?v=20261228-8';
-import { SeasonState } from './season.js';
-import { sampleTerrainHeight, TerrainSampler } from './terrain.js?v=20261228-8';
-import { ChunkScheduler, LocalAssetStreamer } from './streaming.js?v=20261228-8';
-import { installControls } from './controls.js?v=20261228-8';
-import { clamp } from './noise.js?v=20261228-8';
+import { CHUNK_COUNT, EYE_HEIGHT, HALF_WORLD, QUALITY_PRESETS, SHOW_DEV_CONTROLS, SPAWN, VEGETATION } from './config.js?v=20261228-9';
+import { coverageSummary, regionAt } from './biomes.js?v=20261228-9';
+import { daylight, applyLighting, CascadedShadows } from './atmosphere.js?v=20261228-9';
+import { SeasonState } from './season.js?v=20261228-9';
+import { sampleTerrainHeight, TerrainSampler } from './terrain.js?v=20261228-9';
+import { ChunkScheduler, LocalAssetStreamer } from './streaming.js?v=20261228-9';
+import { installControls } from './controls.js?v=20261228-9';
+import { clamp } from './noise.js?v=20261228-9';
 
 const canvas = document.querySelector('#world-canvas');
 const statusElement = document.querySelector('#world-status');
@@ -53,7 +53,7 @@ const sunOffset = new T.V();
 const lighting = {renderer,scene,sun,sunOffset,hemi,ambient};
 applyLighting(lighting);
 scene.add(hemi, ambient, sun, sun.target, daylight(sun));
-renderer.shadowMap.type = 2; // PCFSoftShadowMap in the bundled Three.js revision
+const shadows = new CascadedShadows(lighting);
 
 const worldRoot = new T.G();
 worldRoot.name = 'QingyeWorld2km';
@@ -62,35 +62,19 @@ const sampler = new TerrainSampler();
 const season = new SeasonState('autumn');
 const fixedQuality = QUALITY_PRESETS[params.get('quality')];
 const quality = fixedQuality || QUALITY_PRESETS.high;
-const assetStreamer = new LocalAssetStreamer('../../staging_inspect/assets/cc0');
+const assetStreamer = new LocalAssetStreamer();
 const scheduler = new ChunkScheduler({ scene: worldRoot, sampler, season, quality, assetStreamer });
 
-// A moving orthographic shadow window follows the walker. Its light direction
-// stays fixed so the near shadow pass also works with a future time-of-day rig.
-let shadowPreset;
 function updateShadows() {
   const preset = VEGETATION[scheduler.wheat.effectiveQuality(quality).id];
-  const radius = state.overview ? 0 : preset.shadow;
-  if (shadowPreset !== radius) {
-    shadowPreset = radius;
+  const previous = shadows.radius;
+  shadows.update(state,preset);
+  if (previous!==shadows.radius) {
     onResize();
-    renderer.shadowMap.enabled = sun.castShadow = radius > 0;
-    for (const tile of scheduler.tiles) tile.mesh.receiveShadow = radius > 0;
-    sun.shadow.map?.dispose();
-    sun.shadow.map = null;
-    if (radius) {
-      sun.shadow.mapSize.set(preset.mapSize,preset.mapSize);
-      Object.assign(sun.shadow.camera, { left:-radius,right:radius,bottom:-radius,top:radius,near:300,far:850 });
-      sun.shadow.camera.updateProjectionMatrix();
-      sun.shadow.bias = -.00016;
-      sun.shadow.normalBias = .033;
+    for (const tile of scheduler.tiles) {
+      tile.mesh.receiveShadow = shadows.radius>0;
+      tile.mesh.castShadow = shadows.radius>0;
     }
-  }
-  if (radius) {
-    const step = 2*radius/preset.mapSize;
-    const snap = x => Math.round(x/step)*step;
-    sun.target.position.set(snap(state.x),snap(state.groundY),snap(state.z));
-    sun.position.copy(sunOffset).add(sun.target.position);
   }
 }
 
@@ -260,7 +244,7 @@ window.__QINGYE_WORLD_DEBUG__ = () => ({
   lodCounts: [...scheduler.stats.lodCounts],
   assetStreamer: { ...assetStreamer.stats },
   wheat: scheduler.wheat.stats(),
-  vegetation: { pending: scheduler.woodland.queue.length + scheduler.woodland.assets.pending, errors:scheduler.woodland.assets.errors, shadowRadius: shadowPreset },
+  vegetation: { pending: scheduler.woodland.queue.length + scheduler.woodland.assets.pending, errors:scheduler.woodland.assets.errors, shadowRadius: shadows.radius, cascades: shadows.lights.filter(light=>light.castShadow).length },
   gpu: { ...renderer.info.memory, calls:renderer.info.render.calls, programs: renderer.info.programs.length, triangles: renderer.info.render.triangles },
   coverage: coverage ??= coverageSummary(),
   season: season.season,

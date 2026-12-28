@@ -18,7 +18,7 @@ http://127.0.0.1:4173/world_2km/?test=overview
 
 - 2,000m × 2,000m 高度场，20×20 个 100m chunk
 - LOD0～LOD3 地形网格和按相机距离调度
-- 离开范围后的 chunk 几何体释放，以及可接入 GLB/KTX2 的本地资产引用释放接口
+- 按区块释放实例，跨区共享 GLB 几何体和 PBR 贴图
 - 两片谷地麦田、野花草甸、竹林、落叶阔叶林、山脚果树林和两棵孤立百年树
 - 山顶小屋出生点平地、暖黄夜灯、干泥主路和临空盘山路
 - 山泉、瀑布崖壁、深洞、浅溪、青石拱桥和湖盆坑位
@@ -26,14 +26,11 @@ http://127.0.0.1:4173/world_2km/?test=overview
 
 ## 植被资产
 
-近、中景使用真实 GLB 的树干、分枝、叶片、竹竿及果实网格，按区块和材质实例化。远景使用同一批网格的正交投影。草甸和小麦保留独立的植被图集。详见[来源、许可和细节档位](assets/grove/SOURCES.md)。水系仅预留地形。
+模型、作者、许可与改动见[运行资产清单](assets/SOURCES.md)。本地 Draco 解码器直接读取六套 GLB。黑杨和洋紫荆混植于阔叶林，红橡落叶在秋季林下贴坡铺设。酸橙保留原果实分件，金竹使用竹节扫描网格。两棵原有百年树继续使用蓝花楹。树木远景使用 GLB 最末级网格。
 
-使用 Node、Pillow 和 NumPy，在仓库根目录执行以下命令可更新草甸、小麦和远景图集。已打包的树木 GLB 无须重新生成。
+西侧两片谷地种植约 39.7 公顷小麦。三档麦簇使用 Wheat 原作网格与内嵌颜色、法线和粗糙度，站立眼高 1.62 m，静止穗尖 1.15～1.35 m。近处沿行走方向分开，离开后回弹。远处麦浪与五组 Poly Haven 地表材质共用地形表面。
 
-```bash
-python world_2km/tools/bake_wheat.py
-python world_2km/tools/bake_woodland.py
-```
+光照使用散射天空、ACES、高度雾和 PCF 软阴影。高档采用三级阴影，中档两级，低档和俯瞰关闭动态阴影。场景使用已提交的运行资产。预览与测试均无须重打包模型。
 
 ## 操作和开发调试
 
@@ -44,7 +41,7 @@ python world_2km/tools/bake_woodland.py
 
 ## 验证
 
-`npm run smoke` 无需浏览器，会核对分区占比与连通性、种植避让、GLB 分件及树干截面、扫掠碰撞、地形接缝、细节切换和资源释放。复核 [PROGRESS.md](../PROGRESS.md) 中的 2 m 网格占比可运行以下命令。
+首次运行测试前用 `npm ci` 安装开发依赖。`npm run smoke` 无需浏览器，会核对分区占比与连通性、种植避让、GLB 分件及树干截面、扫掠碰撞、地形接缝、细节切换和资源释放。复核 [PROGRESS.md](../PROGRESS.md) 中的 2 m 网格占比可运行以下命令。
 
 ```bash
 node --input-type=module -e "import { coverageSummary } from './world_2km/src/biomes.js'; console.table(coverageSummary(2))"

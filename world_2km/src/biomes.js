@@ -1,6 +1,6 @@
-import { LANDMARKS, MAIN_ROAD, MOUNTAIN_ROAD, REGION_DEFINITIONS, REGION_PALETTE, SPAWN } from './config.js?v=20261228-8';
-import { clamp, distanceToPolyline, fbm, smoothstep } from './noise.js?v=20261228-8';
-import { sampleTerrainHeight, waterInfo, waterNearby } from './height.js?v=20261228-8';
+import { LANDMARKS, MAIN_ROAD, MOUNTAIN_ROAD, REGION_DEFINITIONS, REGION_PALETTE, SPAWN } from './config.js?v=20261228-9';
+import { clamp, distanceToPolyline, fbm, smoothstep } from './noise.js?v=20261228-9';
+import { sampleTerrainHeight, waterInfo, waterNearby } from './height.js?v=20261228-9';
 export { waterInfo, waterNearby };
 
 // The western trail branches from MAIN_ROAD[3] and reaches both large fields.
@@ -20,8 +20,8 @@ export function roadDistance(x, z, radius = 4) {
 
 // A rounded, warped signed distance replaces hard rectangular membership.
 // Work in world metres so vegetation and both sides of a tile agree.
-const zones = REGION_DEFINITIONS.map(({ id, asset, rect: [l, r, n, s] }) => ({
-  id, asset, x: (l + r) / 2, z: (n + s) / 2, rx: (r - l) / 2, rz: (s - n) / 2,
+const zones = REGION_DEFINITIONS.map(({ id, rect: [l, r, n, s] }) => ({
+  id, x: (l + r) / 2, z: (n + s) / 2, rx: (r - l) / 2, rz: (s - n) / 2,
 }));
 const fields = zones.filter(zone => zone.id === 'wheat');
 
@@ -62,7 +62,7 @@ function landmarkWeight(x,z) {
   return 0;
 }
 
-// Apply the same clearing to the individual stalks and the terrain canopy.
+// Apply the same clearing to the individual stalks and the PBR field surface.
 export function wheatWeight(x,z) {
   return fieldSuitability(x,z,warp(x,z)) * (1-landmarkWeight(x,z));
 }
@@ -86,11 +86,11 @@ export function surfaceLayers(x, z) {
   const grove = Math.min(inside(bamboo,point),x-eastBank);
   cover('bamboo',smoothstep(-30,30,grove));
   const along = distanceToPolyline(x,z,MOUNTAIN_ROAD,128).distance;
-  const shade = 1-smoothstep(48,99,along + .31*(point.x-x));
+  const shade = 1-smoothstep(48,102,along + .31*(point.x-x));
   const foot = inside(orchard,point);
   if (foot>-38) cover('orchard',smoothstep(-38,38,foot)*(1-smoothstep(.24,.37,gradeAt(x,z)))*(1-shade));
   const flank = Math.max(...stands.map(zone=>inside(zone,point)));
-  const hillside = smoothstep(-42,42,flank)*smoothstep(66,96,sampleTerrainHeight(x,z));
+  const hillside = smoothstep(-42,42,flank+17.9)*smoothstep(66,96,sampleTerrainHeight(x,z));
   cover('deciduous',Math.max(shade,hillside)*(1-smoothstep(-23,0,grove)));
   const rim = smoothstep(730,945,Math.max(Math.abs(point.x),Math.abs(point.z)));
   const opening = smoothstep(.33,.56,fbm(x*.005,z*.005,3)-.15*rim);
@@ -105,11 +105,6 @@ export function regionAt(x, z) {
   if (roadDistance(x, z) < PATH_RADIUS) return 'road';
   const layers = surfaceLayers(x, z);
   return Object.keys(layers).reduce((a, b) => layers[a] >= layers[b] ? a : b);
-}
-
-export function regionAssetAt(x, z) {
-  const id = regionAt(x, z);
-  return zones.find(region => region.id === id)?.asset;
 }
 
 export function surfaceColor(x, z) {

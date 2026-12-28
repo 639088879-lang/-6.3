@@ -1,47 +1,27 @@
-import { hash2 } from './noise.js?v=20261228-8';
-import { EYE_HEIGHT } from './config.js?v=20261228-8';
+import { hash2 } from './noise.js?v=20261228-9';
+import { EYE_HEIGHT } from './config.js?v=20261228-9';
 
-// World-space scales come from each source's measured trunk and crown bounds.
-// Each [x,z,radius,height] approximates a horizontal section of the GLB's
-// wood primitive. Low forks of a short fruit tree can be overhead on a tall
-// broadleaf. Cull those sections after applying each stem's vertical scale.
-export const forms = {
-  island1: [5.14,5.7,0, [
-    [.03,-.10,.37,.16],[-.10,-.31,.34,.57],[-.02,-.64,.24,1.04],
-    [.56,-.72,.18,1.02],[.91,-.77,.19,1.1],[1.12,-1.14,.17,1.4],
-    [-.21,.12,.28,1.2],[-.46,-.39,.19,1.42],[-.09,.53,.25,1.65],
-    [.08,-1.03,.31,1.58],[-.85,-.73,.24,1.77],[.89,.28,.25,2.13],
-  ]],
-  island2: [3.56,6.32,3, [
-    [.04,-.02,.32,.18],[-.09,.23,.28,.48],[-.21,.37,.25,.69],
-    [.12,.49,.24,.77],[-.55,.43,.19,.94],[.25,.76,.18,1.12],
-    [-.61,.72,.17,1.36],[-.37,.02,.16,1.18],[.36,.29,.13,1.38],
-  ]],
-  island3: [2.65,4.32,6, [
-    [0,0,.38,.16],[.43,.04,.4,.2],[.35,.46,.31,.23],[.12,-.32,.29,.28],
-    [.44,.77,.19,.58],[.77,.08,.24,.7],[.17,-.59,.17,.81],
-    [.83,1.06,.31,.87],[1.2,.27,.19,.96],[1.15,-.22,.17,.96],
-  ]],
-  elder: [20.5,27.6,9, [
-    [0,-.31,1.07,.28],[.10,-.52,.93,.74],[-.28,-.76,.49,1.25],[.83,-.21,.52,1.3],
-  ]],
-  bamboo: [10.9,6.4,12, [[0,0,.058,0],[.15,0,.065,1],[.29,0,.066,1.85],[.39,0,.06,2.4]]],
+// [x,z,radius,height] in the wood primitive's local metres. Keep the
+// low trunk and first forks only. A high crown does not block the path.
+const sections = {
+  poplar:[[0,.025,.52,.31],[0,0,.37,.72],[0,-.02,.36,1.35],[.02,-.01,.34,2.1]],
+  orchid:[[0,0,.10,.15],[-.01,0,.083,.8],[-.02,0,.076,1.45]],
+  orange:[[0,0,.11,.13],[-.01,0,.085,.73],[-.02,0,.09,1.32]],
+  bamboo:[[0,0,.071,.16],[0,0,.072,1.04],[0,0,.07,1.9],[0,0,.068,2.6]],
+  elder:[[0,-.31,1.07,.28],[.10,-.52,.93,.74],[-.28,-.76,.49,1.25],[.83,-.21,.52,1.3]],
 };
 
 export function treePlacement({x,z,kind},detail=true) {
   const seed = hash2(x,z), type=hash2(x+3,z-74);
-  const orchard=kind==='orchard';
   const model = kind==='ancient' ? 'elder' : kind==='bamboo' ? 'bamboo' :
-    type < (orchard?.28:.48) ? 'island1' : type < (orchard?.66:.90) ? 'island2' : 'island3';
-  const [height,span,slot]=forms[model];
-  const yaw=6.283*hash2(x-6,z+51);
-  const scale=.81+.37*seed;
-  const sy=model==='elder' ? (x>0?1.37:1.18) : model==='bamboo' ? scale :
-    (orchard ? 4.85 : model==='island3' ? 6.65 : 10.2)*scale/height;
-  const sx=sy*(orchard?1.06:model==='elder'?1.1:model==='bamboo'?1:.82)*(.91+.17*hash2(z,x));
-  const stems=[];
-  const form={model,stems,slot,width:sx*span,height:sy*height,yaw,orchard};
+    kind==='orchard' ? 'orange' : type<.69 ? 'poplar' : 'orchid';
+  const form={model,stems:[]};
   if (!detail) return form;
+  const {stems}=form;
+  const yaw=6.283*hash2(x-6,z+51);
+  const sy = model==='elder' ? (x>0?1.37:1.18) : model==='poplar' ? .64+.30*seed :
+    model==='orchid' ? 1.23+.42*seed : model==='orange' ? 1.12+.31*seed : .73+.25*seed;
+  const sx=sy*(model==='elder'?1.1:model==='orchid'?.86:1)*(.91+.17*hash2(z,x));
   const base={x,z,yaw,sx,sy,lean:(hash2(x,z-90)-.5)*.13};
   if (model==='bamboo') {
     const count=5+Math.floor(type*5);
@@ -55,6 +35,12 @@ export function treePlacement({x,z,kind},detail=true) {
   return form;
 }
 
+export function rootSink(model,slope) {
+  if (model==='elder') return .48;
+  if (model==='bamboo') return .13;
+  return model==='poplar' ? .16+.32*slope : .055+.14*slope;
+}
+
 export function trunkCircles(root) {
   const circles=[];
   const {model,stems}=treePlacement(root);
@@ -62,7 +48,7 @@ export function trunkCircles(root) {
     const a=Math.cos(stem.yaw),b=Math.sin(stem.yaw);
     // Account for the buried root and allow for the near plane at eye height.
     const top=EYE_HEIGHT+(model==='elder' ? .65 : model==='bamboo' ? .25 : .41);
-    for (const [u,v,r,h] of forms[model][3]) {
+    for (const [u,v,r,h] of sections[model]) {
       // Section offsets follow the same yaw and shear as the GPU matrix.
       const y=h*stem.sy;
       if (y>top) continue;

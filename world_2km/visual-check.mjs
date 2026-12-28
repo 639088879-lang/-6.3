@@ -63,8 +63,10 @@ try {
           } while (scheduler.wheat.pending || scheduler.woodland.queue.length || scheduler.woodland.dirty.size);
           const assets=scheduler.woodland.assets;
           if (assets.errors.length) throw Error(assets.errors.join(','));
-          return scheduler.material.userData.textures.every(t=>t.image) && !assets.pending && [...assets.maps.values()].every(m=>m.texture.image) &&
-            scheduler.woodland.surface.materials.every(m=>[m.map,m.normalMap,m.roughnessMap].every(t=>!t || t.image)) &&
+          const meadow=scheduler.woodland.surface.material;
+          return scheduler.material.userData.textures.every(t=>t.image) && !assets.pending &&
+            [...assets.entries.values()].every(entry=>[...entry.textures].every(t=>t.image)) &&
+            [meadow.map,meadow.normalMap,meadow.roughnessMap].every(t=>t.image) &&
             (!scheduler.wheat.material || scheduler.wheat.stats().ready);
         };
         window.settle();
@@ -80,7 +82,7 @@ try {
         const types={};
         worldRoot.traverse(obj=>{
           if (!obj.name.startsWith('Tree_')) return;
-          if (!obj.isInstancedMesh || !obj.material.isMeshStandardMaterial || !obj.material.normalMap?.image ||
+          if (!obj.isInstancedMesh || !obj.material.isMeshStandardMaterial || (obj.material.normalMap && !obj.material.normalMap.image) ||
               !obj.material.map?.image || !obj.geometry.index) throw Error('Missing PBR mesh '+obj.name);
           types[obj.name]=(types[obj.name]||0)+obj.count;
         });
@@ -88,10 +90,12 @@ try {
       };
       window.release=()=>{
         const grove=scheduler.woodland;
+        const maps=new Set([...grove.assets.entries.values()].flatMap(entry=>[...entry.textures]));
+        for (const texture of maps) texture.addEventListener('dispose',()=>maps.delete(texture));
         scheduler.dispose();
         // The sky and the light's shadow target belong to the page, outside
         // the chunk scheduler. Dispose those too for the final GPU audit.
-        sun.shadow.dispose();
+        shadows.dispose();
         for (const obj of scene.children) {
           if (obj.isMesh) {
             obj.geometry.dispose();
@@ -99,7 +103,7 @@ try {
           }
         }
         const {geometries,textures}=renderer.info.memory;
-        return {models:grove.assets.entries.size,maps:grove.assets.maps.size,
+        return {models:grove.assets.entries.size,maps:maps.size,
           patches:grove.patches.size,collisions:grove.collisions.size,geometries,textures};
       };`});
   });
@@ -109,16 +113,17 @@ try {
     await page.waitForFunction(()=>window.settle(),null,{timeout:60000,polling:100});
     const {url,stats}=await page.evaluate(()=>window.capture());
     const keys=Object.keys(stats.types);
-    if (name==='spring') assert.ok(!keys.includes('Tree_fruit'));
-    const required={forest:'island',orchard:'fruit',bamboo:'bamboo_0',elder:'elder_0'};
+    if (name==='spring') assert.ok(!keys.some(k=>k.includes('_fruit_') || k.includes('_litter_')));
+    const required={forest:'poplar_',orchard:'orange_',bamboo:'bamboo_0_wood',elder:'elder_0'};
     if (required[name]) assert.ok(keys.some(k=>k.startsWith('Tree_'+required[name])),name+' missing GLB');
     if (name==='forest' || name==='orchard') {
       for (const part of ['wood','limb','leaf']) {
-        assert.ok(keys.some(k=>k.startsWith('Tree_island') && k.endsWith('_0_'+part)),name+' missing '+part);
+        assert.ok(keys.some(k=>k.startsWith('Tree_'+required[name]) && k.includes('_'+part+'_')),name+' missing '+part);
       }
     }
-    if (name==='bamboo') assert.equal(stats.types.Tree_bamboo_0_wood,stats.types.Tree_bamboo_0_leaf);
-    if (name==='overview') assert.equal(keys.length,0);
+    if (name==='forest') assert.ok(keys.some(k=>k.startsWith('Tree_litter_')));
+    if (name==='orchard') assert.ok(keys.some(k=>k.includes('_fruit_')));
+    if (name==='overview') assert.ok(keys.every(k=>k.includes('_3_') || k.startsWith('Tree_elder_1_')));
     console.log(name,stats.region,JSON.stringify(stats.gpu),keys.length,'GLB batches by type');
     await writeFile(dir+'/qingye_world_2km_'+name+'.png',Buffer.from(url.split(',')[1],'base64'));
     if (errors.length) throw Error('Browser errors: '+errors.length);

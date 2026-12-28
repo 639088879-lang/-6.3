@@ -1,72 +1,14 @@
 import * as T from '../../staging_inspect/assets/three-DXfBzlfD.js';
-import { ASSET_MANIFEST, CHUNK_SIZE, GRID_SIZE, HALF_WORLD, TERRAIN_LOD } from './config.js?v=20261228-8';
-import { regionAssetAt } from './biomes.js?v=20261228-8';
-import { TerrainChunk, buildHorizon } from './terrain.js?v=20261228-8';
-import { Woodland } from './woodland.js?v=20261228-8';
-import { WheatField } from './wheat.js?v=20261228-8';
-import { terrainMaterial } from './ground-material.js?v=20261228-8';
+import { CHUNK_SIZE, GRID_SIZE, HALF_WORLD, TERRAIN_LOD } from './config.js?v=20261228-9';
+export { LocalAssetStreamer } from './model-loader.js?v=20261228-9';
+import { TerrainChunk, buildHorizon } from './terrain.js?v=20261228-9';
+import { Woodland } from './woodland.js?v=20261228-9';
+import { WheatField } from './wheat.js?v=20261228-9';
+import { terrainMaterial } from './ground-material.js?v=20261228-9';
 
 function chunkKey(cx, cz) { return `${cx},${cz}`; }
 function chunkCenter(cx, cz) { return { x: -HALF_WORLD + (cx + .5) * CHUNK_SIZE, z: -HALF_WORLD + (cz + .5) * CHUNK_SIZE }; }
 function clampChunk(value) { return Math.max(0, Math.min(GRID_SIZE - 1, value)); }
-
-export class LocalAssetStreamer {
-  constructor(basePath = '../../staging_inspect/assets/cc0') {
-    this.basePath = basePath;
-    this.cache = new Map();
-    this.inflight = new Map();
-    this.stats = { requests: 0, bytes: 0, resident: 0, disposed: 0 };
-  }
-
-  async acquire(assetId, lod = 0) {
-    const definition = ASSET_MANIFEST[assetId];
-    if (!definition || !definition.lod[lod]) return null;
-    const relativePath = definition.lod[lod];
-    const url = `${this.basePath}/${relativePath}`;
-    const cached = this.cache.get(url);
-    if (cached) { cached.refs += 1; return cached; }
-    if (this.inflight.has(url)) {
-      const pending = await this.inflight.get(url);
-      pending.refs += 1;
-      return pending;
-    }
-    const request = fetch(url).then(async (response) => {
-      if (!response.ok) throw new Error(`asset unavailable ${response.status} ${url}`);
-      const data = await response.arrayBuffer();
-      const entry = { url, data, refs: 1, gpuObject: null, kind: definition.kind };
-      this.cache.set(url, entry);
-      this.stats.requests += 1;
-      this.stats.bytes += data.byteLength;
-      this.stats.resident = this.cache.size;
-      return entry;
-    }).finally(() => this.inflight.delete(url));
-    this.inflight.set(url, request);
-    return request;
-  }
-
-  release(entry) {
-    if (!entry) return;
-    entry.refs = Math.max(0, entry.refs - 1);
-    if (entry.refs > 0) return;
-    if (entry.gpuObject?.dispose) entry.gpuObject.dispose();
-    entry.gpuObject = null;
-    entry.data = null;
-    this.cache.delete(entry.url);
-    this.stats.resident = this.cache.size;
-    this.stats.disposed += 1;
-  }
-
-  dispose() {
-    for (const entry of this.cache.values()) {
-      if (entry.gpuObject?.dispose) entry.gpuObject.dispose();
-      entry.gpuObject = null;
-      entry.data = null;
-    }
-    this.cache.clear();
-    this.inflight.clear();
-    this.stats.resident = 0;
-  }
-}
 
 export class ChunkScheduler {
   constructor({ scene, sampler, season, quality, assetStreamer }) {
@@ -76,8 +18,9 @@ export class ChunkScheduler {
     this.quality = quality;
     this.assetStreamer = assetStreamer;
     this.material = terrainMaterial();
-    this.wheat = new WheatField(scene, this.material.userData.breeze);
-    this.woodland = new Woodland(this.material.userData.breeze);
+    this.wheat = new WheatField(scene, this.material.userData.breeze, assetStreamer);
+    this.woodland = new Woodland(this.material.userData.breeze, assetStreamer);
+    this.wheat.wind.seasonIndex = this.woodland.surface.uniforms.seasonIndex;
     this.wheat.wind.crownSnow = this.woodland.surface.uniforms.crownSnow;
     this.horizon = new T.M(buildHorizon(sampler), this.material);
     this.horizon.name = 'OuterRidges';
@@ -87,7 +30,6 @@ export class ChunkScheduler {
     }));
     this.loaded = new Map();
     this.queue = [];
-    this.assetRefs = new Map();
     this.overview = false;
     this.stats = { loaded: 0, pending: 0, disposed: 0, lodCounts: [0, 0, 0, 0] };
   }
@@ -151,7 +93,7 @@ export class ChunkScheduler {
         level(cx - 1, cz), level(cx, cz + 1), level(cx + 1, cz), level(cx, cz - 1),
       ]);
     }
-    this.material.userData.setSnow(this.season.snowEnabled);
+    this.material.userData.setSeason(this.season);
     this.stats.pending = this.queue.length;
     this.refreshStats();
   }
@@ -159,18 +101,6 @@ export class ChunkScheduler {
   load(item) {
     const key = chunkKey(item.cx, item.cz);
     this.loaded.set(key, this.tiles[item.cz * GRID_SIZE + item.cx]);
-    const center = chunkCenter(item.cx, item.cz);
-    const assetId = regionAssetAt(center.x, center.z);
-    const definition = assetId && ASSET_MANIFEST[assetId];
-    if (definition?.stream) {
-      // The reference is held here so moving out of a chunk can release both binary and GPU objects.
-      const reference = { assetId, lod: Math.min(item.lod, 2), entry: null };
-      this.assetRefs.set(key, reference);
-      this.assetStreamer.acquire(assetId, reference.lod).then((entry) => {
-        if (!this.loaded.has(key) || this.assetRefs.get(key) !== reference) this.assetStreamer.release(entry);
-        else reference.entry = entry;
-      }).catch((error) => { reference.error = error.message; });
-    }
   }
 
   animate(state, delta) {
@@ -183,9 +113,6 @@ export class ChunkScheduler {
   unload(key) {
     this.wheat.unload(key);
     if (!this.disposing) this.woodland.unload(this.loaded.get(key));
-    const reference = this.assetRefs.get(key);
-    if (reference?.entry) this.assetStreamer.release(reference.entry);
-    this.assetRefs.delete(key);
     this.loaded.delete(key);
     this.stats.disposed += 1;
   }

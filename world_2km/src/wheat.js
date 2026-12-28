@@ -1,16 +1,15 @@
 import * as T from '../../staging_inspect/assets/three-DXfBzlfD.js';
-import { CHUNK_SIZE, HALF_WORLD, EYE_HEIGHT, QUALITY_PRESETS, TERRAIN_LOD, VEGETATION, WHEAT } from './config.js?v=20261228-8';
-import { PATH_RADIUS, roadDistance, waterNearby, waterInfo, wheatWeight } from './biomes.js?v=20261228-8';
-import { hash2, smoothstep } from './noise.js?v=20261228-8';
-import { wheatGeometry, wheatMaterial } from './wheat-material.js?v=20261228-8';
+import { CHUNK_SIZE, HALF_WORLD, EYE_HEIGHT, QUALITY_PRESETS, TERRAIN_LOD, VEGETATION, WHEAT } from './config.js?v=20261228-9';
+import { PATH_RADIUS, roadDistance, waterNearby, waterInfo, wheatWeight } from './biomes.js?v=20261228-9';
+import { hash2, smoothstep } from './noise.js?v=20261228-9';
+import { wheatMaterial } from './wheat-material.js?v=20261228-9';
 
-// The near mesh uses two atlas scales to keep individual ears at arm's
-// length without paying for 33 instances per square metre all the way to 70 m.
-// Every cell belongs to one terrain chunk, including the wider mid-field cells.
-const bands = [
-  { side: 12, width: .34, sink: .035, end: 11 },
-  { side: 5, width: 1.32, sink: .06, end: WHEAT.near + WHEAT.nearBlend },
-  { side: 2, width: 3.6, sink: .10, end: WHEAT.middle + WHEAT.middleBlend },
+// Three original GLB scenes share their embedded maps. Only keep cells
+// intersecting the corresponding overlap belt around the camera.
+export const bands = [
+  { side: 10, width: .84, sink: .035, start: 0, end: WHEAT.near + WHEAT.nearBlend },
+  { side: 5, width: 1.29, sink: .055, start: WHEAT.near - WHEAT.nearBlend, end: WHEAT.middle + WHEAT.middleBlend },
+  { side: 4, width: 2.08, sink: .08, start: WHEAT.middle - WHEAT.middleBlend, end: WHEAT.far + WHEAT.farBlend },
 ];
 const tiers = [QUALITY_PRESETS.low, QUALITY_PRESETS.medium, QUALITY_PRESETS.high];
 const REFRESH_DISTANCE = 2;
@@ -43,9 +42,10 @@ function createBatch(field, cell, tile) {
   let seed = (hash2(ix, iz) * 4294967296) >>> 0;
   const random = () => (seed = (Math.imul(1664525, seed) + 1013904223) >>> 0) / 4294967296;
   const matrix = new T.e(), data = new T.C(), plane = new T.V();
-  const crossed = band === 2;
-  const mesh = new T.I(field.geometry[Number(crossed)], field.material, across * across);
-  mesh.receiveShadow = !crossed && field.receiveShadow;
+  const mesh = new T.I(field.geometry[band], field.material, across * across);
+  mesh.receiveShadow = field.receiveShadow;
+  mesh.castShadow = band===0 && field.receiveShadow;
+  mesh.customDepthMaterial = field.material.userData.depth;
   mesh.name = 'Wheat_' + cell.key;
   const nearRoad = roadDistance(x, z, radius + 4) < radius + 4;
   const nearWater = waterNearby(x, z, radius);
@@ -57,22 +57,18 @@ function createBatch(field, cell, tile) {
     if (random() >= smoothstep(.33, .78, wheatWeight(px, pz))) continue;
     if (nearWater && waterInfo(px, pz)) continue;
     const distance = nearRoad ? roadDistance(px, pz) : Infinity;
-    const verge = !band && distance > PATH_RADIUS && distance < PATH_RADIUS + .38 && random() < .065;
-    if (!verge && distance < PATH_RADIUS + width * .5 + random() * .12) continue;
-    const kind = verge ? (random() < .74 ? 6 : 7) : band ? band + 7 : Math.floor(random() * 6);
     const span = width * (.86 + .25 * random());
-    const depth = crossed ? span : 1;
-    const height = verge ? .52 + random() * .49 :
-      WHEAT.minHeight + (WHEAT.maxHeight - WHEAT.minHeight) * Math.sqrt(random());
+    if (distance < PATH_RADIUS + span*.45 + random()*.12) continue;
+    const height = WHEAT.minHeight + (WHEAT.maxHeight - WHEAT.minHeight) * Math.sqrt(random());
     const angle = Math.PI * 2 * random(), a = Math.cos(angle), b = Math.sin(angle);
     rootPlane(tile, px, pz, plane);
     if (Math.hypot(plane.x,plane.z) > .27) continue;
     // Only bury the root. The visible tip is measured from the soil surface.
-    matrix.set(span*a, 0, -depth*b, px,
-      span*(a*plane.x + b*plane.z), height + sink, depth*(a*plane.z - b*plane.x), plane.y - sink,
-      span*b, 0, depth*a, pz, 0, 0, 0, 1);
+    matrix.set(span*a, 0, -span*b, px,
+      span*(a*plane.x + b*plane.z), (height + sink)/WHEAT.visibleTip, span*(a*plane.z - b*plane.x), plane.y - sink,
+      span*b, 0, span*a, pz, 0, 0, 0, 1);
     mesh.setMatrixAt(n, matrix);
-    mesh.setColorAt(n++, data.setRGB(kind, .73 + .48 * random(), random()));
+    mesh.setColorAt(n++, data.setRGB(band, .83 + .32 * random(), random()));
     bottom = Math.min(bottom, plane.y);
     top = Math.max(top, plane.y);
   }
@@ -85,12 +81,14 @@ function createBatch(field, cell, tile) {
 }
 
 export class WheatField {
-  constructor(scene, breeze) {
+  constructor(scene, breeze, assets) {
+    this.assets = assets;
+    this.decorate = material => wheatMaterial(material,this.wind);
     this.scene = scene;
     this.batches = new Map();
     this.queue = [];
     this.wind = {
-      breeze, player: { value: new T.V() }, heading: { value: new T.i(0, -1) },
+      breeze, fieldEye:{value:new T.V()}, player: { value: new T.V() }, heading: { value: new T.i(0, -1) },
       trail: { value: Array.from({ length: 6 }, () => new T.z(0, 0, -10, 0)) },
     };
     this.disposed = 0;
@@ -101,6 +99,7 @@ export class WheatField {
   updateWind(state, delta) {
     const { breeze, player, heading, trail } = this.wind;
     const time = breeze.value += delta;
+    this.wind.fieldEye.value.set(state.x,state.playerY,state.z);
     const height = state.playerY - state.groundY - EYE_HEIGHT;
     const contact = 1 - smoothstep(.12, 1.42, Math.abs(height));
     const dx = state.x - player.value.x, dz = state.z - player.value.y;
@@ -141,9 +140,9 @@ export class WheatField {
 
   plan({ x, z, playerY }, loaded) {
     this.last = { x, z, playerY };
-    const desired = new Set();
+    const desired = new Set(), plane = new T.V();
     this.queue.length = 0;
-    for (const [band, { side, end }] of bands.entries()) {
+    for (const [band, { side, start: inner, end }] of bands.entries()) {
       const size = CHUNK_SIZE / side;
       const reach = end + size / Math.SQRT2 + REFRESH_DISTANCE;
       const start = v => Math.floor((v + HALF_WORLD - reach) / size);
@@ -155,8 +154,10 @@ export class WheatField {
         const owner = Math.floor(ix / side) + ',' + Math.floor(iz / side);
         const tile = loaded.get(owner);
         if (!tile?.hasWheat || tile.lod > (band === 2 ? 1 : 0)) continue;
-        const bounds = tile.mesh.geometry.boundingSphere;
-        if (Math.abs(playerY - bounds.center.y) > bounds.radius + end + REFRESH_DISTANCE) continue;
+        rootPlane(tile,px,pz,plane);
+        const range = Math.hypot(distance,playerY-plane.y);
+        const margin = size*.78+REFRESH_DISTANCE;
+        if (range> end+margin || range<inner-margin) continue;
         const key = band + ':' + ix + ',' + iz;
         desired.add(key);
         const current = this.batches.get(key);
@@ -182,13 +183,17 @@ export class WheatField {
     if (!last || Math.hypot(state.x - last.x, state.z - last.z, state.playerY - last.playerY) >= REFRESH_DISTANCE) {
       this.plan(state, loaded);
     }
+    if (this.queue.length && !this.entry) {
+      const entry = this.assets.request('wheat',this.decorate);
+      if (!entry) return;
+      this.entry = entry;
+      entry.refs++;
+      this.material = entry.levels[0][0].material;
+      this.geometry = entry.levels.map(level=>level[0].geometry);
+    }
     let budget = quality.maxChunkLoadsPerFrame * 1800;
     while (this.queue.length && budget > 0) {
       const cell = this.queue.pop();
-      if (!this.material) {
-        this.material = wheatMaterial(this.wind);
-        this.geometry = [wheatGeometry(false), wheatGeometry(true)];
-      }
       const old = this.batches.get(cell.key);
       if (old) this.remove(cell.key, old);
       cell.mesh = createBatch(this, cell, loaded.get(cell.owner));
@@ -200,7 +205,7 @@ export class WheatField {
     if (!this.batches.size && this.material) this.clear();
   }
 
-  get pending() { return this.queue.length; }
+  get pending() { return this.entry ? this.queue.length : 0; }
 
   remove(key, batch) {
     if (batch.mesh) {
@@ -219,8 +224,8 @@ export class WheatField {
 
   clear() {
     for (const [key, batch] of this.batches) this.remove(key, batch);
-    this.material?.dispose();
-    this.geometry?.forEach(g => g.dispose());
+    if (this.entry) this.entry.refs--;
+    this.entry = null;
     this.material = this.geometry = this.last = null;
     this.queue.length = 0;
     this.seconds = this.frames = this.fastWindows = 0;
@@ -234,7 +239,7 @@ export class WheatField {
       quality: tiers.find(entry => entry.wheat === this.preset)?.id,
       instances, batches: this.batches.size, disposed: this.disposed, pending: this.pending,
       time: breeze.value, player: player.value.toArray(), trail: trail.value.map(point => point.toArray()),
-      ready: !!this.material?.normalMap.image && !!this.material?.map.image,
+      ready: !!this.material?.normalMap.image && !!this.material?.map.image && !!this.material?.roughnessMap.image,
     };
   }
 }

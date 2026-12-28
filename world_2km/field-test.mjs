@@ -45,7 +45,7 @@ try {
       };
       window.readyForComparison = () => {
         const grove=scheduler.woodland;
-        do scheduler.animate(state,0); while (grove.dirty.size || grove.queue.length);
+        do scheduler.animate(state,0); while (scheduler.wheat.pending || grove.dirty.size || grove.queue.length);
         if (grove.assets.errors.length) throw Error(grove.assets.errors.join(','));
         if (grove.assets.pending || scheduler.material.userData.textures.some(t=>!t.image)) return false;
         for (let i=0;i<91;i++) grove.assets.collect();
@@ -163,7 +163,7 @@ try {
     return wheat.trail.every(([px,pz]) => px === x && pz === z);
   }));
   let baseline;
-  const outside = [0, -900, 0, -.4]; // Beyond the 250 m mid-field overlap.
+  const outside = [0, -900, 0, -.4]; // Beyond the last wheat cells.
   for (let i = 0; i < 3; i++) {
     if (i) {
       await visit(...road);

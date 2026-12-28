@@ -1,19 +1,18 @@
 import * as T from '../../staging_inspect/assets/three-DXfBzlfD.js';
-import { CHUNK_SIZE, HALF_WORLD, GRID_SIZE, LANDMARKS, VEGETATION } from './config.js?v=20261228-8';
-import { regionAt, roadDistance, waterNearby, wheatWeight } from './biomes.js?v=20261228-8';
-import { hash2, valueNoise } from './noise.js?v=20261228-8';
-import { sampleTerrainHeight } from './height.js?v=20261228-8';
-import { rootPlane } from './wheat.js?v=20261228-8';
-import { coverGeometry } from './woodland-geometry.js?v=20261228-8';
-import { woodlandMaterials } from './woodland-material.js?v=20261228-8';
+import { CHUNK_SIZE, HALF_WORLD, GRID_SIZE, LANDMARKS, VEGETATION } from './config.js?v=20261228-9';
+import { regionAt, roadDistance, waterNearby, wheatWeight } from './biomes.js?v=20261228-9';
+import { hash2, valueNoise, smoothstep } from './noise.js?v=20261228-9';
+import { sampleTerrainHeight } from './height.js?v=20261228-9';
+import { rootPlane } from './wheat.js?v=20261228-9';
+import { meadowGeometry } from './woodland-geometry.js?v=20261228-9';
+import { woodlandMaterials } from './woodland-material.js?v=20261228-9';
 
-import { TreeAssets, canopyTint } from './tree-assets.js?v=20261228-8';
-import { treePlacement, trunkCircles, slide } from './tree-placement.js?v=20261228-8';
+import { treeMaterial, canopyTint } from './tree-assets.js?v=20261228-9';
+import { treePlacement, rootSink, trunkCircles, slide } from './tree-placement.js?v=20261228-9';
 
 // Canopy clearance, occupancy and minimum centre separation in metres.
 const species = {
   deciduous: [5.1,.73,3.7], orchard: [3.2,.81,3.4], bamboo: [3.5,.91,2.9],
-  meadow: [2.6,.86,0], wheat: [4.4,1,0],
 };
 
 // Break up the jittered grid, including neighbours in adjacent chunks.
@@ -53,23 +52,20 @@ function seeds(tile) {
     const kind = regionAt(x,z);
     if (!species[kind]) return;
     const [radius,occupancy,spacing]=species[kind];
-    const chance=spacing ? occupancy*(.78+.36*valueNoise(x*.022,z*.022)) : occupancy;
+    const chance=occupancy*(.78+.36*valueNoise(x*.022,z*.022));
     if (pick>chance || waterNearby(x,z,radius)) return;
-    if (roadDistance(x,z,6) < (kind==='wheat' ? 5.5 : kind==='deciduous' ? 3.15 : 3.7)) return;
-    if (kind==='wheat' && wheatWeight(x,z)<.46) return;
-    if (spacing) {
-      if (crowded(u,v,x,z,pick,spacing)) return;
-      const grade=Math.hypot(sampleTerrainHeight(x+2,z)-sampleTerrainHeight(x-2,z),
-        sampleTerrainHeight(x,z+2)-sampleTerrainHeight(x,z-2))/4;
-      if (grade>(kind==='orchard' ? .33 : .82)) return;
-    }
+    if (roadDistance(x,z,6)<(kind==='deciduous' ? 3.15 : 3.7) || wheatWeight(x,z)>=.48) return;
+    if (crowded(u,v,x,z,pick,spacing)) return;
+    const grade=Math.hypot(sampleTerrainHeight(x+2,z)-sampleTerrainHeight(x-2,z),
+      sampleTerrainHeight(x,z+2)-sampleTerrainHeight(x,z-2))/4;
+    if (grade>(kind==='orchard' ? .33 : .82)) return;
     roots.push({kind,x,z,rank:pick/chance});
   });
   for (const [x,z] of LANDMARKS) {
     if (Math.floor((x+HALF_WORLD)/CHUNK_SIZE)===tile.cx && Math.floor((z+HALF_WORLD)/CHUNK_SIZE)===tile.cz)
       roots.push({kind:'ancient',x,z,rank:0});
   }
-  for (const root of roots) if (root.kind!=='wheat' && root.kind!=='meadow') root.form=treePlacement(root,false);
+  for (const root of roots) root.form=treePlacement(root,false);
   return roots;
 }
 
@@ -82,13 +78,14 @@ function drop(meshes) {
 }
 
 export class Woodland {
-  constructor(breeze) {
+  constructor(breeze,assets) {
     this.surface = woodlandMaterials(breeze);
     this.templates = new Map();
     this.patches = new Map();
-    this.dirty = new Set();
+    this.dirty = assets.dirty;
     this.queue = [];
-    this.assets = new TreeAssets(this.surface.uniforms,this.dirty);
+    this.assets = assets;
+    this.decorate = (material,part,key)=>treeMaterial(material,part,key,this.surface.uniforms);
     this.collisions = new Map();
     this.seedCache = new WeakMap();
   }
@@ -139,151 +136,105 @@ export class Woodland {
     const previous = this.patches.get(tile);
     const roots = this.rootsFor(tile);
     const groups = new Map(), plane = new T.V();
-    const batch = (key,group,item) => {
+    const center = tile.mesh.geometry.boundingSphere.center;
+    const range = Math.hypot(center.x-state.x,center.z-state.z);
+    const distance = (x,z) => overview ? Infinity : Math.hypot(x-state.x,z-state.z,plane.y-state.playerY);
+    const batch = (key,group,matrix,tint) => {
       if (!groups.has(key)) groups.set(key,{...group,items:[]});
-      groups.get(key).items.push(item);
+      groups.get(key).items.push({matrix,tint});
     };
-    const add = (kind,x,z,rank,detail=false,form=null) => {
-      const [radius] = species[kind] || [];
-      const cereal = kind==='wheat', meadow = kind==='meadow';
-      if (rank > preset.density && !cereal) return;
+    const modelBatch = (entry,lod,matrix,leaf) => {
+      for (const item of entry.levels[lod]) {
+        if (item.part==='fruit' && this.surface.uniforms.seasonIndex.value!==2) continue;
+        // Several primitives share a botanical part but have distinct UVs and maps.
+        const key=entry.key+'_'+lod+'_'+item.part+'_'+item.material.name;
+        const tint=item.part==='leaf' ? leaf : [1,1,1];
+        batch(key,{entry,geometry:item.geometry,material:item.material,lod},matrix,tint);
+      }
+    };
+    const floorMatrix = (x,z,yaw,width,height,offset) => {
+      const a=Math.cos(yaw)*width, b=Math.sin(yaw)*width;
+      return new T.e().set(a,0,-b,x, a*plane.x+b*plane.z,height,a*plane.z-b*plane.x,plane.y+offset,
+        b,0,a,z, 0,0,0,1);
+    };
+    for (const root of roots) {
+      const {x,z,rank,form:{model}}=root;
+      if (rank>preset.density) continue;
       rootPlane(tile,x,z,plane);
-      if (cereal && Math.hypot(plane.x,plane.z)>.27) return;
-      const distance = overview ? Infinity : Math.hypot(x-state.x,z-state.z,plane.y-state.playerY);
-      const seed = hash2(x,z), hue = hash2(x+31,z+89);
-      // Stagger transitions over a belt, never switch an entire chunk at once.
-      const bias = .84+.32*seed;
-      const near = preset.near*bias, mid = preset.mid*bias;
-      let level = distance<near ? 0 : distance<mid ? 1 : 2;
-      if (form) {
-        const {model,slot,width,height,yaw,orchard}=form;
-        const bamboo=model==='bamboo', elder=model==='elder';
-        const full=distance<near*.32;
-        if (elder) level=distance<100?0:distance<460?1:2;
-        if (bamboo) level=distance<near*.82?0:distance<mid*.84?1:2;
-        if (level<2) {
-          let key=model, lod=level;
-          if (!elder && !bamboo) {
-            if (model==='island1') lod=full?0:level+1;
-            else if (full) key+='-full';
-          }
-          let entry=this.assets.request(key,tile);
-          if (!entry && key.endsWith('-full')) {
-            key=model;
-            entry=this.assets.request(model,tile);
-          }
-          if (entry) {
-            const leaf=canopyTint(hue,orchard);
-            const slope=Math.hypot(plane.x,plane.z);
-            const y=plane.y-(elder ? .48 : .16+.32*slope);
-            const {stems}=treePlacement({x,z,kind});
-            const count=bamboo && level===1 ? Math.ceil(stems.length*.57) : stems.length;
-            for (let i=0;i<count;i++) {
-              const stem=stems[i];
-              if (bamboo) plane.y=sampleTerrainHeight(stem.x,stem.z);
-              const a=Math.cos(stem.yaw),b=Math.sin(stem.yaw);
-              const m=new T.e().set(stem.sx*a,stem.sy*stem.lean*a,-stem.sx*b,stem.x,
-                0,stem.sy,0,bamboo?plane.y-.13:y,
-                stem.sx*b,stem.sy*stem.lean*b,stem.sx*a,stem.z,0,0,0,1);
-              for (const item of entry.levels[lod]) {
-                const tint=item.part==='leaf'?leaf:bamboo?[1.08,1.07,1.22]:[1.04,1.01,.97];
-                batch(key+'_'+lod+'_'+item.part,{entry,item,level},{matrix:m,tint});
-              }
-              if (orchard && distance<near*.72 && this.surface.uniforms.seasonIndex.value===2) {
-                const apple=this.assets.request('apple',tile);
-                if (!apple) continue;
-                const limb=entry.levels[lod].find(t=>t.part==='limb').geometry.attributes.position;
-                for (let i=0;i<16;i++) {
-                  const index=Math.floor(hash2(x+i,z-17)*limb.count);
-                  const point=new T.V().fromBufferAttribute(limb,index).applyMatrix4(m);
-                  const size=.84+.34*hash2(x+i,z);
-                  const matrix=new T.e().makeScale(size,size,size);
-                  matrix.setPosition(point.x,point.y-.081*size,point.z);
-                  batch('fruit',{entry:apple,item:apple.levels[0][0],level},{matrix,tint:[1.13,.94,.76]});
-                }
-              }
-            }
-            return;
-          }
-        }
-        // A real projection of the same tree covers async loading and the far tier.
-        batch('skyline',{level:2},{x,z,y:plane.y-.2,width,height,dx:0,dz:0,angle:yaw,
-          slot,hue:orchard?2+hue:hue,light:.87+.26*seed});
-        return;
+      const d=distance(x,z), bias=.84+.32*hash2(x,z);
+      const near=preset.near*bias, mid=preset.mid*bias;
+      const bamboo=model==='bamboo', elder=model==='elder';
+      const lod=elder ? Number(d>100) : d<near*.29 ? 0 : d<near ? 1 : d<mid ? 2 : 3;
+      // Keep real final-level meshes on distant ridges, with stable thinning
+      // per root. No horizontal canopy or camera-facing tree projections.
+      if (lod===3 && rank>preset.density*(1-.74*smoothstep(mid,215,d))) continue;
+      const entry=this.assets.request(model,this.decorate,tile);
+      if (!entry) continue;
+      const leaf=canopyTint(hash2(x+31,z+89),model==='orange');
+      const sink=rootSink(model,Math.hypot(plane.x,plane.z));
+      const {stems}=treePlacement(root);
+      const count=bamboo ? Math.min(stems.length,[9,9,4,1][lod]) : 1;
+      for (const stem of stems.slice(0,count)) {
+        const a=Math.cos(stem.yaw),b=Math.sin(stem.yaw);
+        const y=plane.y+plane.x*(stem.x-x)+plane.z*(stem.z-z);
+        const ground=bamboo && tile.lod===0 ? sampleTerrainHeight(stem.x,stem.z) : y;
+        const matrix=new T.e().set(stem.sx*a,stem.sy*stem.lean*a,-stem.sx*b,stem.x,
+          0,stem.sy,0,ground-sink,stem.sx*b,stem.sy*stem.lean*b,stem.sx*a,stem.z,0,0,0,1);
+        modelBatch(entry,lod,matrix,leaf);
       }
-      if (meadow) {
-        level = distance < near*.64 ? 0 : distance < mid*.55 ? 1 : 2;
-        if (detail === (level===2)) return;
-      }
-      if (cereal) {
-        if (distance < 148) return;
-        level = 2;
-      }
-      const variant = level===0 && (meadow ? hue<.23 : seed<.5) ? 1 : 0;
-      const key = level===2 ? 'skyline' : kind+'_'+level+'_'+variant;
-      if (!groups.has(key)) groups.set(key,{kind,level,variant,items:[]});
-      const scale = .79+.42*seed;
-      const width = meadow && detail ? (level===0 ? .98 : 2.45)*scale : 2*radius*(cereal ? 1 : scale);
-      const height = cereal ? 1.28+.10*(hue-.5) : .58*scale*(.92+.16*hue);
-      groups.get(key).items.push({x,z,y:plane.y-.065,width,height,
-        dx:plane.x,dz:plane.z, angle:6.283*hash2(x-6,z+51),hue,
-        slot:meadow?14:15, light:.77+.41*hash2(z,x)});
-    };
-    for (const root of roots) add(root.kind,root.x,root.z,root.rank,false,root.form);
-    const bounds = tile.mesh.geometry.boundingSphere;
-    const range = Math.hypot(bounds.center.x-state.x,bounds.center.z-state.z);
-    if (!overview && tile.hasMeadow && range < preset.mid*.65+74) {
-      // Only the neighbourhood of the camera receives individual blades.
-      scatter(tile,35,(x,z,r) => {
-        const distance = Math.hypot(x-state.x,z-state.z);
-        if (distance>preset.mid*.65 || r>preset.density || roadDistance(x,z)<2.35) return;
-        if (regionAt(x,z)==='meadow') add('meadow',x,z,r,true);
-      },state,preset.mid*.65);
-      if (range < preset.near*.75+74) scatter(tile,78,(x,z,r) => {
-        if (Math.hypot(x-state.x,z-state.z)>preset.near*.75 || r>preset.density || roadDistance(x,z)<1.62) return;
-        if (regionAt(x,z)==='meadow' && Math.hypot(x-state.x,z-state.z)<preset.near*.64*(.84+.32*hash2(x,z)))
-          add('meadow',x,z,r,true);
-      },state,preset.near*.75);
     }
-    const meshes = [], matrix = new T.e(), color = new T.C();
-    for (const [key,{level,variant,items,entry,item}] of groups) {
+
+    if (!overview && range < 120 && roots.length && this.surface.uniforms.seasonIndex.value===2) {
+      scatter(tile,32,(x,z,rank)=>{
+        if (rank>preset.density || roadDistance(x,z)<2.1 || regionAt(x,z)!=='deciduous') return;
+        rootPlane(tile,x,z,plane);
+        const d=distance(x,z);
+        if (d>33 || Math.hypot(plane.x,plane.z)>.45) return;
+        const entry=this.assets.request('litter',this.decorate,tile);
+        if (entry) modelBatch(entry,d<6?0:d<15?1:2,
+          floorMatrix(x,z,6.283*hash2(z,x),.83+.39*hash2(x,z),1,.025));
+      },state,33);
+    }
+    if (!overview && tile.hasMeadow && range < preset.mid*.65+74) {
+      for (const lod of [0,1]) {
+        const radius=lod ? preset.mid*.65 : preset.near*.75;
+        scatter(tile,lod?35:78,(x,z,r)=>{
+          if (r>preset.density || Math.hypot(x-state.x,z-state.z)>radius) return;
+          rootPlane(tile,x,z,plane);
+          const d=distance(x,z), seed=hash2(x,z), bias=.84+.32*seed;
+          if ((d<preset.near*.64*bias)!==(lod===0) || d>preset.mid*.55*bias) return;
+          if (roadDistance(x,z)<(lod?2.35:1.62) || regionAt(x,z)!=='meadow') return;
+          const hue=hash2(x+31,z+89), flower=!lod && hue<.23;
+          const key='meadow_'+lod+'_'+Number(flower);
+          if (!this.templates.has(key)) this.templates.set(key,meadowGeometry(flower,!lod));
+          const scale=.79+.42*seed, light=.77+.41*hash2(z,x);
+          const matrix=floorMatrix(x,z,6.283*hash2(x-6,z+51),(lod?2.45:.98)*scale,.58*scale*(.92+.16*hue),-.065);
+          batch(key,{geometry:this.templates.get(key),material:this.surface.material,lod},matrix,[light,light,light]);
+        },state,radius);
+      }
+    }
+    const meshes = [], color = new T.C();
+    for (const [key,{lod,items,entry,geometry,material}] of groups) {
+      const mesh=new T.I(geometry,material,items.length);
+      mesh.name=(entry?'Tree_':'Woodland_')+key;
       if (entry) {
-        const mesh=new T.I(item.geometry,item.material,items.length);
-        mesh.name='Tree_'+key;
         mesh.userData.entry=entry;
         entry.refs++;
-        mesh.castShadow=level===0 && preset.shadow>0;
-        mesh.receiveShadow=preset.shadow>0;
-        items.forEach(({matrix,tint},i)=>{
-          mesh.setMatrixAt(i,matrix);
-          mesh.setColorAt(i,color.setRGB(...tint));
-        });
-        mesh.computeBoundingSphere();
-        mesh.boundingSphere.radius+=.3;
-        tile.mesh.add(mesh);
-        meshes.push(mesh);
-        continue;
       }
-      if (!this.templates.has(key)) this.templates.set(key,coverGeometry(level===2,!!variant,level===0));
-      const mesh = new T.I(this.templates.get(key),this.surface.materials[Number(level===2)],items.length);
-      mesh.name = 'Woodland_'+key;
-      mesh.castShadow = level===0 && preset.shadow>0;
-      mesh.receiveShadow = level!==2 && preset.shadow>0;
-      let index = 0;
-      for (const p of items) {
-        const a = Math.cos(p.angle)*p.width, b = Math.sin(p.angle)*p.width;
-        matrix.set(a,0,-b,p.x, a*p.dx+b*p.dz,p.height,a*p.dz-b*p.dx,p.y,
-          b,0,a,p.z, 0,0,0,1);
-        mesh.setMatrixAt(index,matrix);
-        mesh.setColorAt(index++,color.setRGB(p.slot,p.hue,p.light));
-      }
+      mesh.castShadow=!!entry && entry.key!=='litter' && lod<3 && preset.shadow>0;
+      if (material.userData.depth) mesh.customDepthMaterial=material.userData.depth;
+      mesh.receiveShadow=preset.shadow>0;
+      items.forEach(({matrix,tint},i)=>{
+        mesh.setMatrixAt(i,matrix);
+        mesh.setColorAt(i,color.setRGB(...tint));
+      });
       mesh.computeBoundingSphere();
-      mesh.boundingSphere.radius += 1;
+      mesh.boundingSphere.radius+=.4;
       tile.mesh.add(mesh);
       meshes.push(mesh);
     }
     if (previous) drop(previous.meshes);
-    this.patches.set(tile,{roots,meshes,density:preset.density,near:!overview && range < preset.mid*1.17+96});
+    this.patches.set(tile,{roots,meshes,density:preset.density,near:!overview && range<295});
   }
 
   update(tiles,state,season,quality,overview) {
@@ -299,7 +250,7 @@ export class Woodland {
         const c = tile.mesh.geometry.boundingSphere.center;
         const range = Math.hypot(c.x-state.x,c.z-state.z);
         const patch = this.patches.get(tile);
-        const near = range < preset.mid*1.17+96 || patch?.roots.some(r => r.kind==='ancient');
+        const near = range < 295 || patch?.roots.some(r => r.kind==='ancient');
         if (change || near || patch?.near) this.dirty.add(tile);
         if (patch) patch.near = near;
       }
@@ -313,8 +264,7 @@ export class Woodland {
       };
       this.queue = [...todo].sort((a,b) => distance(b)-distance(a));
     }
-    // Bound startup and teleport costs. Far cards survive eviction of terrain
-    // detail and are anchored again when their coarse grid is installed.
+    // Bound startup and teleport costs, rebuilding nearest tiles first.
     const start = performance.now();
     for (let i=0;this.queue.length && i<12;i++) {
       this.build(this.queue.pop(),state,preset,overview);
@@ -327,11 +277,8 @@ export class Woodland {
     this.collisions.delete(tile);
     const patch = this.patches.get(tile);
     if (!patch) return;
-    // On a teleport the old near tile can still be visible from afar.
-    // Swap in its silhouettes before disposing its detailed instance buffers.
-    if (patch.meshes.some(mesh => mesh.name!=='Woodland_skyline')) {
-      this.build(tile,this.last,this.last.preset,true);
-    }
+    drop(patch.meshes);
+    this.patches.delete(tile);
     this.dirty.add(tile);
   }
 
@@ -342,7 +289,6 @@ export class Woodland {
     this.dirty.clear();
     for (const geometry of this.templates.values()) geometry.dispose();
     this.templates.clear();
-    this.assets.dispose();
     this.collisions.clear();
     this.surface.dispose();
   }
