@@ -1,5 +1,6 @@
 import { createReadStream, existsSync, statSync } from 'node:fs';
 import { createServer } from 'node:http';
+import { fileURLToPath } from 'node:url';
 import { extname, join, normalize, resolve } from 'node:path';
 
 const root = resolve(new URL('.', import.meta.url).pathname);
@@ -21,7 +22,7 @@ function safePath(urlPath) {
   return absolute;
 }
 
-const server = createServer((request, response) => {
+export const server = createServer((request, response) => {
   const file = safePath(request.url);
   if (!file || !existsSync(file) || !statSync(file).isFile()) {
     response.writeHead(404, { 'content-type': 'text/plain; charset=utf-8' });
@@ -32,7 +33,7 @@ const server = createServer((request, response) => {
   createReadStream(file).pipe(response);
 });
 
-server.listen(port, '127.0.0.1', () => {
+if (process.argv[1] === fileURLToPath(import.meta.url)) server.listen(port, '127.0.0.1', () => {
   console.log(`Qingye 2km preview: http://127.0.0.1:${port}/world_2km/`);
   console.log('Local high-fidelity asset streaming scaffold is enabled.');
 });

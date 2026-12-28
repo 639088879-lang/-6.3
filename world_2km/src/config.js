@@ -3,7 +3,9 @@ export const HALF_WORLD = WORLD_SIZE / 2;
 export const CHUNK_SIZE = 100;
 export const GRID_SIZE = WORLD_SIZE / CHUNK_SIZE;
 export const CHUNK_COUNT = GRID_SIZE * GRID_SIZE;
-export const SPAWN = { x: 0, z: 780, yaw: 0.08, pitch: 0.2, distance: 30 };
+export const SPAWN = { x: 0, z: 780, yaw: 0.08, pitch: -0.16 };
+export const SHOW_DEV_CONTROLS = true;
+export const EYE_HEIGHT = 1.75;
 
 export const TERRAIN_LOD = [
   { id: 0, maxDistance: 170, subdivisions: 32 },

@@ -29,10 +29,13 @@ export function distanceToSegment(px, pz, ax, az, bx, bz) {
   const x = ax + dx * t; const z = az + dz * t;
   return { distance: Math.hypot(px - x, pz - z), t, x, z };
 }
-export function distanceToPolyline(x, z, points) {
+export function distanceToPolyline(x, z, points, radius = Infinity) {
   let nearest = { distance: Infinity, index: -1, t: 0, x: 0, z: 0 };
   for (let i = 0; i < points.length - 1; i += 1) {
-    const hit = distanceToSegment(x, z, points[i][0], points[i][1], points[i + 1][0], points[i + 1][1]);
+    const [ax, az] = points[i], [bx, bz] = points[i + 1];
+    if (x < Math.min(ax, bx) - radius || x > Math.max(ax, bx) + radius ||
+        z < Math.min(az, bz) - radius || z > Math.max(az, bz) + radius) continue;
+    const hit = distanceToSegment(x, z, ax, az, bx, bz);
     if (hit.distance < nearest.distance) nearest = { ...hit, index: i };
   }
   return nearest;

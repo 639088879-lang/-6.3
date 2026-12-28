@@ -5,9 +5,13 @@
   "scripts": {
     "dev": "node world_2km/dev-server.mjs",
     "preview": "node world_2km/dev-server.mjs",
-    "smoke": "node world_2km/smoke-test.mjs"
+    "smoke": "node world_2km/smoke-test.mjs",
+    "test:browser": "node world_2km/browser-test.mjs"
   },
   "engines": {
     "node": ">=20"
+  },
+  "devDependencies": {
+    "playwright": "1.66.1"
   }
 }

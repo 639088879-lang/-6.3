@@ -1,6 +1,7 @@
-import { ASSET_MANIFEST, CHUNK_SIZE, GRID_SIZE, HALF_WORLD, TERRAIN_LOD } from './config.js';
-import { regionAssetAt } from './biomes.js';
-import { TerrainChunk } from './terrain.js';
+import * as T from '../../staging_inspect/assets/three-DXfBzlfD.js';
+import { ASSET_MANIFEST, CHUNK_SIZE, GRID_SIZE, HALF_WORLD, TERRAIN_LOD } from './config.js?v=20261227-2';
+import { regionAssetAt } from './biomes.js?v=20261227-2';
+import { TerrainChunk, buildHorizon, terrainMaterial } from './terrain.js?v=20261227-2';
 
 function chunkKey(cx, cz) { return `${cx},${cz}`; }
 function chunkCenter(cx, cz) { return { x: -HALF_WORLD + (cx + .5) * CHUNK_SIZE, z: -HALF_WORLD + (cz + .5) * CHUNK_SIZE }; }
@@ -71,11 +72,17 @@ export class ChunkScheduler {
     this.season = season;
     this.quality = quality;
     this.assetStreamer = assetStreamer;
+    this.material = terrainMaterial();
+    this.horizon = new T.M(buildHorizon(sampler, season.season), this.material);
+    this.horizon.name = 'OuterRidges';
+    scene.add(this.horizon);
+    this.tiles = Array.from({ length: GRID_SIZE ** 2 }, (_, i) => new TerrainChunk({
+      scene, sampler, material: this.material, cx: i % GRID_SIZE, cz: Math.floor(i / GRID_SIZE),
+    }));
     this.loaded = new Map();
     this.queue = [];
     this.assetRefs = new Map();
     this.overview = false;
-    this.lastCenter = null;
     this.stats = { loaded: 0, pending: 0, disposed: 0, lodCounts: [0, 0, 0, 0] };
   }
 
@@ -83,7 +90,6 @@ export class ChunkScheduler {
 
   setOverview(enabled) {
     this.overview = enabled;
-    this.lastCenter = null;
   }
 
   desiredChunks(cameraX, cameraZ) {
@@ -107,27 +113,46 @@ export class ChunkScheduler {
   update(cameraX, cameraZ) {
     const desired = this.desiredChunks(cameraX, cameraZ);
     const desiredKeys = new Set(desired.map((item) => chunkKey(item.cx, item.cz)));
-    for (const [key, chunk] of this.loaded) if (!desiredKeys.has(key)) this.unload(key, chunk);
-    const queuedKeys = new Set(this.queue.map((item) => chunkKey(item.cx, item.cz)));
+    for (const key of this.loaded.keys()) if (!desiredKeys.has(key)) this.unload(key);
+    // Rebuild the queue from current distances. A fast flight or reset can
+    // otherwise load obsolete requests ahead of the ground below the player.
+    this.queue = [];
+    const levels = new Uint8Array(this.tiles.length).fill(TERRAIN_LOD.length - 1);
+    let budget = this.overview ? 24 : this.quality.maxChunkLoadsPerFrame;
     for (const item of desired) {
       const key = chunkKey(item.cx, item.cz);
-      const loaded = this.loaded.get(key);
-      if (loaded) {
-        if (loaded.lod !== item.lod) loaded.setLod(item.lod);
-        if (loaded.season !== this.season.season) loaded.setSeason(this.season.season);
-      } else if (!queuedKeys.has(key)) this.queue.push(item);
+      if (!this.loaded.has(key)) {
+        if (budget <= 0 && item.distance > CHUNK_SIZE) {
+          this.queue.push(item);
+          continue;
+        }
+        this.load(item);
+        budget--;
+      }
+      levels[item.cz * GRID_SIZE + item.cx] = item.lod;
     }
-    this.queue.sort((a, b) => a.distance - b.distance);
-    const budget = this.overview ? 24 : this.quality.maxChunkLoadsPerFrame;
-    for (let i = 0; i < budget && this.queue.length; i += 1) this.load(this.queue.shift());
+
+    // Unloaded tiles retain only a coarse surface. Swap geometry in place so
+    // neither a missing frame nor two overlapping surfaces can be rendered.
+    const level = (x, z) => x < 0 || x >= GRID_SIZE || z < 0 || z >= GRID_SIZE ? 0 : levels[z * GRID_SIZE + x];
+    for (const tile of this.tiles) {
+      const { cx, cz } = tile;
+      tile.update(level(cx, cz), this.season.season, [
+        level(cx - 1, cz), level(cx, cz + 1), level(cx + 1, cz), level(cx, cz - 1),
+      ]);
+    }
+    if (this.lastSeason && this.lastSeason !== this.season.season) {
+      this.horizon.geometry.dispose();
+      this.horizon.geometry = buildHorizon(this.sampler, this.season.season);
+    }
+    this.lastSeason = this.season.season;
     this.stats.pending = this.queue.length;
     this.refreshStats();
   }
 
   load(item) {
     const key = chunkKey(item.cx, item.cz);
-    const chunk = new TerrainChunk({ scene: this.scene, sampler: this.sampler, cx: item.cx, cz: item.cz, lod: item.lod, season: this.season.season });
-    this.loaded.set(key, chunk);
+    this.loaded.set(key, this.tiles[item.cz * GRID_SIZE + item.cx]);
     const center = chunkCenter(item.cx, item.cz);
     const assetId = regionAssetAt(center.x, center.z);
     const definition = assetId && ASSET_MANIFEST[assetId];
@@ -142,8 +167,7 @@ export class ChunkScheduler {
     }
   }
 
-  unload(key, chunk) {
-    chunk.dispose();
+  unload(key) {
     const reference = this.assetRefs.get(key);
     if (reference?.entry) this.assetStreamer.release(reference.entry);
     this.assetRefs.delete(key);
@@ -158,7 +182,13 @@ export class ChunkScheduler {
   }
 
   dispose() {
-    for (const [key, chunk] of this.loaded) this.unload(key, chunk);
+    for (const key of this.loaded.keys()) this.unload(key);
+    for (const tile of this.tiles) tile.dispose();
+    this.tiles.length = 0;
+    this.horizon.removeFromParent();
+    this.horizon.geometry.dispose();
+    this.material.map.dispose();
+    this.material.dispose();
     this.queue.length = 0;
     this.refreshStats();
     this.assetStreamer.dispose();

@@ -25,3 +25,21 @@ http://127.0.0.1:4173/world_2km/?test=overview
 - 秋季与冬季材质、植被状态接口
 
 现阶段的水面和植被只建立坑位、分区和加载接口。写实麦子与其他高精 GLB 资产会在后续资产导入阶段接入 `AssetManifest`，不使用旧稻穗资源。
+
+## 操作和开发调试
+
+- 左摇杆移动，右侧滑动看向，向上滑抬头。键鼠可使用 WASD、方向键和鼠标拖动。空格跳跃，Shift 加速，O 切换俯瞰，R 回出生点。
+- 右上角「创造模式」默认关闭。「速度」循环切换 1×、3×、8×、20×，同时影响步行、飞行和升降。飞行时按住右侧「上升」「下降」，或使用空格上升、C 或 Shift 下降。关闭创造模式会回到当前水平位置的地面。
+- 将 `src/config.js` 的 `SHOW_DEV_CONTROLS` 改为 `false` 即可隐藏调试按钮。发布时同步更新 HTML 和已修改模块的版本参数。
+
+## 验证
+
+`npm run smoke` 无需浏览器，会核对三角形绕序、边界配对、法线、LOD 切换和资源释放。浏览器回归使用 Playwright 开发依赖。
+
+```bash
+npm ci
+npx playwright install chromium
+npm run test:browser
+```
+
+浏览器测试自动启动本地临时端口，用 DPR 2 的 Chromium 触屏模拟检查移动、相机、飞行、倍速和布局，并把出生点、远山截图写入仓库的 `screenshots/`。SwiftShader 软件渲染可能需要数分钟。
