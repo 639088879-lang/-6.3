@@ -7,11 +7,11 @@ import { groundMaps } from './src/ground-material.js';
 import { bands } from './src/wheat.js';
 import { slide, treePlacement, rootSink, trunkCircles } from './src/tree-placement.js';
 import * as T from '../staging_inspect/assets/three-DXfBzlfD.js';
-import { CHUNK_COUNT, CHUNK_SIZE, EYE_HEIGHT, GRID_SIZE, HALF_WORLD, LANDMARKS, QUALITY_PRESETS, SPAWN, TERRAIN_LOD, VEGETATION, WATER_NODES, WHEAT } from './src/config.js';
-import { sampleTerrainHeight, TerrainSampler } from './src/terrain.js?v=20261228-10';
+import { CHUNK_COUNT, CHUNK_SIZE, EYE_HEIGHT, GRID_SIZE, HALF_WORLD, LANDMARKS, QUALITY_PRESETS, SPAWN, TERRAIN_LOD, VEGETATION, WATER_NODES, WATER_PATH, WHEAT } from './src/config.js';
+import { sampleTerrainHeight, TerrainSampler } from './src/terrain.js?v=20261228-11';
 import { ChunkScheduler, LocalAssetStreamer } from './src/streaming.js';
 import { SeasonState } from './src/season.js';
-import { regionAt, surfaceLayers, coverageSummary, roads, roadDistance, PATH_RADIUS, waterInfo, wheatWeight } from './src/biomes.js?v=20261228-10';
+import { regionAt, surfaceLayers, coverageSummary, roads, roadDistance, PATH_RADIUS, waterInfo, waterNearby, wheatWeight } from './src/biomes.js?v=20261228-11';
 
 const scene = new T.a();
 const sampler = new TerrainSampler();
@@ -33,6 +33,9 @@ assert.ok(spawnHeight > 100);
 assert.equal(sampleTerrainHeight(SPAWN.x + 20, SPAWN.z - 20), spawnHeight);
 assert.equal(regionAt(-400, 300), 'wheat');
 for (const point of Object.values(WATER_NODES)) assert.equal(regionAt(...point), 'waterbed');
+for (let i=8;i<WATER_PATH.length;i++) {
+  assert.ok(sampleTerrainHeight(...WATER_PATH[i])<sampleTerrainHeight(...WATER_PATH[i-1]),'river knot '+i);
+}
 for (const [x,z] of LANDMARKS) {
   for (let dx=-36;dx<=36;dx++) for (let dz=-36;dz<=36;dz++) {
     const w=wheatWeight(x+dx,z+dz);
@@ -50,7 +53,7 @@ for (const name of groundMaps) for (const suffix of ['.webp','-n.webp']) {
     assert.ok((await image.stats()).channels[3].stdev>1);
   }
 }
-assert.equal(scheduler.material.userData.textures.length,10);
+assert.equal(scheduler.material.userData.textures.length,12);
 const rig={scene:new T.a(),renderer:{shadowMap:{}},sun:new T.D(),sunOffset:new T.V(-260,420,260).setLength(558)};
 const shadows=new CascadedShadows(rig);
 for (const [quality,overview,n] of [['high',false,3],['medium',false,2],['low',false,0],['high',true,0]]) {
@@ -71,8 +74,8 @@ shadows.dispose();
 const bark=new Map();
 const trianglesByModel={
   poplar:[207341,22036,3537,716], orchid:[103706,15592,2075,349],
-  orange:[126801,21556,2618,470], bamboo:[16149,2779,889,511],
-  poplarCrown:[38,38], orchidCrown:[38,38], orangeCrown:[38,38],
+  fir:[13310,2278,504],
+  poplarCrown:[38,38], orchidCrown:[38,38], firCrown:[38,38], shrubCrown:[38,38],
   wheat:[8,6,4], litter:[1984,964,384], elder:[155742,21577],
 };
 const shaders=new Set();
@@ -86,6 +89,8 @@ function checkShader(material,depth=false) {
   if (!depth) {
     assert.match(shader.fragmentShader,/directLight.color \*= sunShadow\(\)/);
     assert.match(shader.fragmentShader,/meanHeight/);
+    assert.match(shader.fragmentShader,/sunShafts\(pathLength\)/);
+    assert.match(shader.fragmentShader,/texture2DCompare\(directionalShadowMap/);
   }
   if (material.name==='blinn1SG' || key==='wheat-depth') {
     assert.match(shader.vertexShader,/partStems\(root.xz\)/);
@@ -109,11 +114,17 @@ function checkShader(material,depth=false) {
     assert.equal(shader.uniforms.breeze,scheduler.wheat.wind.breeze);
     assert.match(shader.fragmentShader,/wheatColor\(wheatEar\*light/);
     assert.match(shader.fragmentShader,/waveSlope/);
+    assert.match(shader.fragmentShader,/textureGrad\(cliffNormal/);
+    assert.match(shader.fragmentShader,/earLight\(p,gust\)/);
   }
   if (material.userData.depth) checkShader(material.userData.depth,true);
 }
 checkShader(scheduler.material);
 checkShader(scheduler.woodland.surface.material);
+for (const mat of scheduler.woodland.stone) {
+  assert.ok(scheduler.material.userData.textures.includes(mat.map));
+  checkShader(mat);
+}
 for (const [key,counts] of Object.entries(trianglesByModel)) {
   streamer.request(key,key==='wheat'?scheduler.wheat.decorate:scheduler.woodland.decorate);
   const entry=streamer.entries.get(key);
@@ -123,7 +134,6 @@ for (const [key,counts] of Object.entries(trianglesByModel)) {
   assert.equal(model.length,counts.length);
   const wood=model[0].find(item=>item.part==='wood');
   if (wood) bark.set(key,wood.geometry);
-  if (key==='orange') assert.ok(model[0].some(item=>item.part==='fruit'));
   if (key==='orchid') assert.ok(model[0].some(item=>item.part==='flower'));
   if (key.endsWith('Crown')) {
     assert.deepEqual(model.map(level=>level.map(p=>p.part)),[['crownFill'],['crown']]);
@@ -145,7 +155,12 @@ for (const [key,counts] of Object.entries(trianglesByModel)) {
         .resize(16,16).extractChannel('alpha').raw().toBuffer();
       const filled=mask.filter(v=>v>=.17*255).length;
       assert.ok(filled>60 && filled<220,key+' view '+i+' mip coverage '+filled);
-      if (i<3) assert.ok(mask.subarray(16*9).filter(v=>v>=.17*255).length>35);
+      const dense=mask.filter(v=>v>=.295*255).length;
+      assert.ok(dense>=60 && dense<195,key+' high-cutoff silhouette '+dense);
+      if (i<3) {
+        const tips=mask.subarray(16*9).filter(v=>v>=.17*255).length;
+        assert.ok(tips>(key==='firCrown'?26:35),key+' upper crown '+tips);
+      }
     }
   }
   if (key==='wheat') {
@@ -176,9 +191,9 @@ for (const [key,counts] of Object.entries(trianglesByModel)) {
       assert.ok(geometry.boundingSphere.radius>0);
       assert.ok(material.map.image && material.map.colorSpace===T.S && !material.map.flipY);
       if (material.normalMap?.channel===1) assert.equal(position.count,uv1.count);
-      if (key==='bamboo') {
+      if (key==='fir' && part==='wood') {
         geometry.computeBoundingBox();
-        assert.ok(geometry.boundingBox.min.y<.002 && geometry.boundingBox.max.y>14.5);
+        assert.ok(geometry.boundingBox.min.y<.002 && geometry.boundingBox.max.y>6);
       }
       if (key==='wheat' || key==='litter') {
         assert.equal(part,key);
@@ -192,8 +207,7 @@ for (const [key,counts] of Object.entries(trianglesByModel)) {
 }
 
 // Slice actual GLB triangles at shin and chest height. Check the collision
-// envelope independently of the authored circle centres, including the long
-// bamboo faces with no vertices between the soil and the first node.
+// envelope independently of the authored circle centres.
 function checkTrunk(form,circles) {
   const g=bark.get(form.model), p=g.attributes.position, indices=g.index.array;
   const sink=rootSink(form.model,.15);
@@ -229,11 +243,18 @@ assert.ok(waterInfo(...WATER_NODES.lake).depth>12);
 assert.ok(waterInfo(...WATER_NODES.cave).depth>9);
 const coverage = coverageSummary(5);
 console.log('5 m regional coverage (%)', coverage);
-for (const id of ['deciduous','bamboo','waterbed']) {
-  assert.ok(coverage[id]>=(id==='waterbed'?10:12) && coverage[id]<=15);
+for (const id of ['deciduous','conifer','waterbed']) assert.ok(coverage[id]>=12 && coverage[id]<=21);
+assert.ok(Math.abs(coverage.wheat-9.93)<.35);
+assert.ok(coverage.meadow>25 && coverage.mountain>5);
+let shoreLength=0;
+for (let z=-230;z<=-55;z+=2) {
+  let x=-100;
+  while (x<200 && !waterInfo(x,z)) x++;
+  assert.ok(x<200);
+  if (wheatWeight(x-5,z)>.5) shoreLength+=2;
 }
-assert.ok(Math.abs(coverage.wheat-10)<.15 && Math.abs(coverage.orchard-10)<.06);
-assert.ok(coverage.meadow+coverage.mountain>=30 && coverage.meadow+coverage.mountain<=35);
+console.log('Stream frontage within 5 m',shoreLength);
+assert.ok(shoreLength>=135);
 
 // Flood-fill the underlying habitats beneath narrow roads. Reject isolated
 // fragments, even where their contribution to total area rounds to zero.
@@ -242,14 +263,14 @@ for (let i=0;i<grid.length;i++) {
   const x=(i%side+.5)*5-HALF_WORLD, z=(Math.floor(i/side)+.5)*5-HALF_WORLD;
   let id=regionAt(x,z);
   if (id==='road') id=Object.entries(surfaceLayers(x,z)).sort((a,b)=>b[1]-a[1])[0][0];
-  grid[i]=['wheat','bamboo','waterbed','orchard'].indexOf(id)+1;
+  grid[i]=['wheat','waterbed'].indexOf(id)+1;
   if (id==='wheat') {
     const dx=sampleTerrainHeight(x+6.25,z)-sampleTerrainHeight(x-6.25,z);
     const dz=sampleTerrainHeight(x,z+6.25)-sampleTerrainHeight(x,z-6.25);
-    assert.ok(Math.hypot(dx,dz)<.25*12.5 && sampleTerrainHeight(x,z)<93);
+    assert.ok(Math.hypot(dx,dz)<.12*12.5 && sampleTerrainHeight(x,z)<66);
   }
 }
-const islands=[0,0,0,0];
+const islands=[0,0];
 for (let i=0;i<grid.length;i++) {
   const id=grid[i];
   if (!id) continue;
@@ -263,7 +284,7 @@ for (let i=0;i<grid.length;i++) {
     }
   }
 }
-assert.deepEqual(islands,[2,1,1,1]);
+assert.deepEqual(islands,[2,1]);
 for (const route of roads) for (let i = 1; i < route.length; i++) {
   const [ax, az] = route[i-1], [bx, bz] = route[i];
   const length = Math.hypot(bx-ax,bz-az);
@@ -295,14 +316,13 @@ for (const tile of scheduler.tiles) {
     const {kind,x,z}=root;
     const form=treePlacement(root);
     stands[kind]=(stands[kind]??0)+1;
-    // Check the culms on the outside of the clump as well as its centre.
     for (const stem of form.stems) {
       woodyStems++;
       assert.ok(!waterInfo(stem.x,stem.z) && roadDistance(stem.x,stem.z)>PATH_RADIUS);
       assert.ok(wheatWeight(stem.x,stem.z)<.5);
     }
     if (root.rank>.6) continue;
-    const edge=!seam && Math.abs(x%100)<2 && kind==='bamboo';
+    const edge=!seam && Math.abs(x%100)<2 && kind==='conifer';
     const key=kind+'-'+root.form.model;
     if (!samples.has(form.model)) samples.set(form.model,{tile,x,z});
     if (checkedForms.has(key) && !edge && kind!=='ancient') continue;
@@ -318,7 +338,6 @@ for (const tile of scheduler.tiles) {
     const stopped=run(start,6);
     assert.ok(Math.hypot(stopped.x-cx,stopped.z-cz)>=circles[0].r+.3199);
     assert.deepEqual(run({...start,creative:true},6),{x:start.x+6,z:cz});
-    if (kind==='bamboo') assert.ok(form.stems.length>=5 && circles.length>=form.stems.length);
     if (kind==='ancient') {
       const charge=run({x:cx-13,z:cz},26);
       assert.ok(charge.x<cx && Math.hypot(charge.x-cx,charge.z-cz)>=circles[0].r+.3199);
@@ -327,19 +346,40 @@ for (const tile of scheduler.tiles) {
   }
 }
 assert.equal(stands.ancient,LANDMARKS.length);
-console.log('Full-density roots / bamboo clumps',stands,'total stems',woodyStems);
-assert.deepEqual([...checkedForms].sort(),['ancient-elder','bamboo-bamboo','deciduous-orchid','deciduous-poplar','orchard-orange']);
+assert.equal(Object.keys(coverage).sort().join(), 'ancient,cabin,conifer,deciduous,meadow,mountain,road,waterbed,wheat');
+assert.ok(stands.solitary>=6 && stands.conifer>stands.deciduous && stands.deciduous>=6500);
+const roots=scheduler.tiles.flatMap(tile=>testGrove.rootsFor(tile));
+const meanElevation=kind=>{
+  const trees=roots.filter(root=>root.kind===kind);
+  return trees.reduce((sum,{x,z})=>sum+sampleTerrainHeight(x,z),0)/trees.length;
+};
+assert.ok(meanElevation('conifer')>meanElevation('deciduous')+20);
+assert.ok(roots.some(r=>r.form.birch && roadDistance(r.x,r.z,15)<15));
+const [bx,bz]=WATER_NODES.bridge;
+assert.ok(roots.some(r=>r.kind==='solitary' && Math.hypot(r.x-bx,r.z-bz)<20));
+const blocks=scheduler.tiles.flatMap(tile=>testGrove.rocksFor(tile));
+assert.ok(blocks.some(r=>r.moss && waterNearby(r.x,r.z,8)));
+const boulder=blocks.find(b=>b.height>1.5 && !b.rank);
+const landing=testGrove.move(scheduler.tiles,boulder,0,0,QUALITY_PRESETS.low);
+assert.ok(Math.hypot(landing.x-boulder.x,landing.z-boulder.z)>=.79*boulder.r+.319);
+assert.ok(blocks.some(r=>!r.moss && r.height>2 && sampleTerrainHeight(r.x,r.z)>140));
+for (const {x,z,r} of blocks) {
+  assert.ok(roadDistance(x,z,r+3)>r+1.6 && !waterInfo(x,z) && wheatWeight(x,z)<.12);
+}
+console.log('Rock seeds',blocks.length,'birch forms',roots.filter(r=>r.form.birch).length);
+console.log('Full-density roots',stands,'total stems',woodyStems);
+assert.deepEqual([...checkedForms].sort(),['ancient-elder','conifer-fir','deciduous-orchid','deciduous-poplar','solitary-poplar']);
 bark.clear();
-assert.deepEqual([...visited].sort(),['ancient','bamboo','deciduous','orchard']);
+assert.deepEqual([...visited].sort(),['ancient','conifer','deciduous','solitary']);
 assert.ok(seam && testGrove.collisions.size);
 for (const tile of testGrove.collisions.keys()) testGrove.unload(tile);
 assert.equal(testGrove.collisions.size,0);
+assert.equal(scheduler.material.userData.seasonIndex,testGrove.surface.uniforms.seasonIndex);
+assert.equal(scheduler.wheat.wind.seasonIndex,season.seasonIndex);
 for (const name of ['spring','summer','winter','autumn']) {
   season.setSeason(name);
-  scheduler.material.userData.setSeason(season);
   assert.equal(scheduler.material.userData.seasonIndex.value,season.supported.indexOf(name));
   assert.equal(scheduler.material.userData.snow.value,Number(name==='winter'));
-  testGrove.surface.update(season);
   assert.equal(testGrove.surface.uniforms.seasonIndex.value,season.supported.indexOf(name));
   assert.equal(scheduler.wheat.wind.crownSnow.value>0,name==='winter');
 }
@@ -437,20 +477,21 @@ scheduler.setOverview(false);
 scheduler.update(SPAWN.x, SPAWN.z);
 assert.ok(scheduler.stats.loaded > 0 && scheduler.stats.loaded < CHUNK_COUNT);
 // Exercise the instancing path and verify that no source material variants
-// have been collapsed into a single draw, including the two citrus fruits.
+// have been collapsed into a single draw.
 for (const [model,{tile,x,z}] of samples) {
   const playerY=sampleTerrainHeight(x,z)+EYE_HEIGHT;
   const entry=streamer.entries.get(model);
   const crown=streamer.entries.get(model+'Crown');
   const placements=[];
-  for (const [lod,level] of entry.levels.entries()) {
-    const offset=model==='elder' ? lod*120 : [0,18,57,128][lod];
+  for (const lod of model==='elder' ? [0,1] : [0,1,2,3]) {
+    const level=entry.levels[lod]?.filter(item=>item.part!=='flower');
+    const offset=model==='elder' ? lod*120 : [0,24,57,128][lod];
     testGrove.build(tile,{x:x+offset,z,playerY},VEGETATION.high,false);
     const meshes=testGrove.patches.get(tile).meshes;
     let expected=level;
     if (crown && lod===2) {
-      expected=[...level.map(part=>part.part==='wood'?entry.branches:part),...crown.levels[0]];
-      const {geometry}=entry.branches;
+      expected=[...level.map(part=>part.part==='wood' && entry.branches ? entry.branches : part),...crown.levels[0]];
+      const {geometry}=entry.branches ?? level.find(item=>item.part==='wood');
       const pos=geometry.attributes.position;
       for (const h of [.22,.6,1,1.3]) {
         let cross=0;
@@ -476,7 +517,7 @@ for (const [model,{tile,x,z}] of samples) {
         placements.push([...a.slice(16*i,16*i+16),...mesh.instanceColor.array.slice(i*3,i*3+3)]);
       }
     }
-    if (crown) assert.ok(!meshes.some(m=>entry.levels[3].some(part=>part.geometry===m.geometry)));
+    if (entry.levels[3]) assert.ok(!meshes.some(m=>entry.levels[3].some(part=>part.geometry===m.geometry)));
   }
   if (crown) {
     assert.equal(placements.length,5);
@@ -488,16 +529,51 @@ for (const [model,{tile,x,z}] of samples) {
     assert.ok(levels.at(-1).some(p=>p.geometry===mesh.geometry));
   }
 }
-const litterTile=scheduler.tiles[17*GRID_SIZE+11];
-const forestView={x:110,z:705,playerY:sampleTerrainHeight(110,705)+EYE_HEIGHT};
+const litterTile=scheduler.tiles[10*GRID_SIZE+16];
+const forestView={x:636,z:81,playerY:sampleTerrainHeight(636,81)+EYE_HEIGHT};
 testGrove.build(litterTile,forestView,VEGETATION.high,false);
 const litterVisible=()=>testGrove.patches.get(litterTile).meshes.some(mesh=>mesh.userData.entry?.key==='litter');
 assert.ok(litterVisible());
+const floorMeshes=testGrove.patches.get(litterTile).meshes;
+for (const prefix of ['Tree_shrubCrown_', 'Woodland_moss','Woodland_meadow_']) {
+  assert.ok(floorMeshes.some(m=>m.isInstancedMesh && m.name.startsWith(prefix)),prefix);
+}
+assert.ok(!floorMeshes.some(m=>m.name.includes('_flower_')));
+// With the tile deliberately outside the rebuild queue, a switch must still
+// hide obsolete materials before the next frame. Drop terrain invalidations
+// left by the preceding collision and overview tests.
+testGrove.dirty.clear();
+assert.equal(testGrove.queue.length,0);
+testGrove.update([],forestView,season,QUALITY_PRESETS.high,false);
 season.setSeason('spring');
-testGrove.surface.update(season);
+testGrove.update([],forestView,season,QUALITY_PRESETS.high,false);
+assert.equal(testGrove.patches.get(litterTile).meshes,floorMeshes);
+assert.ok(!floorMeshes.some(m=>m.visible && m.userData.entry?.key==='litter'));
 testGrove.build(litterTile,forestView,VEGETATION.high,false);
 assert.ok(!litterVisible());
+assert.ok(testGrove.patches.get(litterTile).meshes.some(m=>m.name.includes('_flower_')));
 season.setSeason('autumn');
+testGrove.update([],forestView,season,QUALITY_PRESETS.high,false);
+assert.ok(!testGrove.patches.get(litterTile).meshes.some(m=>m.visible && m.name.includes('_flower_')));
+
+// Test real triangles at the field margin, independently of the region grid.
+const bank={x:76,z:-155,groundY:sampleTerrainHeight(76,-155),yaw:0};
+bank.playerY=bank.groundY+EYE_HEIGHT;
+scheduler.setQuality(QUALITY_PRESETS.low);
+do scheduler.update(bank.x,bank.z); while (scheduler.stats.pending);
+do scheduler.wheat.sync(bank,scheduler.loaded,QUALITY_PRESETS.low,false); while (scheduler.wheat.pending);
+let shoreClumps=0;
+for (const {mesh,band} of scheduler.wheat.batches.values()) {
+  if (band || !mesh) continue;
+  for (let i=0;i<mesh.count;i++) {
+    const a=mesh.instanceMatrix.array,j=i*16,x=a[j+12],z=a[j+14];
+    assert.ok(!waterInfo(x,z));
+    if (waterNearby(x,z,5)) shoreClumps++;
+  }
+}
+console.log('Near wheat clumps within 5 m of stream',shoreClumps);
+assert.ok(shoreClumps>40);
+scheduler.wheat.clear();
 
 // Cross into an actual wheat field and change quality without moving.
 const groundY = sampleTerrainHeight(-315,370);
@@ -505,7 +581,7 @@ const player = { x: -315, z: 370, yaw: 1.69, groundY, playerY:groundY + EYE_HEIG
 const densities = [], wheatTriangles=[];
 assert.equal(bands.length,4);
 for (let i=1;i<bands.length;i++) assert.ok(bands[i].start<bands[i-1].end);
-assert.ok(bands[0].end>19 && bands[3].end>250);
+assert.ok(bands[0].end>=32 && bands[3].end>=300);
 let disposedMeshes = 0, expectedMeshes = 0, textures = 0;
 for (const quality of [QUALITY_PRESETS.low, QUALITY_PRESETS.medium, QUALITY_PRESETS.high]) {
   scheduler.setQuality(quality);
@@ -520,8 +596,8 @@ for (const quality of [QUALITY_PRESETS.low, QUALITY_PRESETS.medium, QUALITY_PRES
   densities.push(stats.instances.reduce((a,b) => a+b));
   wheatTriangles.push(stats.instances.reduce((sum,n,i)=>sum+n*trianglesByModel.wheat[bands[i].lod],0));
   const baseline={low:323920,medium:439712,high:588744};
-  assert.ok(wheatTriangles.at(-1)<=baseline[quality.id]);
   console.log(quality.id,stats.instances,'wheat triangles',wheatTriangles.at(-1),'batches',stats.batches);
+  assert.ok(wheatTriangles.at(-1)<=baseline[quality.id]);
   const outerRanges=new Set();
   if (densities.length === 1) {
     for (const name of ['map', 'normalMap', 'roughnessMap']) field.material[name].addEventListener('dispose', () => textures++);
@@ -542,6 +618,8 @@ for (const quality of [QUALITY_PRESETS.low, QUALITY_PRESETS.medium, QUALITY_PRES
       const x = a[index + 12], y = a[index + 13], z = a[index + 14];
       const kind = mesh.instanceColor.getX(i);
       assert.ok(wheatWeight(x,z) > .32 && !waterInfo(x,z));
+      const span=Math.hypot(a[index],a[index+2]);
+      assert.ok(Math.hypot(a[index+1],a[index+9])/span<=.13001);
       const distance = roadDistance(x,z);
       assert.ok(distance >= PATH_RADIUS);
       assert.equal(kind,cell.band);

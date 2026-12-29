@@ -1,6 +1,6 @@
-import { sceneLighting } from './atmosphere.js?v=20261228-10';
+import { sceneLighting } from './atmosphere.js?v=20261228-11';
 import * as T from '../../staging_inspect/assets/three-DXfBzlfD.js';
-import { WHEAT } from './config.js?v=20261228-10';
+import { WHEAT } from './config.js?v=20261228-11';
 
 // The same wave phase drives stems, crossed clumps and the distant canopy.
 export const wheatWindGLSL = `
@@ -9,6 +9,10 @@ export const wheatWindGLSL = `
     float phase = dot(p, vec2(.54,.28)) + 1.7*sin(p.y*.21) - breeze*1.9;
     return sin(phase) + .44*sin(.18*p.x - .35*p.y - breeze*1.35);
   }
+  float earLight(vec2 p,float gust) {
+    float swell=sin(.056*p.x-.033*p.y-breeze*.83);
+    return 1.+.085*gust+.048*swell;
+  }
 `;
 
 // Mean linear albedo of the upper 20% of the shipped Wheat mask. Both
@@ -16,8 +20,13 @@ export const wheatWindGLSL = `
 export const wheatColorGLSL = `
   const vec3 wheatEar = vec3(.575,.285,.085);
   vec3 wheatColor(vec3 base, float tip, float season, float frost) {
-    vec3 pigment = season<.5 ? vec3(.57,1.34,.62) : season<1.5 ? vec3(.91,1.22,.71) : vec3(1.19,1.16,.61);
+    vec3 pigment = vec3(1.19,1.16,.61);
     vec3 grain = base * pigment * mix(.56,1.15,tip);
+    // Growing wheat has green heads even when the source scan is mature.
+    if (season<1.5) {
+      vec3 green=mix(vec3(.63,1.25,.36),vec3(.96,1.14,.36),season);
+      grain=dot(base,vec3(.34,.56,.1))*green*mix(.69,1.15,tip);
+    }
     return mix(grain,vec3(.79,.83,.88),.77*frost*tip);
   }
 `;
@@ -71,8 +80,8 @@ const projectWheat = `
     float surface = smoothstep(${WHEAT.horizon-WHEAT.horizonBlend}.0, ${WHEAT.horizon+WHEAT.horizonBlend}.0, range);
     float weight = band<.5 ? 1.-mid : band<1.5 ? mid*(1.-farBand)
                  : band<2.5 ? farBand*(1.-sparse) : sparse*(1.-surface);
-    distanceFade = smoothstep(18.,94.,range);
-    visibility = smoothstep(.75*instanceColor.z, .75*instanceColor.z + .25, weight);
+    distanceFade = smoothstep(24.,112.,range);
+    visibility = smoothstep(.55*instanceColor.z, .55*instanceColor.z + .45, weight);
     float h = clamp(position.y,0.,1.);
     vec3 world = (instanceMatrix * vec4(position,1.)).xyz;
     float gust = wheatGust(root.xz);
@@ -89,7 +98,7 @@ const projectWheat = `
     world.y -= (.39*dot(bend,bend) + .025*gust) * h*h;
     world.y -= h*(.16*(1.-visibility) + surface*(.46+.23*instanceColor.z));
     tint = vec3(1., .98 + instanceColor.z*.10, .88 + instanceColor.z*.22)
-      * instanceColor.y * (1. + .105*gust + .035*flutter);
+      * instanceColor.y * (earLight(root.xz,gust) + .025*flutter);
     stalkHeight = h;
     vec4 mvPosition = modelViewMatrix * vec4(world,1.);
     gl_Position = visibility<=0. ? vec4(2.,2.,2.,1.) : projectionMatrix * mvPosition;
@@ -131,12 +140,12 @@ export function wheatMaterial(material,wind) {
     shader.fragmentShader = wheatColorGLSL + 'uniform float crownSnow, seasonIndex;\n' + shader.fragmentShader
       .replace('#include <color_fragment>', `
         float tip = smoothstep(.47,.93,stalkHeight);
-        vec3 grain = mix(diffuseColor.rgb,wheatEar,distanceFade*(.48+.42*tip));
+        vec3 grain = mix(diffuseColor.rgb,wheatEar,distanceFade*(.50+.48*tip));
         diffuseColor.rgb = wheatColor(grain*tint,tip,seasonIndex,crownSnow);
       `)
       .replace('#include <opaque_fragment>', `
         // Backlit kernels respond to the incident light even at dusk.
-        outgoingLight += reflectedLight.indirectDiffuse * (.18+.38*tip);
+        outgoingLight += reflectedLight.indirectDiffuse * (.18+.30*tip);
         #include <opaque_fragment>
       `)
       .replace('#include <normal_fragment_maps>', `

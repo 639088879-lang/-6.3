@@ -1,16 +1,16 @@
 import * as T from '../../staging_inspect/assets/three-DXfBzlfD.js';
-import { CHUNK_SIZE, HALF_WORLD, EYE_HEIGHT, QUALITY_PRESETS, TERRAIN_LOD, VEGETATION, WHEAT } from './config.js?v=20261228-10';
-import { PATH_RADIUS, roadDistance, waterNearby, waterInfo, wheatWeight } from './biomes.js?v=20261228-10';
-import { hash2, smoothstep } from './noise.js?v=20261228-10';
-import { wheatMaterial } from './wheat-material.js?v=20261228-10';
+import { CHUNK_SIZE, HALF_WORLD, EYE_HEIGHT, QUALITY_PRESETS, TERRAIN_LOD, VEGETATION, WHEAT } from './config.js?v=20261228-11';
+import { PATH_RADIUS, roadDistance, waterNearby, wheatWeight } from './biomes.js?v=20261228-11';
+import { hash2, smoothstep } from './noise.js?v=20261228-11';
+import { wheatMaterial } from './wheat-material.js?v=20261228-11';
 
 // The two outer belts share the four-triangle GLB cross. The last belt
 // batches a whole terrain chunk and repeats the original ears across its width.
 export const bands = [
-  { lod: 0, side: 10, width: .84, sink: .035, start: 0, end: WHEAT.near + WHEAT.nearBlend },
-  { lod: 1, side: 4, width: 1.54, sink: .055, start: WHEAT.near - WHEAT.nearBlend, end: WHEAT.middle + WHEAT.middleBlend },
-  { lod: 2, side: 3, width: 2.72, sink: .08, start: WHEAT.middle - WHEAT.middleBlend, end: WHEAT.far + WHEAT.farBlend },
-  { lod: 2, side: 1, width: 4.6, sink: .12, start: WHEAT.far - WHEAT.farBlend, end: WHEAT.horizon + WHEAT.horizonBlend },
+  { lod: 0, side: 10, width: .93, sink: .035, start: 0, end: WHEAT.near + WHEAT.nearBlend },
+  { lod: 1, side: 4, width: 1.76, sink: .055, start: WHEAT.near - WHEAT.nearBlend, end: WHEAT.middle + WHEAT.middleBlend },
+  { lod: 2, side: 3, width: 3.14, sink: .08, start: WHEAT.middle - WHEAT.middleBlend, end: WHEAT.far + WHEAT.farBlend },
+  { lod: 2, side: 1, width: 5.25, sink: .12, start: WHEAT.far - WHEAT.farBlend, end: WHEAT.horizon + WHEAT.horizonBlend },
 ];
 const tiers = [QUALITY_PRESETS.low, QUALITY_PRESETS.medium, QUALITY_PRESETS.high];
 const REFRESH_DISTANCE = 2;
@@ -56,14 +56,15 @@ function createBatch(field, cell, tile) {
     const px = x + ((i % across + random()) / across - .5) * size;
     const pz = z + ((Math.floor(i / across) + random()) / across - .5) * size;
     if (random() >= smoothstep(.33, .78, wheatWeight(px, pz))) continue;
-    if (nearWater && waterInfo(px, pz)) continue;
+
     const distance = nearRoad ? roadDistance(px, pz) : Infinity;
     const span = width * (.86 + .25 * random());
+    if (nearWater && waterNearby(px,pz,.54*span)) continue;
     if (distance < PATH_RADIUS + span*.45 + random()*.12) continue;
     const height = WHEAT.minHeight + (WHEAT.maxHeight - WHEAT.minHeight) * Math.sqrt(random());
     const angle = Math.PI * 2 * random(), a = Math.cos(angle), b = Math.sin(angle);
     rootPlane(tile, px, pz, plane);
-    if (Math.hypot(plane.x,plane.z) > .27) continue;
+    if (Math.hypot(plane.x,plane.z) > .13) continue;
     // Only bury the root. The visible tip is measured from the soil surface.
     matrix.set(span*a, 0, -span*b, px,
       span*(a*plane.x + b*plane.z), (height + sink)/WHEAT.visibleTip, span*(a*plane.z - b*plane.x), plane.y - sink,
@@ -197,6 +198,9 @@ export class WheatField {
       this.material = entry.levels[0][0].material;
       this.geometry = entry.levels.map(level=>level[0].geometry);
     }
+    // Cell costs vary sharply at banks and trails. Bound elapsed CPU time
+    // as well as candidate count, always finishing at least one cell.
+    const start=performance.now();
     let budget = quality.maxChunkLoadsPerFrame * 1800;
     while (this.queue.length && budget > 0) {
       const cell = this.queue.pop();
@@ -207,6 +211,7 @@ export class WheatField {
       this.batches.set(cell.key, cell);
       const size = CHUNK_SIZE / bands[cell.band].side;
       budget -= size * size * this.preset.density[cell.band];
+      if (performance.now()-start>=2.5) break;
     }
     if (!this.batches.size && this.material) this.clear();
   }

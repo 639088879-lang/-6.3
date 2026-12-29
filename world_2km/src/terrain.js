@@ -1,7 +1,7 @@
 import * as T from '../../staging_inspect/assets/three-DXfBzlfD.js';
-import { CHUNK_SIZE, GRID_SIZE, HALF_WORLD, TERRAIN_LOD } from './config.js?v=20261228-10';
-import { surfaceColor, roadDistance } from './biomes.js?v=20261228-10';
-import { sampleTerrainHeight } from './height.js?v=20261228-10';
+import { CHUNK_SIZE, GRID_SIZE, HALF_WORLD, TERRAIN_LOD } from './config.js?v=20261228-11';
+import { surfaceColor, roadDistance } from './biomes.js?v=20261228-11';
+import { sampleTerrainHeight } from './height.js?v=20261228-11';
 export { sampleTerrainHeight };
 
 const FINE = TERRAIN_LOD[0].subdivisions;
@@ -37,10 +37,10 @@ class TerrainGeometry {
     this.positions.push(x, this.sampler.heightAt(x, z), z);
     const normal = this.sampler.normalAt(x, z, this.normal);
     this.normals.push(normal.x, normal.y, normal.z);
-    const { color, water, wheat, meadow, shade, grove } = surfaceColor(x, z);
+    const { color, water, wheat, meadow, shade, conifer } = surfaceColor(x, z);
     this.surface.push(water, wheat, Math.max(0, 1 - roadDistance(x, z, 40) / 40));
     this.meadow.push(meadow);
-    this.understory.push(shade,grove);
+    this.understory.push(shade,conifer);
     if (meadow > .15) this.hasMeadow = true;
     if (wheat > 0) this.hasWheat = true;
     const cliff = Math.min(.18, (1 - normal.y) * .45);

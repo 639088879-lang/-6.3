@@ -9,6 +9,7 @@ import * as T from '../../staging_inspect/assets/three-DXfBzlfD.js';
 import { LocalAssetStreamer } from '../src/model-loader.js';
 import { ASSET_MANIFEST } from '../src/config.js';
 
+// Project the existing low-forked island tree as a dense, spreading shrub.
 const assets = new LocalAssetStreamer({
   read: async url => new Uint8Array(await readFile(url)).buffer,
   decoder: draco.createDecoderModule,
@@ -26,7 +27,7 @@ function project(parts, view, width, height) {
   const color = new Uint8Array(side*side*4), normal = new Uint8Array(color.length);
   const pixel = u => side*(border+u*(1-2*border))-.5;
   for (const {geometry,material,part} of parts) {
-    if (!['leaf','wood','limb','flower'].includes(part)) continue;
+    if (!['leaf','wood','limb'].includes(part)) continue;
     const {data,info} = material.map.image;
     const {position:p,uv,normal:n} = geometry.attributes;
     const vertices = Array.from({length:p.count},(_,i)=>{
@@ -152,4 +153,5 @@ async function bake(key,width,height,base,cap) {
 
 await bake('poplar',13,24.7,8,15);
 await bake('orchid',6.2,5.1,2,3);
-await bake('orange',4.9,4.2,1.4,2.45);
+await bake('fir',6.85,8.9,.72,2.3);
+await bake('shrub',5.1,4.4,.65,2.4);

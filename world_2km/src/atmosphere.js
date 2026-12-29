@@ -3,9 +3,9 @@ import * as T from '../../staging_inspect/assets/three-DXfBzlfD.js';
 // Keep lights, atmosphere and exposure coupled when the time-of-day system
 // drives the key light. The daylight reference remains the initial exposure.
 export function applyLighting({renderer,scene,sun,sunOffset,hemi,ambient}, {
-  direction=[-260,420,260], color=0xffe4b6, intensity=2.46,
-  sky=0xfff9ed, bounce=0xaf9775, fill=1.91, ambientPower=.36, haze=0xcbd8dd,
-  exposure=1.08*Math.min(3.6,Math.sqrt(2.46/Math.max(.01,intensity))),
+  direction=[-310,306,268], color=0xffe1b5, intensity=3.05,
+  sky=0xc8dfff, bounce=0xb49a76, fill=1.62, ambientPower=.27, haze=0xc9dbe7,
+  exposure=1.13*Math.min(3.6,Math.sqrt(3.05/Math.max(.01,intensity))),
 }={}) {
   sunOffset.set(...direction).normalize().multiplyScalar(558);
   sun.position.copy(sunOffset).add(sun.target.position);
@@ -48,16 +48,18 @@ export function daylight(sun) {
         // scale heights. Limit air mass at grazing angles on a curved Earth.
         float altitude = max(cameraPosition.y,0.);
         vec3 rayleigh = vec3(.046,.109,.265)*exp(-altitude/8000.);
-        float aerosol = .042*exp(-altitude/1200.);
+        float aerosol = .032*exp(-altitude/1200.);
         vec3 beta = rayleigh+aerosol;
         float air = inversesqrt(max(0.,r.y)*max(0.,r.y)+.0016);
         vec3 extinction = exp(-beta*air);
-        float g = .79;
+        float g = .83;
         float mie = (1.-g*g) / pow(1.+g*g-2.*g*mu,1.5);
         vec3 phase = (.75*(1.+mu*mu)*rayleigh+mie*aerosol)/beta;
         vec3 solar = exp(-beta/max(.045,sunDirection.y));
         float disk = smoothstep(.999975,.999994,mu);
-        vec3 sky = solar*(2.65*phase*(1.-extinction)+18.*disk*extinction);
+        vec3 sky = solar*(2.82*phase*(1.-extinction)+18.*disk*extinction);
+        float aureole=pow(max(mu,0.),96.);
+        sky+=vec3(1.,.74,.49)*aureole*solar*.24;
         sky = mix(vec3(.68,.87,1.04),sky,smoothstep(-.04,.32,r.y));
         gl_FragColor = vec4(sky*radiance,1.);
         #include <tonemapping_fragment>
@@ -163,19 +165,74 @@ const lightingChunk = T.f.lights_fragment_begin.replace(
     if (receiveShadow) directLight.color *= sunShadow();
   #endif`);
 
+// March in the outer cascade's orthographic space, stopping at the opaque
+// fragment. Reuse packed depth (one tap per step) and the actual alpha-cut
+// canopy shadows. No extra depth buffer or fullscreen pass is needed.
+const beams = `
+  #if defined(USE_SHADOWMAP) && NUM_DIR_LIGHT_SHADOWS >= 2
+    varying vec3 shaftStart;
+    #if NUM_DIR_LIGHT_SHADOWS == 3
+      #define SHAFT_LAYER 2
+      #define SHAFT_STEPS 7
+      #define SHAFT_RANGE 96.
+    #else
+      #define SHAFT_LAYER 1
+      #define SHAFT_STEPS 4
+      #define SHAFT_RANGE 62.
+    #endif
+    float sunShafts(float travel) {
+      vec3 endPos=vDirectionalShadowCoord[SHAFT_LAYER].xyz;
+      vec3 stepVec=(endPos-shaftStart)*min(1.,SHAFT_RANGE/max(travel,.01))/float(SHAFT_STEPS);
+      float jitter=fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711,.00584))));
+      vec3 probe=shaftStart+stepVec*jitter;
+      float sum=0.;
+      for (int i=0;i<SHAFT_STEPS;i++) {
+        sum+=texture2DCompare(directionalShadowMap[SHAFT_LAYER],probe.xy,probe.z-.00008);
+        probe+=stepVec;
+      }
+      return sum/float(SHAFT_STEPS)*min(travel,SHAFT_RANGE);
+    }
+  #endif
+`;
+
 export function sceneLighting(shader) {
-  shader.fragmentShader=shader.fragmentShader
-    .replace('#include <shadowmap_pars_fragment>',cascadeShader)
-    .replace('#include <lights_fragment_begin>',lightingChunk);
-  shader.fragmentShader = shader.fragmentShader.replace('#include <fog_fragment>',`
-    #ifdef USE_FOG
-      vec3 offsetToEye = vViewPosition * mat3(viewMatrix);
-      float meanHeight = cameraPosition.y - .5*offsetToEye.y;
-      float haze = exp(-max(0.,meanHeight-35.)*.0046);
-      float travel = max(0.,vFogDepth-42.);
-      float aerial = (1.-exp(-travel*(.00029+.00059*haze)))*step(fogNear,3000.);
-      float mist = smoothstep(fogNear,fogFar,vFogDepth);
-      gl_FragColor.rgb = mix(gl_FragColor.rgb,fogColor,mix(aerial,1.,mist));
+  shader.vertexShader=`
+    #if defined(USE_SHADOWMAP) && NUM_DIR_LIGHT_SHADOWS >= 2
+      varying vec3 shaftStart;
+    #endif
+  `+shader.vertexShader.replace('#include <shadowmap_vertex>',`
+    #include <shadowmap_vertex>
+    #if defined(USE_SHADOWMAP) && NUM_DIR_LIGHT_SHADOWS >= 2
+      shaftStart=(directionalShadowMatrix[NUM_DIR_LIGHT_SHADOWS-1]*vec4(cameraPosition,1.)).xyz;
     #endif
   `);
+  shader.fragmentShader=shader.fragmentShader
+    .replace('#include <shadowmap_pars_fragment>',cascadeShader+beams)
+    .replace('#include <lights_fragment_begin>',lightingChunk)
+    .replace('#include <tonemapping_fragment>',`
+      #if defined(USE_SHADOWMAP) && NUM_DIR_LIGHT_SHADOWS >= 2
+        float pathLength=length(vViewPosition);
+        float forwardScatter=max(0.,dot(-normalize(vViewPosition),directionalLights[0].direction));
+        float phase=.18+.82*pow(forwardScatter,4.);
+        float valley=exp(-max(0.,cameraPosition.y-55.)*.008);
+        if (pathLength>2.) {
+          float scatter=sunShafts(pathLength)*(.00034+.00044*valley)*phase;
+          gl_FragColor.rgb+=directionalLights[0].color*scatter;
+        }
+      #endif
+      #include <tonemapping_fragment>
+    `)
+    .replace('#include <fog_fragment>',`
+      #ifdef USE_FOG
+        vec3 offsetToEye = vViewPosition * mat3(viewMatrix);
+        float meanHeight = cameraPosition.y - .5*offsetToEye.y;
+        float baseHeight = cameraPosition.y-offsetToEye.y;
+        float lowFog=.65*exp(-max(0.,meanHeight-31.)*.042)
+                    +.35*exp(-max(0.,baseHeight-31.)*.075);
+        float travel = max(0.,vFogDepth-30.);
+        float aerial = (1.-exp(-travel*(.00024+.00093*lowFog)))*step(fogNear,3000.);
+        float mist = smoothstep(fogNear,fogFar,vFogDepth);
+        gl_FragColor.rgb = mix(gl_FragColor.rgb,fogColor,mix(aerial,1.,mist));
+      #endif
+    `);
 }

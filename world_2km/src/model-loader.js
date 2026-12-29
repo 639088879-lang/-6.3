@@ -1,6 +1,6 @@
 import * as T from '../../staging_inspect/assets/three-DXfBzlfD.js';
 import DracoDecoderModule from '../vendor/draco/decoder.js';
-import { ASSET_MANIFEST } from './config.js?v=20261228-10';
+import { ASSET_MANIFEST } from './config.js?v=20261228-11';
 
 const attributes = { POSITION:'position', NORMAL:'normal', TEXCOORD_0:'uv', TEXCOORD_1:'uv1' };
 const widths = { SCALAR:1, VEC2:2, VEC3:3 };
@@ -156,6 +156,7 @@ export class LocalAssetStreamer {
     if (!entry) {
       const path = key==='elder' ? 'grove/elder' : 'models/'+ASSET_MANIFEST[key];
       const url = new URL('../assets/'+path+'.glb',import.meta.url);
+      url.search=new URL(import.meta.url).search;
       const controller = new AbortController();
       entry = {key,url,controller,waiting:new Set(),refs:0,materials:new Map(),textures:new Set(),geometry:[]};
       this.entries.set(key,entry);

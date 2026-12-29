@@ -1,43 +1,36 @@
-import { hash2 } from './noise.js?v=20261228-10';
-import { EYE_HEIGHT } from './config.js?v=20261228-10';
+import { hash2 } from './noise.js?v=20261228-11';
+import { EYE_HEIGHT } from './config.js?v=20261228-11';
 
 // [x,z,radius,height] in the wood primitive's local metres. Keep the
 // low trunk and first forks only. A high crown does not block the path.
 const sections = {
   poplar:[[0,.025,.52,.31],[0,0,.37,.72],[0,-.02,.36,1.35],[.02,-.01,.34,2.1]],
   orchid:[[0,0,.10,.15],[-.01,0,.083,.8],[-.02,0,.076,1.45]],
-  orange:[[0,0,.11,.13],[-.01,0,.085,.73],[-.02,0,.09,1.32]],
-  bamboo:[[0,0,.071,.16],[0,0,.072,1.04],[0,0,.07,1.9],[0,0,.068,2.6]],
+  fir:[[0,0,.15,.2],[0,0,.14,.55],[0,0,.13,.85]],
   elder:[[0,-.31,1.07,.28],[.10,-.52,.93,.74],[-.28,-.76,.49,1.25],[.83,-.21,.52,1.3]],
 };
 
 export function treePlacement({x,z,kind},detail=true) {
   const seed = hash2(x,z), type=hash2(x+3,z-74);
-  const model = kind==='ancient' ? 'elder' : kind==='bamboo' ? 'bamboo' :
-    kind==='orchard' ? 'orange' : type<.69 ? 'poplar' : 'orchid';
-  const form={model,stems:[]};
+  const model=kind==='ancient' ? 'elder' : kind==='conifer' ? 'fir' :
+    kind==='solitary' || type<.68 ? 'poplar' : 'orchid';
+  // Slender, pale-barked forms use the poplar scaffold with a tighter crown.
+  const birch=kind==='deciduous' && type<.32;
+  const form={model,birch,stems:[]};
   if (!detail) return form;
-  const {stems}=form;
   const yaw=6.283*hash2(x-6,z+51);
-  const sy = model==='elder' ? (x>0?1.37:1.18) : model==='poplar' ? .64+.30*seed :
-    model==='orchid' ? 1.23+.42*seed : model==='orange' ? 1.12+.31*seed : .73+.25*seed;
-  const sx=sy*(model==='elder'?1.1:model==='orchid'?.86:1)*(.91+.17*hash2(z,x));
-  const base={x,z,yaw,sx,sy,lean:(hash2(x,z-90)-.5)*.13};
-  if (model==='bamboo') {
-    const count=5+Math.floor(type*5);
-    for (let i=0;i<count;i++) {
-      const theta=yaw+i*2.39996, r=(1.24+.58*hash2(z+17,x))*Math.sqrt(i/count);
-      const k=.81+.37*hash2(x+i,z-7);
-      stems.push({x:x+r*Math.cos(theta),z:z+r*Math.sin(theta),yaw:theta+hash2(x,z+i)*1.9,
-        sy:sy*k,sx:sx*(.94+k*.16),lean:(hash2(z,x+i)-.7)*.11});
-    }
-  } else stems.push(base);
+  const sy=model==='elder' ? (x>0?1.37:1.18) : model==='fir' ? 2.04+.83*seed :
+    model==='orchid' ? 1.23+.42*seed : kind==='solitary' ? .96 : .63+.29*seed;
+  const width=kind==='solitary' ? 1.39 : birch ? .68 : model==='elder' ? 1.1 :
+    model==='fir' ? .51 : model==='orchid' ? .86 : 1;
+  const sx=sy*width*(.91+.17*hash2(z,x));
+  form.stems.push({x,z,yaw,sx,sy,lean:(hash2(x,z-90)-.5)*(model==='fir'?.06:.13)});
   return form;
 }
 
 export function rootSink(model,slope) {
   if (model==='elder') return .48;
-  if (model==='bamboo') return .13;
+  if (model==='fir') return .16+.2*slope;
   return model==='poplar' ? .16+.32*slope : .055+.14*slope;
 }
 
@@ -47,7 +40,7 @@ export function trunkCircles(root) {
   for (const stem of stems) {
     const a=Math.cos(stem.yaw),b=Math.sin(stem.yaw);
     // Account for the buried root and allow for the near plane at eye height.
-    const top=EYE_HEIGHT+(model==='elder' ? .65 : model==='bamboo' ? .25 : .41);
+    const top=EYE_HEIGHT+(model==='elder' ? .65 : .41);
     for (const [u,v,r,h] of sections[model]) {
       // Section offsets follow the same yaw and shear as the GPU matrix.
       const y=h*stem.sy;
@@ -78,7 +71,7 @@ export function slide(x,z,dx,dz,circles,radius=.32) {
     }
     if (!moved) break;
   }
-  // In dense overlapping culms, opposing projections can oscillate. On
+  // Around overlapping roots, opposing projections can oscillate. On
   // landing only, find the first free ring around the requested position.
   if (!free(x,z)) {
     search: for (let r=.1;r<=4;r+=.1) for (let i=0;i<32;i++) {

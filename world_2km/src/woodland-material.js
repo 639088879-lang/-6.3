@@ -1,14 +1,15 @@
 import * as T from '../../staging_inspect/assets/three-DXfBzlfD.js';
-import { sceneLighting } from './atmosphere.js?v=20261228-10';
+import { SeasonState } from './season.js?v=20261228-11';
+import { sceneLighting } from './atmosphere.js?v=20261228-11';
 
-export function woodlandMaterials(breeze) {
+export function woodlandMaterials(breeze,season=new SeasonState()) {
   const loader = typeof document === 'undefined' ? null : new T.T();
   const textures = ['woodland.webp','woodland-normal.webp','woodland-roughness.webp'].map(name=>
     loader ? loader.load(new URL('../assets/'+name,import.meta.url).href) : new T.aw());
   const [map,normalMap,roughnessMap] = textures;
   map.colorSpace=T.S;
   map.anisotropy=4;
-  const uniforms = {breeze,seasonIndex:{value:2},crownSnow:{value:0}};
+  const uniforms = {breeze,seasonIndex:season.seasonIndex,crownSnow:season.crownSnow};
   const material=new T.x({map,normalMap,roughnessMap,roughness:1,metalness:0,alphaTest:.31,side:T.X,shadowSide:T.X});
   material.normalScale.set(.42,.42);
   material.onBeforeCompile=shader=>{
@@ -19,10 +20,15 @@ export function woodlandMaterials(breeze) {
       vec3 root=instanceMatrix[3].xyz;
       transformed.x+=sin(dot(root.xz,vec2(.17,.09))-breeze*1.63+position.x*2.)*.068*position.y*position.y;
     `);
-    shader.fragmentShader='uniform float crownSnow;\n'+shader.fragmentShader
+    shader.fragmentShader='uniform float seasonIndex, crownSnow;\n'+shader.fragmentShader
       .replace('#include <color_fragment>',`
         #include <color_fragment>
-        diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.79,.86,.91),crownSnow*.63);
+        float light=dot(diffuseColor.rgb,vec3(.29,.62,.09));
+        vec3 tint=seasonIndex<.5 ? vec3(.68,1.23,.37) : seasonIndex<1.5 ? vec3(.55,1.08,.36)
+          : seasonIndex<2.5 ? vec3(1.28,.92,.38) : vec3(.81,.75,.60);
+        float petal=smoothstep(.15,.35,diffuseColor.b)*step(.5,light);
+        diffuseColor.rgb=mix(tint*light,diffuseColor.rgb,.12+.68*petal*(1.-step(1.5,seasonIndex)));
+        diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.79,.86,.91),crownSnow*.77);
       `)
       .replace('#include <normal_fragment_maps>',`
         #include <normal_fragment_maps>
@@ -31,10 +37,6 @@ export function woodlandMaterials(breeze) {
   };
   return {
     material,uniforms,
-    update(season) {
-      uniforms.seasonIndex.value=season.supported.indexOf(season.season);
-      uniforms.crownSnow.value=season.snowEnabled?.92:0;
-    },
     dispose() {
       material.dispose();
       textures.forEach(texture=>texture.dispose());

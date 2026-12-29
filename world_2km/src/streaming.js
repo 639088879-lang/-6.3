@@ -1,10 +1,10 @@
 import * as T from '../../staging_inspect/assets/three-DXfBzlfD.js';
-import { CHUNK_SIZE, GRID_SIZE, HALF_WORLD, TERRAIN_LOD } from './config.js?v=20261228-10';
-export { LocalAssetStreamer } from './model-loader.js?v=20261228-10';
-import { TerrainChunk, buildHorizon } from './terrain.js?v=20261228-10';
-import { Woodland } from './woodland.js?v=20261228-10';
-import { WheatField } from './wheat.js?v=20261228-10';
-import { terrainMaterial } from './ground-material.js?v=20261228-10';
+import { CHUNK_SIZE, GRID_SIZE, HALF_WORLD, TERRAIN_LOD } from './config.js?v=20261228-11';
+export { LocalAssetStreamer } from './model-loader.js?v=20261228-11';
+import { TerrainChunk, buildHorizon } from './terrain.js?v=20261228-11';
+import { Woodland } from './woodland.js?v=20261228-11';
+import { WheatField } from './wheat.js?v=20261228-11';
+import { terrainMaterial } from './ground-material.js?v=20261228-11';
 
 function chunkKey(cx, cz) { return `${cx},${cz}`; }
 function chunkCenter(cx, cz) { return { x: -HALF_WORLD + (cx + .5) * CHUNK_SIZE, z: -HALF_WORLD + (cz + .5) * CHUNK_SIZE }; }
@@ -17,9 +17,9 @@ export class ChunkScheduler {
     this.season = season;
     this.quality = quality;
     this.assetStreamer = assetStreamer;
-    this.material = terrainMaterial();
+    this.material = terrainMaterial(season);
     this.wheat = new WheatField(scene, this.material.userData.breeze, assetStreamer);
-    this.woodland = new Woodland(this.material.userData.breeze, assetStreamer);
+    this.woodland = new Woodland(this.material.userData.breeze, assetStreamer, this.material.userData.maps, season);
     this.wheat.wind.seasonIndex = this.woodland.surface.uniforms.seasonIndex;
     this.wheat.wind.crownSnow = this.woodland.surface.uniforms.crownSnow;
     this.horizon = new T.M(buildHorizon(sampler), this.material);
@@ -93,7 +93,6 @@ export class ChunkScheduler {
         level(cx - 1, cz), level(cx, cz + 1), level(cx + 1, cz), level(cx, cz - 1),
       ]);
     }
-    this.material.userData.setSeason(this.season);
     this.stats.pending = this.queue.length;
     this.refreshStats();
   }

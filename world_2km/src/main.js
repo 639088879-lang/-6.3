@@ -1,12 +1,12 @@
 import * as T from '../../staging_inspect/assets/three-DXfBzlfD.js';
-import { CHUNK_COUNT, EYE_HEIGHT, HALF_WORLD, QUALITY_PRESETS, SHOW_DEV_CONTROLS, SPAWN, VEGETATION } from './config.js?v=20261228-10';
-import { coverageSummary, regionAt } from './biomes.js?v=20261228-10';
-import { daylight, applyLighting, CascadedShadows } from './atmosphere.js?v=20261228-10';
-import { SeasonState } from './season.js?v=20261228-10';
-import { sampleTerrainHeight, TerrainSampler } from './terrain.js?v=20261228-10';
-import { ChunkScheduler, LocalAssetStreamer } from './streaming.js?v=20261228-10';
-import { installControls } from './controls.js?v=20261228-10';
-import { clamp } from './noise.js?v=20261228-10';
+import { CHUNK_COUNT, EYE_HEIGHT, HALF_WORLD, QUALITY_PRESETS, SHOW_DEV_CONTROLS, SPAWN, VEGETATION } from './config.js?v=20261228-11';
+import { coverageSummary, regionAt } from './biomes.js?v=20261228-11';
+import { daylight, applyLighting, CascadedShadows } from './atmosphere.js?v=20261228-11';
+import { SeasonState } from './season.js?v=20261228-11';
+import { sampleTerrainHeight, TerrainSampler } from './terrain.js?v=20261228-11';
+import { ChunkScheduler, LocalAssetStreamer } from './streaming.js?v=20261228-11';
+import { installControls } from './controls.js?v=20261228-11';
+import { clamp } from './noise.js?v=20261228-11';
 
 const canvas = document.querySelector('#world-canvas');
 const statusElement = document.querySelector('#world-status');
@@ -220,7 +220,10 @@ function updateHud() {
 }
 
 function onResize() {
-  renderer.setPixelRatio(Math.min(devicePixelRatio || 1, scheduler.wheat.effectiveQuality(quality).pixelRatioCap));
+  const cap=scheduler.wheat.effectiveQuality(quality).pixelRatioCap;
+  // Bound fill cost on dense tablet displays, including the shadow march.
+  const tabletCap=touchDevice ? Math.sqrt(2_100_000/(innerWidth*Math.max(1,innerHeight))) : Infinity;
+  renderer.setPixelRatio(Math.min(devicePixelRatio || 1, cap, tabletCap));
   renderer.setSize(innerWidth, innerHeight, false);
   camera.aspect = innerWidth / Math.max(1, innerHeight);
   camera.updateProjectionMatrix();

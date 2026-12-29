@@ -9,15 +9,15 @@ export const EYE_HEIGHT = 1.62;
 export const WHEAT = {
   // Last visible WebP row (alpha >= .21) within the baked GLB UV range.
   minHeight: 1.15, maxHeight: 1.35, visibleTip: (1009.5/1024-.00229)/(.999333-.00229),
-  near: 18, nearBlend: 4, middle: 48, middleBlend: 10, far: 110, farBlend: 24,
-  horizon: 218, horizonBlend: 46,
+  near: 25, nearBlend: 7, middle: 53, middleBlend: 12, far: 120, farBlend: 28,
+  horizon: 260, horizonBlend: 60,
 };
 
 export const LANDMARKS = [[43, 363], [-135, -5]];
 export const VEGETATION = {
-  high:   { density: 1, near: 34, mid: 106, shadow: 108, splits: [14, 42, 108], mapSize: 2048 },
-  medium: { density: .80, near: 28, mid: 86, shadow: 72, splits: [19, 72], mapSize: 1024 },
-  low:    { density: .62, near: 22, mid: 68, shadow: 0, splits: [], mapSize: 0 },
+  high:   { density: 1, near: 30, mid: 88, shadow: 108, splits: [14, 42, 108], mapSize: 2048 },
+  medium: { density: .80, near: 25, mid: 76, shadow: 72, splits: [19, 72], mapSize: 1024 },
+  low:    { density: .62, near: 20, mid: 62, shadow: 0, splits: [], mapSize: 0 },
 };
 
 export const TERRAIN_LOD = [
@@ -29,18 +29,17 @@ export const TERRAIN_LOD = [
 
 // Each instance contains a whole baked Wheat clump.
 export const QUALITY_PRESETS = {
-  high: { id: 'high', wheat: { density: [7.5, 2.04, .44, .07] }, pixelRatioCap: 1.5, chunkRadius: 6, maxChunkLoadsPerFrame: 3, dynamicReflection: true, targetFps: 60 },
-  medium: { id: 'medium', wheat: { density: [6, 1.54, .31, .05] }, pixelRatioCap: 1.25, chunkRadius: 5, maxChunkLoadsPerFrame: 3, dynamicReflection: true, targetFps: 45 },
-  low: { id: 'low', wheat: { density: [4.8, 1.08, .21, .032] }, pixelRatioCap: 1, chunkRadius: 4, maxChunkLoadsPerFrame: 2, dynamicReflection: false, targetFps: 30 },
+  high: { id: 'high', wheat: { density: [5.6, 1.48, .29, .05] }, pixelRatioCap: 1.5, chunkRadius: 6, maxChunkLoadsPerFrame: 3, dynamicReflection: true, targetFps: 60 },
+  medium: { id: 'medium', wheat: { density: [4.43, 1.09, .20, .036] }, pixelRatioCap: 1.25, chunkRadius: 5, maxChunkLoadsPerFrame: 3, dynamicReflection: true, targetFps: 45 },
+  low: { id: 'low', wheat: { density: [3.61, .79, .146, .025] }, pixelRatioCap: 1, chunkRadius: 4, maxChunkLoadsPerFrame: 2, dynamicReflection: false, targetFps: 30 },
 };
 
 export const REGION_PALETTE = {
   meadow: 0x969758,
   wheat: 0xd7a44d,
-  bamboo: 0x73764f,
+  conifer: 0x49553d,
   deciduous: 0x807252,
   ancient: 0x8c9753,
-  orchard: 0x8a865a,
   mountain: 0x83805e,
   road: 0x8b6c4a,
   waterbed: 0x756f5b,
@@ -49,23 +48,15 @@ export const REGION_PALETTE = {
 
 // Detailed GLBs and their independently streamed crown atlases.
 export const ASSET_MANIFEST = {
-  poplar: 'black-poplar', orchid: 'hong-kong-orchid-tree', orange: 'sour-orange',
-  poplarCrown: 'black-poplar-crown', orchidCrown: 'hong-kong-orchid-tree-crown', orangeCrown: 'sour-orange-crown',
-  litter: 'red-oak-leaf-litter', bamboo: 'golden-bamboo', wheat: 'wheat',
+  poplar: 'black-poplar', orchid: 'hong-kong-orchid-tree', fir: 'silver-fir',
+  poplarCrown: 'black-poplar-crown', orchidCrown: 'hong-kong-orchid-tree-crown', firCrown: 'silver-fir-crown',
+  shrub: '../grove/island1', shrubCrown: 'woodland-shrub', litter: 'red-oak-leaf-litter', wheat: 'wheat',
 };
 
 // Rounded footprints are evaluated after a continuous, metre-scale warp.
-// The eastern bamboo basin has priority over every broadleaf shade corridor.
 export const REGION_DEFINITIONS = [
-  { id: 'wheat', rect: [-828, -176, 166, 530] },
-  { id: 'wheat', rect: [-820, -170, -212, -51] },
-  { id: 'bamboo', rect: [275, 985, -248, 715] },
-  { id: 'orchard', rect: [55, 853.4, -838, -249] },
-  { id: 'deciduous', rect: [-960, -645, 514, 937] },
-  { id: 'deciduous', rect: [-746, -117, 577, 955] },
-  { id: 'deciduous', rect: [-218, 167, -966, -498] },
-  { id: 'deciduous', rect: [319, 976, 487, 956] },
-  { id: 'meadow', rect: [-246, 417, -414, 652] },
+  { id: 'wheat', rect: [-802, -198, 179, 518] },
+  { id: 'wheat', rect: [-740, 146, -224, -67] },
 ];
 
 export const WATER_PATH = [

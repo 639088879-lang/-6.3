@@ -7,18 +7,18 @@ import { chromium } from 'playwright';
 import { server } from './dev-server.mjs';
 
 const views={
-  forest:[110,705,-2.06,.26],
-  orchard:[439,-521,.75,.025],
-  bamboo:[636,91,2,.19],
+  forest:[636,81,-2.06,.26],
+  ridge:[453,904,.75,.025],
+  bank:[82,-155,2,.19],
   wheat:[-315,370,Math.atan2(58,-7),-.10],
   ears:[-315,370,-.08,-.48],
   elder:[40,411,-.07,-.09],
   overview:[0,780,0,0],
-  dusk:[110,705,-2.06,.26],
+  dusk:[636,81,-2.06,.26],
   moon:[636,91,2,.19],
-  winter:[110,705,-2.06,.26],
+  winter:[636,81,-2.06,.26],
   spring:[439,-521,.75,.025],
-  summer:[110,705,-2.06,.26],
+  summer:[636,81,-2.06,.26],
 };
 const dir=process.argv[2]||'screenshots';
 const quality=process.argv.includes('--low')?'low':'high';
@@ -113,16 +113,16 @@ try {
     await page.waitForFunction(()=>window.settle(),null,{timeout:60000,polling:100});
     const {url,stats}=await page.evaluate(()=>window.capture());
     const keys=Object.keys(stats.types);
-    if (name==='spring') assert.ok(!keys.some(k=>k.includes('_fruit_') || k.includes('_litter_')));
-    const required={forest:'poplar_',orchard:'orange_',bamboo:'bamboo_0_wood',elder:'elder_0'};
+    if (name==='spring') assert.ok(!keys.some(k=>k.includes('_litter_')));
+    const required={forest:'poplar_',ridge:'fir_',elder:'elder_0'};
     if (required[name]) assert.ok(keys.some(k=>k.startsWith('Tree_'+required[name])),name+' missing GLB');
-    if (name==='forest' || name==='orchard') {
+    if (name==='forest') {
       for (const part of ['wood','limb','leaf']) {
         assert.ok(keys.some(k=>k.startsWith('Tree_'+required[name]) && k.includes('_'+part+'_')),name+' missing '+part);
       }
     }
     if (name==='forest') assert.ok(keys.some(k=>k.startsWith('Tree_litter_')));
-    if (name==='orchard') assert.ok(keys.some(k=>k.includes('_fruit_')));
+    if (name!=='spring') assert.ok(!keys.some(k=>k.includes('_flower_')));
     if (name==='overview') assert.ok(keys.every(k=>k.includes('_3_') || k.startsWith('Tree_elder_1_')));
     console.log(name,stats.region,JSON.stringify(stats.gpu),keys.length,'GLB batches by type');
     await writeFile(dir+'/qingye_world_2km_'+name+'.png',Buffer.from(url.split(',')[1],'base64'));

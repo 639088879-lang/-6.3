@@ -7,14 +7,12 @@ import codec from 'draco3dgltf';
 import meshopt from 'meshoptimizer';
 import sharp from 'sharp';
 import { ASSET_MANIFEST } from '../src/config.js';
-import { bambooLevels } from './scan.mjs';
 
 const sources={
   poplar:'realistic_hd_black_poplar_89105',
   orchid:'realistic_hd_hong_kong_orchid_tree_840',
-  orange:'realistic_hd_sour_orange_1330',
+  fir:'staging_inspect/assets/cc0/models/trees/fir_tree_a_lod0.glb',
   litter:'realistic_hd_red_oak_leaf_litter_436',
-  bamboo:'cc0__golden_bamboo_phyllostachys_aurea',
   wheat:'wheat',
 };
 const out='world_2km/assets/models/';
@@ -25,9 +23,8 @@ const io=new NodeIO().registerExtensions(ALL_EXTENSIONS)
 
 function partOf(key,name) {
   if (key==='wheat' || key==='litter') return key;
-  if (key==='bamboo' || /bark|trunk/.test(name)) return 'wood';
-  if (/leaf/.test(name)) return 'leaf';
-  if (/Orange_/.test(name)) return 'fruit';
+  if (/bark|trunk/i.test(name)) return 'wood';
+  if (/leaf|leaves/i.test(name)) return 'leaf';
   if (/petal|organs/.test(name)) return 'flower';
   if (/twig|branches|_br_/.test(name)) return 'limb';
   return 'stalk';
@@ -117,14 +114,13 @@ function reduce(g,level,key) {
   const {part}=g;
   if (part==='leaf' || part==='flower') {
     const ratio=part==='flower' ? [1,.094,.013,0][level] :
-      [1,.29,.06,.012][level]*(level && key==='orange'?.48:1);
+      [1,.29,.06,.012][level];
     if (!ratio) return null;
     return thin(g,ratio,[1,1.5,2.7,4.7][level]);
   }
   if (part==='stalk') return level===0 ? thin(g,key==='poplar'?.27:.45,1) : null;
   if (part==='limb' && level>=2) return null;
-  if (part==='fruit' && level>=2) return null;
-  const ratio={wood:[.65,.115,.021,.004],limb:[.34,.048],fruit:[.39,.079]}[part][level];
+  const ratio={wood:[.65,.115,.021,.004],limb:[.34,.048]}[part][level];
   const target=Math.max(24,Math.floor(g.idx.length/3*ratio))*3;
   const [idx]=opt.simplify(g.idx,g.p,3,target,[.002,.015,.065,.19][level],level?['Prune']:[]);
   // Meshoptimizer may prune an entire disconnected subpart below tolerance.
@@ -151,14 +147,13 @@ function addPrimitive(doc,mesh,buffer,g) {
 }
 
 async function pack(key,stem) {
-  const input='raw_assets/'+stem+'/scene.gltf';
+  const input=key==='fir'?stem:'raw_assets/'+stem+'/scene.gltf';
   const src=await io.read(input);
   const doc=new Document(),buffer=doc.createBuffer();
-  doc.getRoot().setExtras({source:JSON.parse(readFileSync(input)).asset.extras,archive:stem+'.zip'});
+  if (key!=='fir') doc.getRoot().setExtras({source:JSON.parse(readFileSync(input)).asset.extras,archive:stem+'.zip'});
   doc.createExtension(EXTTextureWebP).setRequired(true);
   const groups=new Map(),textures=new Map();
   for (const node of src.getRoot().listNodes()) for (const prim of node.getMesh()?.listPrimitives()||[]) {
-    if (key==='bamboo' && prim.getMaterial().getName()==='Material.001') continue; // separate 1 cm scale cube
     const g=extract(node,prim,key);
     const group=g.part==='leaf'?'leaf':g.mat.getName();
     if (!groups.has(group)) groups.set(group,[]);
@@ -181,10 +176,10 @@ async function pack(key,stem) {
   for (const [name,pieces] of groups) {
     const {mat,part}=pieces[0];
     let albedo;
-    if (part==='leaf') {
+    if (part==='leaf' && key!=='fir') {
       // Leaf variants share one normal map but keep independent albedo cells.
       const cols=Math.ceil(Math.sqrt(pieces.length)),rows=Math.ceil(pieces.length/cols);
-      const w=key==='orange'?384:512,h=key==='orange'?768:512;
+      const w=512,h=512;
       const cells=[];
       for (const [i,a] of pieces.entries()) {
         if (a.mat.getNormalTexture()!==mat.getNormalTexture()) throw Error('Distinct leaf normal '+name);
@@ -209,15 +204,36 @@ async function pack(key,stem) {
     g.material=material;
     meshes.push(g);
   }
-  const levels=key==='bamboo'?bambooLevels(meshes[0],opt,join):null;
+  // The original needle cards are complete branch sprays. Keep the author's
+  // second set at mid range and preserve the continuous trunk at every level.
+  let sprays;
+  if (key==='fir') {
+    const mid=await io.read(input.replace('lod0','lod1'));
+    const node=mid.getRoot().listNodes().find(n=>n.getName()==='Leaves');
+    sprays={...extract(node,node.getMesh().listPrimitives()[0],key),material:meshes.find(g=>g.part==='leaf').material};
+    const wood=meshes.find(g=>g.part==='wood');
+    // Widen only the slender central bole, without broadening the boughs.
+    for (let i=0;i<wood.p.length;i+=3) {
+      const r=Math.hypot(wood.p[i],wood.p[i+2]);
+      const gain=1+2.3*Math.max(0,1-wood.p[i+1]/7)*Math.max(0,Math.min(1,(.25-r)/.18));
+      wood.p[i]*=gain;
+      wood.p[i+2]*=gain;
+    }
+  }
   const counts=[];
-  const length=['wheat','litter'].includes(key)?3:4;
+  const length=['wheat','litter','fir'].includes(key)?3:4;
   for (let i=0;i<length;i++) {
     const scene=doc.createScene('LOD'+i);
     if (!i) doc.getRoot().setDefaultScene(scene);
     const mesh=doc.createMesh('LOD'+i);
     scene.addChild(doc.createNode('LOD'+i).setMesh(mesh));
-    const items=levels ? [levels[i]] : meshes.map(g=>reduce(g,i,key)).filter(Boolean);
+    const items=meshes.map(g=>{
+      if (!sprays) return reduce(g,i,key);
+      if (!i) return g;
+      if (g.part==='leaf') return i===1 ? sprays : thin(sprays,.21,1.38);
+      const [idx]=opt.simplify(g.idx,g.p,3,i===1?2700:630,.046,['Prune']);
+      return {...g,idx};
+    }).filter(Boolean);
     for (const item of items) addPrimitive(doc,mesh,buffer,item);
     counts.push(items.reduce((sum,g)=>sum+g.idx.length/3,0));
   }

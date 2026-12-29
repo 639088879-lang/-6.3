@@ -1,8 +1,9 @@
-import { sceneLighting } from './atmosphere.js?v=20261228-10';
+import { sceneLighting } from './atmosphere.js?v=20261228-11';
 import * as T from '../../staging_inspect/assets/three-DXfBzlfD.js';
-import { WHEAT } from './config.js?v=20261228-10';
-import { wheatWindGLSL, wheatColorGLSL } from './wheat-material.js?v=20261228-10';
-import { PATH_RADIUS, roads } from './biomes.js?v=20261228-10';
+import { SeasonState } from './season.js?v=20261228-11';
+import { WHEAT } from './config.js?v=20261228-11';
+import { wheatWindGLSL, wheatColorGLSL } from './wheat-material.js?v=20261228-11';
+import { PATH_RADIUS, roads } from './biomes.js?v=20261228-11';
 
 // Store both ends of each segment once. The closest point on the segment
 // gives a continuous distance, including at bends, forks and chunk seams.
@@ -17,7 +18,7 @@ const groundShader = `
   varying float vMeadow;
   varying vec2 vUnderstory;
   uniform vec4 paths[${segments.length}];
-  uniform sampler2D soilMap, soilNormal, dryMap, dryNormal, leafMap, leafNormal, rockMap, rockNormal;
+  uniform sampler2D soilMap, soilNormal, dryMap, dryNormal, leafMap, leafNormal, rockMap, rockNormal, cliffMap, cliffNormal;
   uniform float snow, seasonIndex;
   float pathDistance(vec2 p) {
     float nearest = 1600.;
@@ -52,15 +53,43 @@ const surface = `
   float track = (1.-smoothstep(edge-.17-aa,edge+.19+aa,d))*(1.-vSurface.x);
   float wheat = vSurface.y*(1.-vSurface.x);
   float under = smoothstep(.04,.94,vUnderstory.x)*(1.-wheat)*(1.-vSurface.x);
-  float slope = 1.-(normalize(vNormal)*mat3(viewMatrix)).y;
-  float mineral = max(smoothstep(.035,.24,slope),vSurface.x*.84);
-  mineral = clamp(mineral + under*smoothstep(.23,.55,broad+.13*vUnderstory.y)*.55,0.,1.);
+  vec3 face = normalize(vNormal)*mat3(viewMatrix);
+  float altitude = cameraPosition.y-(vViewPosition*mat3(viewMatrix)).y;
+  float ridge = smoothstep(75.,187.,altitude);
+  float slope = 1.-abs(face.y);
+  float mineral = max(smoothstep(.026,.18,slope),vSurface.x*.84);
+  mineral = clamp(mineral + under*smoothstep(.23,.55,broad+.13*vUnderstory.y)*.44,0.,1.);
+  float cliff = smoothstep(.09,.29,slope+ridge*.084+.10*(broad-.32))*(1.-wheat);
+  // Triplanar projection. Compute gradients before the branch so parallel
+  // fragments on a cliff edge still select the same mip levels.
+  vec3 uvw = vec3(p.x*.21,altitude*.27,p.y*.21);
+  vec3 ddx=dFdx(uvw), ddy=dFdy(uvw);
+  vec3 stone=vec3(0.);
+  vec4 stoneDetail=vec4(0.);
+  if (cliff>0.) {
+    vec3 w=face*face;
+    w*=w;
+    w/=w.x+w.y+w.z;
+    stone=textureGrad(cliffMap,uvw.zy,ddx.zy,ddy.zy).rgb*w.x
+         +textureGrad(cliffMap,uvw.xz,ddx.xz,ddy.xz).rgb*w.y
+         +textureGrad(cliffMap,uvw.xy,ddx.xy,ddy.xy).rgb*w.z;
+    vec4 side=textureGrad(cliffNormal,uvw.zy,ddx.zy,ddy.zy);
+    vec4 top=textureGrad(cliffNormal,uvw.xz,ddx.xz,ddy.xz);
+    vec4 front=textureGrad(cliffNormal,uvw.xy,ddx.xy,ddy.xy);
+    vec3 reliefX=vec3(0.,side.g,side.r)-vec3(0.,.5,.5);
+    vec3 reliefY=vec3(top.r,0.,top.g)-vec3(.5,0.,.5);
+    vec3 reliefZ=vec3(front.r,front.g,0.)-vec3(.5,.5,0.);
+    vec3 bump=reliefX*w.x+reliefY*w.y+reliefZ*w.z;
+    stoneDetail=vec4(normalize(face+1.7*bump),dot(vec3(side.a,top.a,front.a),w));
+  }
   float autumn = step(1.5,seasonIndex);
   float dry = clamp(.14+.44*autumn+.56*wheat-.22*vMeadow+.7*(broad-.29),0.,1.);
   vec3 herbs = grass*mix(vec3(.52,1.12,.49),vec3(.81,1.04,.74),autumn);
   vec3 field = mix(herbs,hay*vec3(.89,.92,.58),dry);
   field = mix(field,humus*vec3(1.21,1.29,1.12),under);
+  field *= 1.-.25*vUnderstory.y;
   field = mix(field,rock*vec3(.9,1.02,.87),mineral);
+  field = mix(field,stone*vec3(.94,.91,.84)*(.78+.55*broad),cliff);
   field *= .77+.81*vColor.rgb;
   float range = length(vViewPosition);
   // Establish continuous ear colour beneath the crossed clumps before their
@@ -73,7 +102,7 @@ const surface = `
     float swell = sin(.056*p.x-.033*p.y-breeze*.83+2.8*broad);
     float ripple = sin(.84*p.x+.41*p.y+2.4*gust-breeze*1.25);
     float grain = clamp(.62*(hay.r-.34)+.5*(blades-.24)+.46*(broad-.3),-.23,.23);
-    float light = 1.+.105*gust+.06*swell+.034*ripple+grain;
+    float light = earLight(p,gust)+.024*ripple+grain;
     vec3 heads = wheatColor(wheatEar*light,.84,seasonIndex,.92*snow);
     field = mix(field,heads,cover);
     waveSlope = vec2(.092*gust+.04*ripple,.055*swell+.04*gust);
@@ -88,14 +117,15 @@ const surface = `
   vec4 relief = mix(texture2D(normalMap,vNormalMapUv),texture2D(dryNormal,dryUv),dry);
   relief = mix(relief,texture2D(leafNormal,leafUv),under);
   relief = mix(relief,texture2D(rockNormal,rockUv),mineral);
+  relief.a = mix(relief.a,stoneDetail.a,cliff);
   relief = mix(relief,texture2D(soilNormal,trailUv),track);
   relief.xy = mix(relief.xy,vec2(.5)+.28*(relief.xy-.5)+waveSlope,cover);
   relief.a = mix(relief.a,.84,cover);
 `;
 
-export const groundMaps = ['leafy_grass','withered_grass','forest_ground_06','mossy_rock','stony_dirt_path'];
+export const groundMaps = ['leafy_grass','withered_grass','forest_ground_06','mossy_rock','stony_dirt_path','mountain_rock'];
 
-export function terrainMaterial() {
+export function terrainMaterial(season=new SeasonState()) {
   const loader = typeof document === 'undefined' ? null : new T.T();
   const textures = groundMaps.flatMap(name=>['.webp','-n.webp'].map((suffix,index)=>{
     const url = new URL('../assets/ground/'+name+suffix,import.meta.url);
@@ -107,16 +137,13 @@ export function terrainMaterial() {
   }));
   const [map,normalMap,...pairs] = textures;
   const material = new T.x({vertexColors:true,roughness:1,map,normalMap});
-  const snow = {value:0}, seasonIndex = {value:2}, breeze = {value:0};
-  function setSeason(season) {
-    seasonIndex.value = season.supported.indexOf(season.season);
-    snow.value = Number(season.snowEnabled);
-  }
-  material.userData = {snow,seasonIndex,breeze,textures,setSeason};
+  const {snow,seasonIndex}=season, breeze={value:0};
+  const maps=Object.fromEntries(groundMaps.map((name,i)=>[name,{map:textures[i*2],normalMap:textures[i*2+1]}]));
+  material.userData = {snow,seasonIndex,breeze,textures,maps};
   material.onBeforeCompile = shader => {
     sceneLighting(shader);
     Object.assign(shader.uniforms,{paths:{value:segments},snow,seasonIndex,breeze});
-    ['dry','leaf','rock','soil'].forEach((prefix,i)=>{
+    ['dry','leaf','rock','soil','cliff'].forEach((prefix,i)=>{
       shader.uniforms[prefix+'Map']={value:pairs[2*i]};
       shader.uniforms[prefix+'Normal']={value:pairs[2*i+1]};
     });
@@ -132,13 +159,14 @@ export function terrainMaterial() {
       .replace('#include <color_fragment>','')
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor=mix(clamp(relief.a,.45,1.),.96,snowCover);')
       .replace('#include <opaque_fragment>',`
-        outgoingLight += reflectedLight.indirectDiffuse * (.37*cover);
+        outgoingLight += reflectedLight.indirectDiffuse * (.43*cover);
         #include <opaque_fragment>
       `)
       .replace('#include <normal_fragment_maps>',`
         vec3 N = relief.rgb*2.-1.;
         N.xy *= 1.-snowCover*.52;
-        normal = normalize(tbn*N);
+        vec3 wallNormal=mat3(viewMatrix)*stoneDetail.xyz;
+        normal = normalize(mix(tbn*N,wallNormal,cliff*(1.-track)*(1.-snowCover)));
       `);
   };
   material.addEventListener('dispose',()=>textures.forEach(texture=>texture.dispose()));

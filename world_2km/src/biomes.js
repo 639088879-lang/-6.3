@@ -1,6 +1,6 @@
-import { LANDMARKS, MAIN_ROAD, MOUNTAIN_ROAD, REGION_DEFINITIONS, REGION_PALETTE, SPAWN } from './config.js?v=20261228-10';
-import { clamp, distanceToPolyline, fbm, smoothstep } from './noise.js?v=20261228-10';
-import { sampleTerrainHeight, waterInfo, waterNearby } from './height.js?v=20261228-10';
+import { LANDMARKS, MAIN_ROAD, MOUNTAIN_ROAD, REGION_DEFINITIONS, REGION_PALETTE, SPAWN, WATER_PATH } from './config.js?v=20261228-11';
+import { clamp, distanceToPolyline, fbm, smoothstep } from './noise.js?v=20261228-11';
+import { sampleTerrainHeight, waterInfo, waterNearby } from './height.js?v=20261228-11';
 export { waterInfo, waterNearby };
 
 // The western trail branches from MAIN_ROAD[3] and reaches both large fields.
@@ -20,10 +20,9 @@ export function roadDistance(x, z, radius = 4) {
 
 // A rounded, warped signed distance replaces hard rectangular membership.
 // Work in world metres so vegetation and both sides of a tile agree.
-const zones = REGION_DEFINITIONS.map(({ id, rect: [l, r, n, s] }) => ({
-  id, x: (l + r) / 2, z: (n + s) / 2, rx: (r - l) / 2, rz: (s - n) / 2,
+const fields = REGION_DEFINITIONS.map(({ rect: [l, r, n, s] }) => ({
+  x: (l + r) / 2, z: (n + s) / 2, rx: (r - l) / 2, rz: (s - n) / 2,
 }));
-const fields = zones.filter(zone => zone.id === 'wheat');
 
 function warp(x, z) {
   return {
@@ -47,10 +46,15 @@ function gradeAt(x,z) {
 }
 
 function fieldSuitability(x,z,point) {
-  const margin = Math.max(inside(fields[0],point),inside(fields[1],point)) + 17;
-  if (margin <= -16 || waterNearby(x,z,5)) return 0;
-  return smoothstep(-16,16,margin) * smoothstep(-298,-270,z) * (1-smoothstep(593,618,z)) * (1-smoothstep(.175,.25,gradeAt(x,z)))
-    * (1-smoothstep(78,93,sampleTerrainHeight(x,z)));
+  // Clip the northern lobe against the real bank, including bends. The
+  // east-side guard prevents any isolated patches across the channel.
+  if (x>245 || x< -980 || z< -269 || z>567) return 0;
+  const bank = x> -90 && z<0 ? distanceToPolyline(x,z,WATER_PATH,210) : null;
+  const north = bank && x>=bank.x ? -Infinity : inside(fields[1],point);
+  const margin = Math.max(inside(fields[0],point),north) + 14;
+  if (margin<=-15 || waterNearby(x,z,1.4)) return 0;
+  return smoothstep(-15,15,margin)*smoothstep(-269,-241,z)*(1-smoothstep(547,567,z))
+    * (1-smoothstep(.08,.12,gradeAt(x,z))) * (1-smoothstep(58,66,sampleTerrainHeight(x,z)));
 }
 
 function landmarkWeight(x,z) {
@@ -67,36 +71,26 @@ export function wheatWeight(x,z) {
   return fieldSuitability(x,z,warp(x,z)) * (1-landmarkWeight(x,z));
 }
 
-const stands = zones.filter(zone => zone.id === 'deciduous');
-const bamboo = zones.find(zone => zone.id === 'bamboo');
-const orchard = zones.find(zone => zone.id === 'orchard');
-const meadow = zones.find(zone => zone.id === 'meadow');
-
+// Continuous stand weights are also the ground litter and planting masks.
+// Keep the open valley below the wooded shoulders, with fingers of birch
+// reaching down along the switchbacks and bare breaks on the steepest faces.
 export function surfaceLayers(x, z) {
-  const point = warp(x, z);
-  const layers = {};
-  let remaining = 1;
-  function cover(id,weight) {
-    if (weight>0 && remaining>0) layers[id]=weight*remaining;
-    remaining *= 1-weight;
-  }
-  cover('ancient',landmarkWeight(x,z));
-  cover('wheat',fieldSuitability(x,z,point));
-  const eastBank = 262 + 95*smoothstep(255,515,z);
-  const grove = Math.min(inside(bamboo,point),x-eastBank);
-  cover('bamboo',smoothstep(-30,30,grove));
-  const along = distanceToPolyline(x,z,MOUNTAIN_ROAD,128).distance;
-  const shade = 1-smoothstep(48,102,along + .31*(point.x-x));
-  const foot = inside(orchard,point);
-  if (foot>-38) cover('orchard',smoothstep(-38,38,foot)*(1-smoothstep(.24,.37,gradeAt(x,z)))*(1-shade));
-  const flank = Math.max(...stands.map(zone=>inside(zone,point)));
-  const hillside = smoothstep(-42,42,flank+17.9)*smoothstep(66,96,sampleTerrainHeight(x,z));
-  cover('deciduous',Math.max(shade,hillside)*(1-smoothstep(-23,0,grove)));
-  const rim = smoothstep(730,945,Math.max(Math.abs(point.x),Math.abs(point.z)));
-  const opening = smoothstep(.33,.56,fbm(x*.005,z*.005,3)-.15*rim);
-  cover('meadow',Math.max(smoothstep(-54,54,inside(meadow,point)),opening));
-  if (remaining>0) layers.mountain=remaining;
-  return layers;
+  const point=warp(x,z);
+  const ancient=landmarkWeight(x,z);
+  const wheat=fieldSuitability(x,z,point)*(1-ancient);
+  const height=sampleTerrainHeight(x,z);
+  const along=distanceToPolyline(x,z,MOUNTAIN_ROAD,132).distance;
+  const shade=1-smoothstep(31,83,along+.26*(point.x-x));
+  const stand=fbm(.0055*point.x,.006*point.z,3);
+  const ledge=gradeAt(x,z);
+  const room=(1-ancient-wheat)*(1-smoothstep(.56,.98,ledge));
+  const upland=smoothstep(85,137,height+48*(stand-.5));
+  const conifer=room*upland*smoothstep(.22,.46,stand)*(1-shade);
+  const slope=smoothstep(53,87,height+13*(stand-.5))*(1-smoothstep(129,167,height));
+  const deciduous=(room-conifer)*Math.max(shade,slope*smoothstep(.28,.54,stand));
+  const open=Math.max(0,1-ancient-wheat-conifer-deciduous);
+  const meadow=open*(1-smoothstep(69,121,height+58*(stand-.54)))*(1-smoothstep(.36,.72,ledge));
+  return {ancient,wheat,conifer,deciduous,meadow,mountain:open-meadow};
 }
 
 export function regionAt(x, z) {
@@ -125,8 +119,8 @@ export function surfaceColor(x, z) {
     const value = water ? ((REGION_PALETTE.waterbed >> shift) & 255) / 255 : soil;
     return clamp(value + variation, 0, 1);
   });
-  const shade = (layers.deciduous || 0) + (layers.bamboo || 0) + (layers.orchard || 0) + (layers.ancient || 0);
-  return { color, shade: water ? 0 : shade, grove: layers.bamboo || 0, water: water ? 1 : 0, wheat: water ? 0 : layers.wheat || 0, meadow: water ? 0 : layers.meadow || 0 };
+  const shade = layers.deciduous + layers.conifer + layers.ancient;
+  return { color, shade: water ? 0 : shade, conifer: layers.conifer, water: water ? 1 : 0, wheat: water ? 0 : layers.wheat || 0, meadow: water ? 0 : layers.meadow || 0 };
 }
 
 export function coverageSummary(sampleStep = 10) {
