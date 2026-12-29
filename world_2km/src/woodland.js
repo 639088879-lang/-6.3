@@ -1,18 +1,18 @@
 import * as T from '../../staging_inspect/assets/three-DXfBzlfD.js';
-import { CHUNK_SIZE, HALF_WORLD, GRID_SIZE, LANDMARKS, VEGETATION, WATER_NODES, SPAWN } from './config.js?v=20261228-12';
-import { regionAt, roadDistance, waterNearby, surfaceLayers } from './biomes.js?v=20261228-12';
-import { hash2, valueNoise, smoothstep } from './noise.js?v=20261228-12';
-import { sampleTerrainHeight } from './height.js?v=20261228-12';
-import { rootPlane } from './wheat.js?v=20261228-12';
-import { meadowGeometry } from './woodland-geometry.js?v=20261228-12';
-import { woodlandMaterials } from './woodland-material.js?v=20261228-12';
+import { CHUNK_SIZE, HALF_WORLD, GRID_SIZE, LANDMARKS, VEGETATION, WATER_NODES, SPAWN } from './config.js?v=20261228-13';
+import { regionAt, roadDistance, waterNearby, surfaceLayers } from './biomes.js?v=20261228-13';
+import { hash2, valueNoise, smoothstep } from './noise.js?v=20261228-13';
+import { sampleTerrainHeight } from './height.js?v=20261228-13';
+import { rootPlane } from './wheat.js?v=20261228-13';
+import { meadowGeometry } from './woodland-geometry.js?v=20261228-13';
+import { woodlandMaterials } from './woodland-material.js?v=20261228-13';
 
-import { clearFoot, rockGeometry, rockMaterial, rockSeeds } from './rocks.js?v=20261228-12';
-import { treeMaterial, canopyTint, prepareBroadleaf } from './tree-assets.js?v=20261228-12';
-import { treePlacement, rootSink, trunkCircles, slide } from './tree-placement.js?v=20261228-12';
+import { clearFoot, rockGeometry, rockMaterial, rockSeeds } from './rocks.js?v=20261228-13';
+import { treeMaterial, canopyTint, prepareBroadleaf } from './tree-assets.js?v=20261228-13';
+import { treePlacement, rootSink, trunkCircles, slide } from './tree-placement.js?v=20261228-13';
 
 // Reserve a window around each spreading tree, even across tile boundaries.
-// The bridge approach is measured from the existing future crossing.
+// The bridge approach is measured from the crossing.
 const solitary=[
   [-10,610],[-37,471],[-69,296],[-222,-18],[-501,-290],
   [168,680],[478,384],[733,-60],[WATER_NODES.bridge[0]-6,WATER_NODES.bridge[1]+16],
@@ -259,10 +259,7 @@ export class Woodland {
         plane.set((sampleTerrainHeight(px+1,pz)-sampleTerrainHeight(px-1,pz))*.5,y,
           (sampleTerrainHeight(px,pz+1)-sampleTerrainHeight(px,pz-1))*.5);
         const seed=hash2(pz,px);
-        if (i===1 || (!i && seed>.52)) {
-          const bush=this.assets.request('shrubCrown',this.decorate,tile);
-          if (bush) modelBatch(bush,2,floorMatrix(px,pz,theta,.32+seed*.26,.19+seed*.15,-.19),leaf,1);
-        } else tuft(px,pz,Number(d>near),seed<.34 && d<near,.75+.6*seed);
+        if (seed<.65) tuft(px,pz,0,false,.34+.35*seed);
       }
     }
 
@@ -300,9 +297,10 @@ export class Woodland {
         entry.refs++;
       }
       mesh.castShadow=preset.shadow>0 && (key==='cliff' ||
-        (entry!=null && entry.key!=='litter' && entry.key!=='shrubCrown' && lod<3));
+        (entry!=null && entry.key!=='litter' && lod<3));
       if (material.userData.depth) mesh.customDepthMaterial=material.userData.depth;
       mesh.receiveShadow=preset.shadow>0;
+      if (lod>=2 || key==='cliff' || key==='moss') mesh.layers.enable(1);
       items.forEach(({matrix,tint},i)=>{
         mesh.setMatrixAt(i,matrix);
         mesh.setColorAt(i,color.setRGB(...tint));

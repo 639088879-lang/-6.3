@@ -1,6 +1,7 @@
-import { LANDMARKS, MAIN_ROAD, MOUNTAIN_ROAD, REGION_DEFINITIONS, REGION_PALETTE, SPAWN, WATER_PATH } from './config.js?v=20261228-12';
-import { clamp, distanceToPolyline, fbm, smoothstep } from './noise.js?v=20261228-12';
-import { sampleTerrainHeight, waterInfo, waterNearby } from './height.js?v=20261228-12';
+import { BRIDGE_ROAD } from './hydrology.js?v=20261228-13';
+import { LANDMARKS, MAIN_ROAD, MOUNTAIN_ROAD, REGION_DEFINITIONS, REGION_PALETTE, SPAWN, WATER_PATH } from './config.js?v=20261228-13';
+import { clamp, distanceToPolyline, fbm, smoothstep } from './noise.js?v=20261228-13';
+import { sampleTerrainHeight, waterInfo, waterNearby } from './height.js?v=20261228-13';
 export { waterInfo, waterNearby };
 
 // The western trail branches from MAIN_ROAD[3] and reaches both large fields.
@@ -9,7 +10,7 @@ export const FIELD_ROAD = [
   MAIN_ROAD[3], [-122, 362], [-177, 351], [-234, 352], [-315, 370],
   [-373, 377], [-451, 374], [-507, 362], [-577, 354], [-715, 370], [-810, 408],
 ];
-export const roads = [MAIN_ROAD, MOUNTAIN_ROAD, FIELD_ROAD];
+export const roads = [MAIN_ROAD, MOUNTAIN_ROAD, FIELD_ROAD, BRIDGE_ROAD];
 export const PATH_RADIUS = 1.02;
 
 export function roadDistance(x, z, radius = 4) {

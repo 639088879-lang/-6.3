@@ -1,34 +1,35 @@
-# 青野 2 km 交接 · 20261228-12
+# 青野·漫游 2 km 交接 · 20261228-13
 
 ## 1. 当前总目标与验收标准
 
-在既有写实麦田和四季系统上实现双视角旅人、清晰冷杉、真实树皮、稀疏大岩与林下侧分，完成语法、冒烟测试及 main 推送，设备预算为 iPad Pro 2025 Safari 横屏 60 fps 和入门电脑低档至少 30 fps。
+保留现有麦田、双视角和季节光照，完成林下清理与阔叶树冠透光调整，打通山泉、瀑布、深洞、浅溪、青石拱桥与湖岸，要求语法及冒烟测试通过、推送 main，设备目标为 iPad Pro 2025 横屏 Safari 稳定 60 fps、入门电脑低档至少 30 fps。
 
 ## 2. 已完成改动清单
 
-前一版 `85d99d0` 的山野骨架已完成。下列路径除根入口和进度外均相对于 `world_2km/`。
+从 `9e05201` 续接。根目录更新 `index.html`、`README.md`、`PROGRESS.md`、`HANDOFF.md`。以下均相对 `world_2km/`。
 
-- `src/controls.js` 的 installControls、`src/main.js` 的 perspective、move、setCameraFromState 及 `index.html`、`styles.css` 接入 V 键和多指切换。新增 `src/traveler.js` 的 Traveler、`src/follow-camera.js` 的 FollowCamera 和 safeDistance。第三人称独立步行与奔跑速度。默认第一人称。
-- `src/woodland.js` 的 obstacles 复用跨块碰撞数据，seeds 和 build 按生境权重植树、分档渲染。配套 `src/biomes.js` 的 surfaceLayers、`src/tree-placement.js` 的 treePlacement、`src/config.js` 的 VEGETATION、`src/rocks.js` 的 rockSeeds、`src/height.js` 的 streamBank。
-- `tools/pack-models.mjs`、`tools/bake-crowns.mjs` 生成 `assets/models/silver-fir.glb` 和 `assets/models/silver-fir-crown.glb`。三向六段交叉片与四层俯视投影分开烘焙。树皮及冷杉覆盖率见 `src/tree-assets.js` 的 treeMaterial、coverage。
-- `src/brush-contact.js` 的 brushContact 在 `src/tree-assets.js` 与 `src/woodland-material.js` 中复用 `src/streaming.js` 传入的麦田轨迹。
-- 根 `index.html` 和世界入口、模块查询串更新。仅版本变化的模块包括 `src/ground-material.js`、`src/model-loader.js`、`src/terrain.js`、`src/wheat-material.js`、`src/wheat.js`。
-- `travel-test.mjs`、`smoke-test.mjs` 增加回归验证。`README.md`、`assets/SOURCES.md` 与根 `PROGRESS.md` 已更新。
+- `src/config.js`、`src/woodland.js` 的 build、`src/tree-assets.js` 的 prepareBroadleaf、coverage、treeMaterial 和 `tools/bake-crowns.mjs` 的 project 去除灌木加载、烘焙和实例，调整阔叶遮罩与亮度。删除 `assets/models/woodland-shrub.glb`，重烘 `assets/models/black-poplar-crown.glb` 与 `assets/models/hong-kong-orchid-tree-crown.glb`。
+- `src/hydrology.js` 的 riverAt、waterLevel、basinHeight、bridgeDeck、cavePoint 和 gorgeRocks 提供共用水位、断面与路径。`src/height.js` 的 terrainNode 接入河床，`src/biomes.js` 增加 BRIDGE_ROAD，`src/streaming.js` 的 channelTiles 保留河道细分。`src/terrain.js` 和 `src/ground-material.js` 用 bank 属性混合河床、湿度、洞内遮蔽与岸霜。
+- `src/water-contact.js` 的 constrainWalk、floorHeight、ceilingHeight、cameraFloor、waterLanding 处理深水、桥、码头、洞壁及岩石。`src/main.js` 的 move、groundAt、setCameraFromState、toggleCreative 接入接触逻辑。`src/follow-camera.js` 的 safeDistance 额外传递镜头采样高度。
+- `src/riparian-mesh.js` 的 Surface 和 `src/river-landmarks.js` 的 landmarks 构建券石、桥面、木栈道、双层裂隙岩洞和岩块。`src/bank-life.js` 的 BankLife 更新水边实例。`src/waterfall.js` 的 cascade 构建六股落水、泡沫飞沫与裂隙体积光。
+- `src/water-surface.js` 的 waterSheets、waterMaterial 和 `src/watershed.js` 的 Watershed、mirrorView 处理透射、折射、波纹、环境与平面反射、四季参数和释放。`src/atmosphere.js` 抽出 skyLight 供天空和水面共享。`src/main.js` 的 frame 逐帧按实际质量调度，`src/config.js` 仅高档开启动态反射。
+- `index.html`、`styles.css` 更新图例。仅模块查询版本变动的文件有 `src/brush-contact.js`、`src/controls.js`、`src/model-loader.js`、`src/rocks.js`、`src/traveler.js`、`src/tree-placement.js`、`src/wheat-material.js`、`src/wheat.js` 和 `src/woodland-material.js`。更新 `README.md`、`assets/SOURCES.md`，新增 `water-test.mjs` 并接入 `smoke-test.mjs`。
 
 ## 3. 已运行验证与真实结果
 
-- `node --check` 逐文件验证 34 个 JS/MJS 通过。`node world_2km/travel-test.mjs` 与 `npm run smoke` 通过。400 个区块、819,200 个碰撞三角面和原麦田预算均通过。岩块 289 个，较原先 8,480 个减少约 96.6%。
-- `node /tmp/check-travel.mjs` 和 `python3 /tmp/world-link.py` 在本次环境离线编译链接 90 组程序通过。临时工具不随仓库发布。最初旅人法线阶段出现 `error: 'joint' undeclared`，已把矩阵声明移至 main 开头并复测通过。当前无已知测试失败。
-- 按要求跳过 headless 截图，未实测真机画面与设备帧率。
+- `node world_2km/tools/bake-crowns.mjs` 完成。起初洋紫荆侧投影高阈值覆盖率仅 58 格，回调裁剪深度后原下限 60 格通过。冷杉文件与上一版一致。
+- `find world_2km -type f \( -name '*.js' -o -name '*.mjs' \) -print0 | xargs -0 -n1 node --check` 的 43 个文件及 `npm run smoke` 通过。水路实网格采样 5,059 点、双视角洞内通行、三处天窗、双向步行过桥、最大坡度 7.56%、涉水与限深、镜面裁剪和资源释放通过。400 个区块和 819,200 个碰撞三角面检查通过。
+- 岸线 144 米，低档近岸 296 个麦簇，三档麦田面数 308,984 / 403,110 / 540,122。全图原林地大岩布点 294 处，水系专用岩体另计。
+- `node /tmp/check-water.mjs` 和 `python3 /tmp/world-link.py` 在本机离线编译链接 108 组程序通过。中间出现的「mist redeclared」和「vColor undeclared」已通过变量改名和预初始化实例色解决。临时验证工具不随仓库提交。已跳过 headless 截图，无已知失败的代码测试。
 
 ## 4. 未完成事项与下一步第一条指令
 
-1. `git status --short --branch && git log -1 --oneline` 核对 20261228-12 对应 main 提交，勿重复改造麦田或回滚冷杉。
-2. 如具备真机，运行 `npm run dev` 后在 iPad Safari 横屏检查摇杆、右滑与第三指切换、树后镜头回缩、低枝侧分和阴影。入门电脑用 `?quality=low`。
-3. 记录帧率与在屏网格。重点看冷杉林 (453, 904)、盘山路 (636, 81) 和麦田 (−315, 370)。有实测证据再调整预算。
+1. `git status --short --branch && git log -1 --format='%h %s'` 核对本地和远端 main。若此前推送受阻，先检查分支差异再正常推送，勿强推。
+2. 有目标设备后运行 `npm run dev`，按 `world_2km/README.md` 的坐标检查潭西岸 (241, 255.6) → 水帘 → 洞底 (208, 190)，田边浅溪 (100, −155)、桥 (−110, −390)、码头 (−520, −346) 和远景阔叶。检查一、三人称镜头、日落、月光、岸霜及档位切换。
+3. 分别记录 iPad Safari 横屏和入门电脑低档的帧时间、绘制调用和面数。未取得真机画面或帧率，第四阶段自行车尚未接入。
 
 ## 5. 关键约束与已排雷结论
 
-- 旧 hiker 文件为 HTML，禁止当作 GLB 加载。使用本地单网格和 13 个关节。无专用白桦扫描件，保留原黑杨纹理和独立法线，粗糙度按亮度估算。
-- 不混季，不恢复冷杉弧顶壳、横纹噪点、随机碎石、旧稻穗、竹林或果林。不新增未经确认的道具及地标。不读取或输出环境变量、凭据或密钥。
-- 本地通过离线验证不等于达到真机帧率。完整模型延长视距会增加高档三角面。
+- 麦田沿岸不可整段统一重新挖深，否则 144 米临溪岸线会缩短。保留原麦穗、麦高、交互、第三人称和冷杉，不恢复贴片灌木、旧稻穗、竹林或果林，不增加清单外的道具。不要读取或输出环境变量、密钥、凭据。
+- 旧 waterInfo 表示整条植被避让带。实际水位与涉水限制使用 waterLevel 和 waterDepth。瀑布岩台与下方洞道有两层高度，碰撞必须传入脚底高程。西侧转弯不要补入阻塞通道的巨石。
+- 高档近水复用一张 512 × 320 镜面贴图，通常每三帧更新，平面按最近水位近似。中低档及俯瞰关闭镜面及屏幕折射。模拟渲染调度、离线着色器编译与几何预算均不能证明真机帧率。

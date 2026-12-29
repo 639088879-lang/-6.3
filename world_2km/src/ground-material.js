@@ -1,9 +1,9 @@
-import { sceneLighting } from './atmosphere.js?v=20261228-12';
+import { sceneLighting } from './atmosphere.js?v=20261228-13';
 import * as T from '../../staging_inspect/assets/three-DXfBzlfD.js';
-import { SeasonState } from './season.js?v=20261228-12';
-import { WHEAT } from './config.js?v=20261228-12';
-import { wheatWindGLSL, wheatColorGLSL } from './wheat-material.js?v=20261228-12';
-import { PATH_RADIUS, roads } from './biomes.js?v=20261228-12';
+import { SeasonState } from './season.js?v=20261228-13';
+import { WHEAT } from './config.js?v=20261228-13';
+import { wheatWindGLSL, wheatColorGLSL } from './wheat-material.js?v=20261228-13';
+import { PATH_RADIUS, roads } from './biomes.js?v=20261228-13';
 
 // Store both ends of each segment once. The closest point on the segment
 // gives a continuous distance, including at bends, forks and chunk seams.
@@ -15,6 +15,7 @@ const segments = roads.flatMap(route => route.slice(1).map(([x, z], i) => {
 // All layers use world coordinates on the original terrain triangles.
 const groundShader = `
   varying vec3 vSurface;
+  varying vec2 vBank;
   varying float vMeadow;
   varying vec2 vUnderstory;
   uniform vec4 paths[${segments.length}];
@@ -113,6 +114,14 @@ const surface = `
   float snowCover = snow*(1.-.8*track)*(1.-vSurface.x)*(1.-.6*mineral);
   diffuseColor.rgb = mix(diffuseColor.rgb,vec3(.76,.81,.86)*(.66+1.23*blades),snowCover*.79*(1.-cover));
 
+  float bedCover=vSurface.x*smoothstep(-.86,-.16,vBank.x);
+  float wet=bedCover*smoothstep(-.24,.12,vBank.x);
+  float frost=snow*bedCover*(1.-smoothstep(-.07,.13,vBank.x));
+  vec3 sand=dirt*vec3(1.08,.99,.83)*(.87+.63*broad);
+  diffuseColor.rgb=mix(diffuseColor.rgb,sand*(1.-wet*.37),bedCover*.86);
+  diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.66,.73,.78),frost*.68);
+  diffuseColor.rgb*=1.-vBank.y*.72;
+
   // Each WebP normal map carries its own linear roughness in alpha.
   vec4 relief = mix(texture2D(normalMap,vNormalMapUv),texture2D(dryNormal,dryUv),dry);
   relief = mix(relief,texture2D(leafNormal,leafUv),under);
@@ -121,6 +130,8 @@ const surface = `
   relief = mix(relief,texture2D(soilNormal,trailUv),track);
   relief.xy = mix(relief.xy,vec2(.5)+.28*(relief.xy-.5)+waveSlope,cover);
   relief.a = mix(relief.a,.84,cover);
+  relief=mix(relief,texture2D(soilNormal,trailUv),bedCover*.84);
+  relief.a*=1.-.34*max(wet,vBank.y);
 `;
 
 export const groundMaps = ['leafy_grass','withered_grass','forest_ground_06','mossy_rock','stony_dirt_path','mountain_rock'];
@@ -147,10 +158,10 @@ export function terrainMaterial(season=new SeasonState()) {
       shader.uniforms[prefix+'Map']={value:pairs[2*i]};
       shader.uniforms[prefix+'Normal']={value:pairs[2*i+1]};
     });
-    shader.vertexShader = 'attribute vec3 surface; varying vec3 vSurface; attribute float meadow; varying float vMeadow; attribute vec2 understory; varying vec2 vUnderstory;\n'+
+    shader.vertexShader = 'attribute vec2 bank; varying vec2 vBank; attribute vec3 surface; varying vec3 vSurface; attribute float meadow; varying float vMeadow; attribute vec2 understory; varying vec2 vUnderstory;\n'+
       shader.vertexShader.replace('#include <begin_vertex>',`
         #include <begin_vertex>
-        vSurface=surface;
+        vBank=bank; vSurface=surface;
         vMeadow=meadow;
         vUnderstory=understory;
       `);

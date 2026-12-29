@@ -1,10 +1,11 @@
+import { intersectsChannel } from './hydrology.js?v=20261228-13';
 import * as T from '../../staging_inspect/assets/three-DXfBzlfD.js';
-import { CHUNK_SIZE, GRID_SIZE, HALF_WORLD, TERRAIN_LOD } from './config.js?v=20261228-12';
-export { LocalAssetStreamer } from './model-loader.js?v=20261228-12';
-import { TerrainChunk, buildHorizon } from './terrain.js?v=20261228-12';
-import { Woodland } from './woodland.js?v=20261228-12';
-import { WheatField } from './wheat.js?v=20261228-12';
-import { terrainMaterial } from './ground-material.js?v=20261228-12';
+import { CHUNK_SIZE, GRID_SIZE, HALF_WORLD, TERRAIN_LOD } from './config.js?v=20261228-13';
+export { LocalAssetStreamer } from './model-loader.js?v=20261228-13';
+import { TerrainChunk, buildHorizon } from './terrain.js?v=20261228-13';
+import { Woodland } from './woodland.js?v=20261228-13';
+import { WheatField } from './wheat.js?v=20261228-13';
+import { terrainMaterial } from './ground-material.js?v=20261228-13';
 
 function chunkKey(cx, cz) { return `${cx},${cz}`; }
 function chunkCenter(cx, cz) { return { x: -HALF_WORLD + (cx + .5) * CHUNK_SIZE, z: -HALF_WORLD + (cz + .5) * CHUNK_SIZE }; }
@@ -30,6 +31,10 @@ export class ChunkScheduler {
     this.tiles = Array.from({ length: GRID_SIZE ** 2 }, (_, i) => new TerrainChunk({
       scene, sampler, material: this.material, cx: i % GRID_SIZE, cz: Math.floor(i / GRID_SIZE),
     }));
+    this.channelTiles=this.tiles.filter(({cx,cz})=>{
+      const {x,z}=chunkCenter(cx,cz);
+      return intersectsChannel(x,z);
+    });
     this.loaded = new Map();
     this.queue = [];
     this.overview = false;
@@ -84,6 +89,7 @@ export class ChunkScheduler {
 
     // Unloaded tiles retain only a coarse surface. Swap geometry in place so
     // neither a missing frame nor two overlapping surfaces can be rendered.
+    for (const {cx,cz} of this.channelTiles) levels[cz*GRID_SIZE+cx]=0;
     const level = (x, z) => x < 0 || x >= GRID_SIZE || z < 0 || z >= GRID_SIZE ? 0 : levels[z * GRID_SIZE + x];
     for (const tile of this.tiles) {
       const { cx, cz } = tile;

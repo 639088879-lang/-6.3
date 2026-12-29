@@ -20,6 +20,30 @@ export function applyLighting({renderer,scene,sun,sunOffset,hemi,ambient}, {
   renderer.toneMappingExposure=exposure;
 }
 
+export const skyLight=`
+  vec3 skyLight(vec3 r, vec3 sunDirection) {
+        float mu = dot(r,sunDirection);
+        // Rayleigh and aerosol optical depths with 8 km and 1.2 km
+        // scale heights. Limit air mass at grazing angles on a curved Earth.
+        float altitude = max(cameraPosition.y,0.);
+        vec3 rayleigh = vec3(.046,.109,.265)*exp(-altitude/8000.);
+        float aerosol = .032*exp(-altitude/1200.);
+        vec3 beta = rayleigh+aerosol;
+        float air = inversesqrt(max(0.,r.y)*max(0.,r.y)+.0016);
+        vec3 extinction = exp(-beta*air);
+        float g = .83;
+        float mie = (1.-g*g) / pow(1.+g*g-2.*g*mu,1.5);
+        vec3 phase = (.75*(1.+mu*mu)*rayleigh+mie*aerosol)/beta;
+        vec3 solar = exp(-beta/max(.045,sunDirection.y));
+        float disk = smoothstep(.999975,.999994,mu);
+        vec3 sky = solar*(2.82*phase*(1.-extinction)+18.*disk*extinction);
+        float aureole=pow(max(mu,0.),96.);
+        sky+=vec3(1.,.74,.49)*aureole*solar*.24;
+        sky = mix(vec3(.68,.87,1.04),sky,smoothstep(-.04,.32,r.y));
+    return sky;
+  }
+`;
+
 // Single-scattering daylight approximation. The same world-space sun
 // direction is used for the sky and for the PBR directional light.
 export function daylight(sun) {
@@ -39,28 +63,12 @@ export function daylight(sun) {
         gl_Position = vec4(position.xy,1.,1.);
       }`,
     fragmentShader:`
+      ${skyLight}
       varying vec3 ray;
       uniform vec3 sunDirection, radiance;
       void main() {
         vec3 r = normalize(ray);
-        float mu = dot(r,sunDirection);
-        // Rayleigh and aerosol optical depths with 8 km and 1.2 km
-        // scale heights. Limit air mass at grazing angles on a curved Earth.
-        float altitude = max(cameraPosition.y,0.);
-        vec3 rayleigh = vec3(.046,.109,.265)*exp(-altitude/8000.);
-        float aerosol = .032*exp(-altitude/1200.);
-        vec3 beta = rayleigh+aerosol;
-        float air = inversesqrt(max(0.,r.y)*max(0.,r.y)+.0016);
-        vec3 extinction = exp(-beta*air);
-        float g = .83;
-        float mie = (1.-g*g) / pow(1.+g*g-2.*g*mu,1.5);
-        vec3 phase = (.75*(1.+mu*mu)*rayleigh+mie*aerosol)/beta;
-        vec3 solar = exp(-beta/max(.045,sunDirection.y));
-        float disk = smoothstep(.999975,.999994,mu);
-        vec3 sky = solar*(2.82*phase*(1.-extinction)+18.*disk*extinction);
-        float aureole=pow(max(mu,0.),96.);
-        sky+=vec3(1.,.74,.49)*aureole*solar*.24;
-        sky = mix(vec3(.68,.87,1.04),sky,smoothstep(-.04,.32,r.y));
+        vec3 sky=skyLight(r,sunDirection);
         gl_FragColor = vec4(sky*radiance,1.);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>

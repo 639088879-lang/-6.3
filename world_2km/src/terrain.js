@@ -1,7 +1,8 @@
+import { caveAt, waterLevel } from './hydrology.js?v=20261228-13';
 import * as T from '../../staging_inspect/assets/three-DXfBzlfD.js';
-import { CHUNK_SIZE, GRID_SIZE, HALF_WORLD, TERRAIN_LOD } from './config.js?v=20261228-12';
-import { surfaceColor, roadDistance } from './biomes.js?v=20261228-12';
-import { sampleTerrainHeight } from './height.js?v=20261228-12';
+import { CHUNK_SIZE, GRID_SIZE, HALF_WORLD, TERRAIN_LOD } from './config.js?v=20261228-13';
+import { surfaceColor, roadDistance } from './biomes.js?v=20261228-13';
+import { sampleTerrainHeight } from './height.js?v=20261228-13';
 export { sampleTerrainHeight };
 
 const FINE = TERRAIN_LOD[0].subdivisions;
@@ -24,6 +25,7 @@ class TerrainGeometry {
     this.colors = [];
     this.surface = [];
     this.meadow = [];
+    this.bank = [];
     this.understory = [];
     this.normals = [];
     this.uvs = [];
@@ -40,6 +42,10 @@ class TerrainGeometry {
     const { color, water, wheat, meadow, shade, conifer } = surfaceColor(x, z);
     this.surface.push(water, wheat, Math.max(0, 1 - roadDistance(x, z, 40) / 40));
     this.meadow.push(meadow);
+    const cave=water ? caveAt(x,z) : null;
+    const depth=water ? waterLevel(x,z)-this.positions.at(-2) : -5;
+    const cover=cave && cave.s>0 ? Math.max(0,Math.min(1,cave.width+1-cave.d)) : 0;
+    this.bank.push(Math.max(-5,Math.min(depth,12)),cover);
     this.understory.push(shade,conifer);
     if (meadow > .15) this.hasMeadow = true;
     if (wheat > 0) this.hasWheat = true;
@@ -52,7 +58,7 @@ class TerrainGeometry {
 
   finish() {
     const geometry = new T.k();
-    for (const [key, values, size] of [['position', this.positions, 3], ['normal', this.normals, 3], ['color', this.colors, 3], ['uv', this.uvs, 2], ['surface', this.surface, 3], ['meadow', this.meadow, 1], ['understory', this.understory, 2]]) {
+    for (const [key, values, size] of [['position', this.positions, 3], ['normal', this.normals, 3], ['color', this.colors, 3], ['uv', this.uvs, 2], ['surface', this.surface, 3], ['meadow', this.meadow, 1], ['understory', this.understory, 2], ['bank', this.bank, 2]]) {
       geometry.setAttribute(key, new T.w(new Float32Array(values), size));
     }
     geometry.setIndex(this.indices);

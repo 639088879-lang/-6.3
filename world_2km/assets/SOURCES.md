@@ -14,11 +14,11 @@
 - 冷杉使用仓库 `staging_inspect/assets/cc0/models/trees/fir_tree_a_lod{0,1}.glb`。运行 `node world_2km/tools/pack-models.mjs fir` 可重新生成。加宽中央树干，中景使用原作者第二组针叶枝，远一级保留连通枝簇及简化木质网格。白桦外观沿用黑杨网格及贴图授权，运行时收窄树冠，保留原作树皮独立 UV 和法线，按树皮亮度估算粗糙度，根颈处加深并强化法线。
 - 两处既有百年树继续共用 [Poly Haven Jacaranda Tree](https://polyhaven.com/a/jacaranda_tree) 的 `grove/elder.glb` 和原有三对颜色、法线图。细节档为 155742 / 21577 面。草甸近景草花使用项目自制 `woodland*.webp`。历史版本的投影和手绘麦穗图集不再加载。
 
-## 树冠和林下灌木
+## 树冠
 
-- `models/black-poplar-crown.glb` 和 `models/hong-kong-orchid-tree-crown.glb` 衍生自 PlantCatalog 黑杨和洋紫荆，沿用 [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)。`models/silver-fir-crown.glb` 使用上表冷杉。`models/woodland-shrub.glb` 取自 [Poly Haven Island Tree 01](https://polyhaven.com/a/island_tree_01) 的 `grove/island1.glb`，运行时压低冠高并埋入下部主干。
-- 在仓库根目录运行 `node world_2km/tools/bake-crowns.mjs` 重新生成四套图集。每套取 LOD0 木质、枝和叶的三向侧投影与俯视投影。冷杉侧面只取朝前的枝叶，俯视分四个高度独立投影。春花独立渲染，避免花色烘进全年树冠。颜色图按覆盖率预乘线性反照率后转 sRGB，细节图保存法线和叶片占比，阔叶树及灌木为 512 × 512 WebP，冷杉为 1024 × 1024 WebP。每套分别约 2.67 和 10.67 MiB，含 mipmap。
-- 第一场景与中景树干合用，第二场景包含完整树形，阔叶树和灌木每场景各 38 面。冷杉每场景 44 面，由三向分段交叉面和四层水平枝冠组成。两棵蓝花楹保留其原有层级。
+- `models/black-poplar-crown.glb` 和 `models/hong-kong-orchid-tree-crown.glb` 衍生自 PlantCatalog 黑杨和洋紫荆，沿用 [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)。`models/silver-fir-crown.glb` 使用上表冷杉。
+- 在仓库根目录运行 `node world_2km/tools/bake-crowns.mjs` 重新生成三套图集。每套取 LOD0 木质、枝和叶的三向侧投影与俯视投影。阔叶侧投影剔除较远处的背面叶簇，保留木质枝干。冷杉侧面只取朝前的枝叶，俯视分四个高度独立投影。春花独立渲染，避免花色烘进全年树冠。颜色图按覆盖率预乘线性反照率后转 sRGB，细节图保存法线和叶片占比，阔叶树为 512 × 512 WebP，冷杉为 1024 × 1024 WebP。每套分别约 2.67 和 10.67 MiB，含 mipmap。
+- 第一场景与中景树干合用，第二场景包含完整树形，阔叶树每场景各 38 面。冷杉每场景 44 面，由三向分段交叉面和四层水平枝冠组成。两棵蓝花楹保留其原有层级。
 
 ## 旅人
 
@@ -29,6 +29,10 @@
 [Poly Haven](https://polyhaven.com/license) 的五套 CC0 材质分别为 [Leafy Grass](https://polyhaven.com/a/leafy_grass)、[Withered Grass](https://polyhaven.com/a/withered_grass)、[Forest Ground 06](https://polyhaven.com/a/forest_ground_06)、[Mossy Rock](https://polyhaven.com/a/mossy_rock) 和 [Stony Dirt Path](https://polyhaven.com/a/stony_dirt_path)。`tools/pack-ground.mjs` 核对 2K 来源文件，缩放至 1K 并生成 `ground/` 下的十张 WebP。颜色图使用 sRGB，`-n.webp` 使用线性 OpenGL 法线，透明通道保存粗糙度。
 
 裸岩来自仓库 `staging_inspect/assets/cc0/textures/mountain_rock/` 的漫反射与 OpenGL 法线图。运行 `node world_2km/tools/pack-rock.mjs` 生成 `mountain_rock.webp` 与 `mountain_rock-n.webp`，粗糙度由亮度估算。六套地表纹理约 64 MiB，岩块复用地表的裸岩和苔岩两套贴图。
+
+## 水系
+
+`src/riparian-mesh.js`、`src/river-landmarks.js`、`src/bank-life.js`、`src/waterfall.js`、`src/water-surface.js` 在本地生成洞穴、青石券拱、栈道、砾石、芦苇和水体网格。岩壁、青石和河床复用上述裸岩、苔石及泥土地表扫描图，木栈道使用板材局部纹理坐标生成木纹，复用裸岩图的细微起伏。水纹、泡沫和体积光由着色器计算，无新增外部素材。
 
 ## 解码与释放
 

@@ -30,7 +30,7 @@ export const TERRAIN_LOD = [
 // Each instance contains a whole baked Wheat clump.
 export const QUALITY_PRESETS = {
   high: { id: 'high', wheat: { density: [5.6, 1.48, .29, .05] }, pixelRatioCap: 1.5, chunkRadius: 6, maxChunkLoadsPerFrame: 3, dynamicReflection: true, targetFps: 60 },
-  medium: { id: 'medium', wheat: { density: [4.43, 1.09, .20, .036] }, pixelRatioCap: 1.25, chunkRadius: 5, maxChunkLoadsPerFrame: 3, dynamicReflection: true, targetFps: 45 },
+  medium: { id: 'medium', wheat: { density: [4.43, 1.09, .20, .036] }, pixelRatioCap: 1.25, chunkRadius: 5, maxChunkLoadsPerFrame: 3, dynamicReflection: false, targetFps: 45 },
   low: { id: 'low', wheat: { density: [3.61, .79, .146, .025] }, pixelRatioCap: 1, chunkRadius: 4, maxChunkLoadsPerFrame: 2, dynamicReflection: false, targetFps: 30 },
 };
 
@@ -50,7 +50,7 @@ export const REGION_PALETTE = {
 export const ASSET_MANIFEST = {
   poplar: 'black-poplar', orchid: 'hong-kong-orchid-tree', fir: 'silver-fir',
   poplarCrown: 'black-poplar-crown', orchidCrown: 'hong-kong-orchid-tree-crown', firCrown: 'silver-fir-crown',
-  shrub: '../grove/island1', shrubCrown: 'woodland-shrub', litter: 'red-oak-leaf-litter', wheat: 'wheat',
+  litter: 'red-oak-leaf-litter', wheat: 'wheat',
 };
 
 // Rounded footprints are evaluated after a continuous, metre-scale warp.

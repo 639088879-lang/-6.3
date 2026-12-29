@@ -1,6 +1,6 @@
 // Height, grading and drainage are upstream of all habitat decisions.
-import { CHUNK_SIZE, GRID_SIZE, HALF_WORLD, MAIN_ROAD, MOUNTAIN_ROAD, SPAWN, TERRAIN_LOD, WATER_NODES, WATER_PATH } from './config.js?v=20261228-12';
-import { distanceToPolyline, fbm, lerp, smoothstep } from './noise.js?v=20261228-12';
+import { CHUNK_SIZE, GRID_SIZE, HALF_WORLD, MAIN_ROAD, MOUNTAIN_ROAD, SPAWN, TERRAIN_LOD, WATER_NODES, WATER_PATH } from './config.js?v=20261228-13';
+import { distanceToPolyline, fbm, lerp, smoothstep } from './noise.js?v=20261228-13';
 
 // Keep the established grading corridor independent of the visible footpath.
 export function roadGrading(x, z) {
@@ -9,20 +9,14 @@ export function roadGrading(x, z) {
   return Math.max(1 - smoothstep(3, 7, main.distance), 1 - smoothstep(2.5, 6, mountain.distance));
 }
 
-// Reserve the full banks and floodplain as well as the channel. No water
-// geometry is rendered. The future wet width can be much smaller upstream.
+import { basinHeight, lakeMargin } from './hydrology.js?v=20261228-13';
+
+// Preserve the planting exclusion around the full floodplain.
 const pools = [
   [WATER_NODES.spring, 41, 4], [WATER_NODES.waterfall, 59, 8],
   [WATER_NODES.cave, 83, 13], [WATER_NODES.stream, 7, 2.4],
   [WATER_NODES.bridge, 8, 3],
 ];
-
-function lakeMargin(x, z) {
-  const [lx,lz] = WATER_NODES.lake;
-  const r = Math.hypot((x-lx)/480, (z-lz+79)/305);
-  if (r > 1.65) return (1-r)*305;
-  return (1-r)*305 + 42*(fbm(x*.005+12,z*.006,3)-.5) + 10*Math.sin(x*.024+z*.019);
-}
 
 // Bed elevations at successive WATER_PATH knots from the shallow channel
 // through the bridge approach. The cave and the lake keep their own cuts.
@@ -113,7 +107,8 @@ function terrainNode(x, z) {
     - road * .12 - (bed?.depth ?? 0) - 26 * drop;
   const clearing = smoothstep(36, 93, Math.hypot(x - SPAWN.x, z - SPAWN.z));
   const channel=bed?.grade ? lerp(surface,bed.bed,bed.grade) : surface;
-  return lerp(lerp(243, channel, clearing), mountains, rim*(1-shore));
+  const y=lerp(lerp(243, channel, clearing), mountains, rim*(1-shore));
+  return bed ? basinHeight(x,z,y,bed.lake) : y;
 }
 
 function nodeHeight(ix, iz) {

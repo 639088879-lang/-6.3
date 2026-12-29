@@ -9,7 +9,6 @@ import * as T from '../../staging_inspect/assets/three-DXfBzlfD.js';
 import { LocalAssetStreamer } from '../src/model-loader.js';
 import { ASSET_MANIFEST } from '../src/config.js';
 
-// Project the existing low-forked island tree as a dense, spreading shrub.
 const assets = new LocalAssetStreamer({
   read: async url => new Uint8Array(await readFile(url)).buffer,
   decoder: draco.createDecoderModule,
@@ -57,7 +56,7 @@ function project(parts, view, width, height, size, fir, layer=0) {
         if (fir && top && Math.floor(Math.max(0,z)*4/height)!==layer) continue;
         // Keep the camera-facing sprays. Including the entire back half of
         // the crown in each of three projections closes the gaps between tiers.
-        if (fir && !top && part==='leaf' && z<-.10) continue;
+        if (!top && part==='leaf' && z<(fir ? -.10 : -.215*width)) continue;
         const tx=w*a.u+u*b.u+v*d.u, ty=w*a.v+u*b.v+v*d.v;
         const j=4*(Math.floor((ty-Math.floor(ty))*info.height)*info.width+Math.floor((tx-Math.floor(tx))*info.width));
         if (data[j+3]<255*material.alphaTest) continue;
@@ -173,4 +172,3 @@ async function bake(key,width,height,base,cap) {
 await bake('poplar',13,24.7,8,15);
 await bake('orchid',6.2,5.1,2,3);
 await bake('fir',6.85,8.9,.72,2.3);
-await bake('shrub',5.1,4.4,.65,2.4);

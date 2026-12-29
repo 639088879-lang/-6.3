@@ -18,7 +18,7 @@ p { margin: 0; color: #c1cbd0; line-height: 1.5; }
 .legend { display: flex; flex-wrap: wrap; gap: 8px 14px; max-width: 760px; padding: 12px 14px; border-radius: 12px; background: rgba(5, 15, 23, .66); color: #d9e2df; font-size: 12px; backdrop-filter: blur(10px); }
 .legend span { display: inline-flex; align-items: center; gap: 6px; }
 .swatch { width: 10px; height: 10px; border-radius: 50%; display: inline-block; }
-.wheat { background: #d8a849; }.meadow { background: #86a95c; }.conifer { background: #40593c; }.deciduous { background: #ac7946; }.water { background: #756f5b; }
+.wheat { background: #d8a849; }.meadow { background: #86a95c; }.conifer { background: #40593c; }.deciduous { background: #ac7946; }.water { background: #547e84; }
 .help { align-self: flex-end; color: rgba(230, 239, 237, .72); font-size: 12px; text-align: right; text-shadow: 0 2px 12px #000; }
 .touch-controls { display: none; position: fixed; inset: 0; z-index: 20; pointer-events: none; padding: max(16px, env(safe-area-inset-top)) max(18px, env(safe-area-inset-right)) max(18px, env(safe-area-inset-bottom)) max(18px, env(safe-area-inset-left)); touch-action: none; }
 .touch-device .touch-controls { display: block; }

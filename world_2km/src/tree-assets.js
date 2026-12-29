@@ -1,6 +1,6 @@
-import { brushContact } from './brush-contact.js?v=20261228-12';
+import { brushContact } from './brush-contact.js?v=20261228-13';
 import * as T from '../../staging_inspect/assets/three-DXfBzlfD.js';
-import { sceneLighting } from './atmosphere.js?v=20261228-12';
+import { sceneLighting } from './atmosphere.js?v=20261228-13';
 
 // Multipliers are applied to scanned leaf luminance in linear colour space.
 const autumn = [
@@ -45,7 +45,7 @@ function fillLeaves(geometry,scale) {
 export function prepareBroadleaf(entry) {
   if (entry.branches) return;
   const {levels,key}=entry;
-  fillLeaves(levels[1].find(item=>item.part==='leaf').geometry,1.21);
+  fillLeaves(levels[1].find(item=>item.part==='leaf').geometry,1.065);
   const wood=levels[1].find(item=>item.part==='wood');
   const limit={poplar:9,orchid:3.5}[key];
   const p=wood.geometry.attributes.position, ids=wood.geometry.index.array;
@@ -83,14 +83,27 @@ export const seasonalLeaves = `
 // Bound the atlas footprint before neighbouring views start bleeding together.
 // The depth pass uses the same gradients and cutoffs as the colour pass.
 function coverage(shader,crown,fill,fadeLeaves,fir) {
-  // Real leaves thin gradually over the lit, full-coverage proxy before the
+  // Fade oblique projections instead of stacking three opaque side views
+  // and the overhead view. Use the same observer for colour and shadow.
+  if (crown && !fir) {
+    shader.vertexShader='varying float aspectWeight;\n'+shader.vertexShader
+      .replace('#include <begin_vertex>',`
+        #include <begin_vertex>
+        vec3 eye=crownView.w>0. ? normalize(crownView.xyz-instanceMatrix[3].xyz) : vec3(0.,1.,0.);
+        float face=abs(dot(eye,normalize(mat3(instanceMatrix)*normal)));
+        aspectWeight=smoothstep(.16,.90,face);
+      `);
+    if (!fill) shader.vertexShader='uniform vec4 crownView;\n'+shader.vertexShader;
+    shader.fragmentShader='uniform sampler2D twigMask; varying float aspectWeight;\n'+shader.fragmentShader;
+  }
+  // Real leaves thin gradually over the lit proxy before the
   // final switch. The same mask is used for the depth and colour passes.
   if (fadeLeaves) {
     shader.vertexShader='uniform vec4 crownView; uniform bool crownReady; varying float meshFade;\n'+shader.vertexShader
       .replace('#include <begin_vertex>',`
         #include <begin_vertex>
         float d=distance(instanceMatrix[3].xyz,crownView.xyz);
-        meshFade=crownReady ? smoothstep(${fir?'1.82,3.26':'1.55,2.68'},d/max(.1,crownView.w)) : 0.;
+        meshFade=crownReady ? smoothstep(${fir?'1.82,3.26':'1.04,2.32'},d/max(.1,crownView.w)) : 0.;
       `);
     shader.fragmentShader='varying float meshFade;\n'+shader.fragmentShader;
   }
@@ -100,7 +113,7 @@ function coverage(shader,crown,fill,fadeLeaves,fir) {
       .replace('#include <begin_vertex>',`
         #include <begin_vertex>
         float range = distance(instanceMatrix[3].xyz,crownView.xyz);
-        crownFill = crownView.w>0. ? smoothstep(${fir?'1.32,2.07':'.65,1.10'},range/crownView.w) : 1.;
+        crownFill = crownView.w>0. ? smoothstep(${fir?'1.32,2.07':'.82,1.58'},range/crownView.w) : 1.;
       `);
     shader.fragmentShader='varying float crownFill;\n'+shader.fragmentShader;
   }
@@ -108,19 +121,25 @@ function coverage(shader,crown,fill,fadeLeaves,fir) {
     vec2 dx=dFdx(vMapUv), dy=dFdy(vMapUv);
     float footprint=max(length(dx),length(dy));
     ${crown ? `
-      float scale=min(${fir?'.68,.006': '1.,.019'}/max(.00001,footprint));
+      float scale=min(${fir?'.68,.006': '.76,.0095'}/max(.00001,footprint));
       dx*=scale; dy*=scale;
       diffuseColor*=textureGrad(map,vMapUv,dx,dy);
       diffuseColor.rgb/=max(diffuseColor.a,.12);
-    ` : fir ? 'diffuseColor*=textureGrad(map,vMapUv,dx*.76,dy*.76);' : '#include <map_fragment>'}
+    ` : fir ? 'diffuseColor*=textureGrad(map,vMapUv,dx*.76,dy*.76);' : 'diffuseColor*=textureGrad(map,vMapUv,dx*.83,dy*.83);'}
   `).replace('#include <alphatest_fragment>',`
-    float cutoff=mix(alphaTest,.17,smoothstep(.003,.045,footprint));
-    ${fir ? 'cutoff=mix(alphaTest,.245,smoothstep(.008,.05,footprint));' : ''}
+    float cutoff=mix(alphaTest,${fir ? '.245' : '.39'},smoothstep(.008,.05,footprint));
     // Keep gaps between twigs when several views overlap at coarse mips.
     ${crown ? `
       vec2 texel=floor(vMapUv*512.);
       float opening=fract(52.982*fract(dot(texel,vec2(.06711,.00584))));
-      cutoff+=${fir?'.067':'.125'}*opening*smoothstep(.004,.024,footprint);
+      ${fir ? 'cutoff+=.067*opening*smoothstep(.004,.024,footprint);' : `
+        vec4 detail=textureGrad(twigMask,vMapUv,dx,dy);
+        float foliageAlpha=max(0.,(detail.a*255.-128.)/127.);
+        float twig=diffuseColor.a-foliageAlpha;
+        float leafCut=cutoff+.19*opening+.52*(1.-aspectWeight);
+        cutoff=mix(leafCut,.115,smoothstep(.035,.18,twig));
+        if (twig<.045 && opening>aspectWeight*.85+.14) discard;
+      `}
     ` : ''}
     if (diffuseColor.a<cutoff) discard;
     ${fadeLeaves ? `
@@ -137,7 +156,9 @@ function coverage(shader,crown,fill,fadeLeaves,fir) {
 }
 
 const crownSurface=`
-  vec4 detail=textureGrad(normalMap,vMapUv,dx,dy);
+  #ifdef FIR_PROXY
+    vec4 detail=textureGrad(normalMap,vMapUv,dx,dy);
+  #endif
   float leafy=clamp((detail.a*255.-128.)/(127.*diffuseColor.a),0.,1.);
   vec3 up=mat3(viewMatrix)*vec3(0.,1.,0.);
   vec3 relief=detail.xyz*2.-1.;
@@ -153,12 +174,12 @@ export function treeMaterial(material,part,key,uniforms) {
   const crown=fill || part==='crown';
   const fadeLeaves=leaves && key!=='elder';
   if (fadeLeaves) material.userData.crownReady={value:false};
-  const shrub=key==='shrubCrown';
-  const flexible=leaves || shrub || part==='limb' || part==='flower' || part==='stalk' || (fir && part==='wood');
+  if (!fir && (fadeLeaves || crown)) material.alphaTest=crown ? .325 : .35;
+  const flexible=leaves || part==='limb' || part==='flower' || part==='stalk' || (fir && part==='wood');
   const moving=flexible || crown;
   material.roughness=leaves || crown ? .82 : .91;
   material.normalScale.setScalar(leaves?.32:.7);
-  material.customProgramCacheKey=()=> 'natural-'+part+'-'+fir+'-'+fadeLeaves+'-'+shrub;
+  material.customProgramCacheKey=()=> 'natural-'+part+'-'+fir+'-'+fadeLeaves;
   const sway = `
     #include <begin_vertex>
     vec2 root = instanceMatrix[3].xz;
@@ -167,12 +188,12 @@ export function treeMaterial(material,part,key,uniforms) {
   `;
   function wind(shader) {
     shader.uniforms.breeze=uniforms.breeze;
-    if (fill || fadeLeaves) shader.uniforms.crownView=uniforms.crownView;
+    if (fill || fadeLeaves || (crown && !fir)) shader.uniforms.crownView=uniforms.crownView;
+    if (crown && !fir) shader.uniforms.twigMask={value:material.normalMap};
     if (fadeLeaves) shader.uniforms.crownReady=material.userData.crownReady;
     shader.vertexShader=shader.vertexShader.replace('#include <begin_vertex>',sway);
     if (flexible) {
-      const flex=shrub ? '.43*smoothstep(.45,2.3,position.y)' :
-        '.30*smoothstep(.21,.78,length(position.xz)*length(instanceMatrix[0].xz))';
+      const flex='.30*smoothstep(.21,.78,length(position.xz)*length(instanceMatrix[0].xz))';
       brushContact(shader,uniforms,flex);
     }
     shader.vertexShader='uniform float breeze;\n'+shader.vertexShader;
@@ -181,7 +202,7 @@ export function treeMaterial(material,part,key,uniforms) {
   if (moving) {
     const depth = new T.aE({depthPacking:T.aF,map:material.map,alphaTest:material.alphaTest,side:T.X});
     depth.onBeforeCompile=wind;
-    depth.customProgramCacheKey=()=> 'twig-depth-'+part+'-'+fir+'-'+fadeLeaves+'-'+shrub;
+    depth.customProgramCacheKey=()=> 'twig-depth-'+part+'-'+fir+'-'+fadeLeaves;
     material.userData.depth=depth;
     material.addEventListener('dispose',()=>depth.dispose());
   }
@@ -189,6 +210,15 @@ export function treeMaterial(material,part,key,uniforms) {
     sceneLighting(shader);
     Object.assign(shader.uniforms,uniforms);
     if (moving) wind(shader);
+    if (!fir && (fadeLeaves || crown)) {
+      shader.fragmentShader=shader.fragmentShader
+        .replace('float travel = max(0.,vFogDepth-30.);','float travel = max(0.,vFogDepth-19.)*1.12;')
+        .replace('#include <opaque_fragment>',`
+          float haze=smoothstep(32.,190.,length(vViewPosition));
+          outgoingLight=mix(outgoingLight,vec3(dot(outgoingLight,vec3(.25,.65,.1))),.12*haze)*(1.-.085*haze);
+          #include <opaque_fragment>
+        `);
+    }
     if (part==='wood') {
       shader.vertexShader='varying float barkHeight;\n'+shader.vertexShader
         .replace('#include <begin_vertex>','#include <begin_vertex>\n barkHeight=position.y*instanceMatrix[1].y;');

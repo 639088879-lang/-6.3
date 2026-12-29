@@ -1,8 +1,8 @@
 // A single skinned draw, in metres. Local forward is -Z. Cross sections
 // describe the cut of the clothes and blend across elbows, knees and ankles.
 import * as T from '../../staging_inspect/assets/three-DXfBzlfD.js';
-import { sceneLighting } from './atmosphere.js?v=20261228-12';
-import { clamp, smoothstep } from './noise.js?v=20261228-12';
+import { sceneLighting } from './atmosphere.js?v=20261228-13';
+import { clamp, smoothstep } from './noise.js?v=20261228-13';
 
 export const STATURE=1.72;
 const coat=0x555840, canvas=0x707052, cuff=0x383c32, boot=0x4a3328, sole=0x271f1b;

@@ -1,4 +1,6 @@
+import { bridgeLocal, BRIDGE_ROAD } from './src/hydrology.js?v=20261228-13';
 import './travel-test.mjs';
+import './water-test.mjs';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import draco from 'draco3dgltf';
@@ -9,10 +11,10 @@ import { bands } from './src/wheat.js';
 import { slide, treePlacement, rootSink, trunkCircles } from './src/tree-placement.js';
 import * as T from '../staging_inspect/assets/three-DXfBzlfD.js';
 import { CHUNK_COUNT, CHUNK_SIZE, EYE_HEIGHT, GRID_SIZE, HALF_WORLD, LANDMARKS, QUALITY_PRESETS, SPAWN, TERRAIN_LOD, VEGETATION, WATER_NODES, WATER_PATH, WHEAT } from './src/config.js';
-import { sampleTerrainHeight, TerrainSampler } from './src/terrain.js?v=20261228-12';
+import { sampleTerrainHeight, TerrainSampler } from './src/terrain.js?v=20261228-13';
 import { ChunkScheduler, LocalAssetStreamer } from './src/streaming.js';
 import { SeasonState } from './src/season.js';
-import { regionAt, surfaceLayers, coverageSummary, roads, roadDistance, PATH_RADIUS, waterInfo, waterNearby, wheatWeight } from './src/biomes.js?v=20261228-12';
+import { regionAt, surfaceLayers, coverageSummary, roads, roadDistance, PATH_RADIUS, waterInfo, waterNearby, wheatWeight } from './src/biomes.js?v=20261228-13';
 
 const scene = new T.a();
 const sampler = new TerrainSampler();
@@ -76,7 +78,7 @@ const bark=new Map();
 const trianglesByModel={
   poplar:[207341,22036,3537,716], orchid:[103706,15592,2075,349],
   fir:[13310,2278,622],
-  poplarCrown:[38,38], orchidCrown:[38,38], firCrown:[44,44], shrubCrown:[38,38],
+  poplarCrown:[38,38], orchidCrown:[38,38], firCrown:[44,44],
   wheat:[8,6,4], litter:[1984,964,384], elder:[155742,21577],
 };
 const shaders=new Set();
@@ -101,7 +103,14 @@ function checkShader(material,depth=false) {
     assert.match(shader.fragmentShader,/mix\(alphaTest,\.105,distanceFade\)/);
   }
   if (/^(natural|twig-depth)-(crown|crownFill|leaf)-/.test(key)) {
-    assert.match(shader.fragmentShader,/mix\(alphaTest,\.17,smoothstep/);
+    if (key.includes('-true-')) assert.match(shader.fragmentShader,/mix\(alphaTest,\.245,smoothstep/);
+    else {
+      assert.match(shader.fragmentShader,/mix\(alphaTest,\.39,smoothstep/);
+      if (key.includes('crown')) {
+        assert.match(shader.fragmentShader,/aspectWeight/);
+        assert.ok(shader.uniforms.twigMask.value);
+      }
+    }
     if (key.includes('crown')) {
       if (key.includes('crownFill')) {
         assert.equal(shader.uniforms.crownView,scheduler.woodland.surface.uniforms.crownView);
@@ -111,8 +120,7 @@ function checkShader(material,depth=false) {
       if (!depth) assert.match(shader.fragmentShader,/foliage\(diffuseColor.rgb,vColor.rgb,facing\)/);
     }
   }
-  if (material===scheduler.woodland.surface.material || /^(natural|twig-depth)-(leaf|limb)-/.test(key)
-      || key.endsWith('-true') && key.includes('crown-')) {
+  if (material===scheduler.woodland.surface.material || /^(natural|twig-depth)-(leaf|limb)-/.test(key)) {
     assert.match(shader.vertexShader,/transformed=brushAside/);
     assert.equal(shader.uniforms.trail,scheduler.wheat.wind.trail);
     assert.equal(shader.uniforms.player,scheduler.wheat.wind.player);
@@ -313,7 +321,11 @@ for (const route of roads) for (let i = 1; i < route.length; i++) {
   const length = Math.hypot(bx-ax,bz-az);
   for (let j = 0; j <= length; j += .5) {
     const x = ax + (bx-ax)*j/length, z = az + (bz-az)*j/length;
-    assert.ok(roadDistance(x,z) < 1e-6 && !waterInfo(x,z));
+    assert.ok(roadDistance(x,z) < 1e-6);
+    if (waterInfo(x,z)) {
+      const {s,u}=bridgeLocal(x,z);
+      assert.ok(route===BRIDGE_ROAD && Math.abs(s)<11 && Math.abs(u)<.001);
+    }
   }
 }
 assert.ok(sampleTerrainHeight(755,-210) - sampleTerrainHeight(735,-210) > 23);
@@ -563,9 +575,8 @@ testGrove.build(litterTile,forestView,VEGETATION.high,false);
 const litterVisible=()=>testGrove.patches.get(litterTile).meshes.some(mesh=>mesh.userData.entry?.key==='litter');
 assert.ok(litterVisible());
 const floorMeshes=testGrove.patches.get(litterTile).meshes;
-for (const prefix of ['Tree_shrubCrown_','Woodland_meadow_']) {
-  assert.ok(floorMeshes.some(m=>m.isInstancedMesh && m.name.startsWith(prefix)),prefix);
-}
+assert.ok(floorMeshes.some(m=>m.isInstancedMesh && m.name.startsWith('Woodland_meadow_')));
+assert.ok(!floorMeshes.some(m=>/shrub/i.test(m.name)) && !streamer.entries.has('shrubCrown'));
 assert.ok(!floorMeshes.some(m=>m.name.includes('_flower_')));
 // With the tile deliberately outside the rebuild queue, a switch must still
 // hide obsolete materials before the next frame. Drop terrain invalidations

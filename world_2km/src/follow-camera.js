@@ -1,4 +1,4 @@
-import { clamp, smoothstep } from './noise.js?v=20261228-12';
+import { clamp, smoothstep } from './noise.js?v=20261228-13';
 
 const BOOM=3.55;
 const damp=(current,target,rate,dt)=>target+(current-target)*Math.exp(-rate*dt);
@@ -28,7 +28,7 @@ export function safeDistance(p,dir,length,terrain,obstacles,radius=.24) {
     }
     limit=Math.max(0,entry-.035);
   }
-  const clear=d=>p.y+dir.y*d>terrain(p.x+dir.x*d,p.z+dir.z*d)+.17;
+  const clear=d=>p.y+dir.y*d>terrain(p.x+dir.x*d,p.z+dir.z*d,p.y+dir.y*d)+.17;
   const steps=Math.ceil(limit/.18);
   for (let i=1;i<=steps;i++) {
     let hi=i*limit/steps;
