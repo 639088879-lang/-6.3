@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import * as T from '../staging_inspect/assets/three-DXfBzlfD.js';
 import { sampleTerrainHeight as terrain } from './src/height.js';
+import { TerrainChunk, TerrainSampler } from './src/terrain.js';
 import { wheatWeight } from './src/biomes.js';
 import { waterLevel } from './src/hydrology.js';
 import { QUALITY_PRESETS, EYE_HEIGHT } from './src/config.js';
@@ -8,8 +9,9 @@ import { SeasonState } from './src/season.js';
 import { terrainMaterial } from './src/ground-material.js';
 import { Watershed, mirrorView } from './src/watershed.js';
 import { FollowCamera } from './src/follow-camera.js';
-import { riverSegments, bridgePoint, grotto, cavePoint, caveLength, fissures, DOCK, POOL, LAKE } from './src/hydrology.js';
-import { constrainWalk, floorHeight, waterDepth, waterLanding, cameraFloor, WADE_LIMIT } from './src/water-contact.js';
+import { FrameMeter, inspectionStart } from './src/inspection.js';
+import { riverSegments, bridgePoint, grotto, cavePoint, caveFloor, caveLength, fissures, DOCK, POOL, LAKE } from './src/hydrology.js';
+import { constrainWalk, floorHeight, waterDepth, waterLanding, cameraFloor, ceilingHeight, WADE_LIMIT } from './src/water-contact.js';
 
 // Measure the wet cross-sections normal to flow, excluding the source,
  // plunge pool and the point where the channel opens into the lake.
@@ -53,6 +55,48 @@ console.log('Wet cross sections',widths.length,Math.min(...widths).toFixed(1),Ma
 
 const root=new T.G(),season=new SeasonState(),ground=terrainMaterial(season);
 const basin=new Watershed(root,ground.userData,season);
+// Weld by the exact float positions sent to the GPU. The passage, three
+// skylights and cliff replace holes in the four adjoining terrain chunks.
+// Only the outer perimeter of this 200 m square may have unmatched edges.
+function verifyKarst() {
+  const scene=new T.G(),sampler=new TerrainSampler(),tiles=[];
+  for (const cx of [13,14]) for (const cz of [14,15]) {
+    const tile=new TerrainChunk({scene,sampler,material:ground,cx,cz});
+    tile.update(0,[0,0,0,0]);
+    tiles.push(tile);
+  }
+  const vertices=new Map(),edges=new Map();
+  let reversed=0;
+  for (const mesh of [...scene.children,root.getObjectByName('BedrockInterior'),root.getObjectByName('WaterfallCliff')]) {
+    const {index,attributes:{position:p}}=mesh.geometry;
+    const ids=[];
+    for (let i=0;i<p.count;i++) {
+      const key=[p.getX(i),p.getY(i),p.getZ(i)].join();
+      if (!vertices.has(key)) vertices.set(key,vertices.size);
+      ids.push(vertices.get(key));
+    }
+    for (let i=0;i<index.count;i++) {
+      const a=index.array[i],b=index.array[i%3===2?i-2:i+1];
+      if ((p.getX(a)===p.getX(b) && Math.abs(p.getX(a)-400)===100) ||
+          (p.getZ(a)===p.getZ(b) && Math.abs(p.getZ(a)-500)===100)) continue;
+      const u=ids[a],v=ids[b],key=Math.min(u,v)*1e6+Math.max(u,v);
+      assert.notEqual(u,v,'collapsed edge on '+mesh.name);
+      const previous=edges.get(key);
+      if (previous===undefined) edges.set(key,u);
+      else {
+        assert.notEqual(previous,null,'more than two faces at an edge on '+mesh.name);
+        if (previous!==v) reversed++;
+        edges.set(key,null);
+      }
+    }
+  }
+  for (const tile of tiles) tile.dispose();
+  const open=[...edges.values()].filter(id=>id!==null).length;
+  assert.equal(open,0,'unmatched edges at cliff, passage or skylights');
+  assert.equal(reversed,0,'inconsistent winding at cliff, passage or skylights');
+  console.log('Karst seams',edges.size,'paired edges');
+}
+verifyKarst();
 const sheetSet=new Set(basin.sheets);
 const bins=new Map();
 // Index the actual horizontal footprints. Test the water triangles, stone
@@ -140,6 +184,25 @@ assert.ok(stop.z> -443 && waterDepth(stop.x,stop.z)<=WADE_LIMIT);
 assert.equal(constrainWalk({...shore,creative:true},{x:-510,z:-443}).z,-443);
 
 assert.equal(caveLength,75);
+// A 22 cm ground probe must never reach the deleted height-field ramp.
+for (const x of [383,390,396,404,410,417]) {
+  const start={x,z:498,groundY:floorHeight(x,498)};
+  const stop=constrainWalk(start,{x,z:504});
+  assert.ok(stop.z>499 && stop.z+.22<500);
+  assert.equal(cameraFloor(x,499.9,start.groundY+EYE_HEIGHT,start.groundY),Infinity);
+}
+for (const x of [390,400,410]) for (let z=500;z<=503.125;z+=.125) {
+  const landed=waterLanding({x,z,playerY:200});
+  assert.ok(landed.z<=500 || landed.z>=503.125);
+  const away=landed.z+(landed.z<=500 ? -.4 : .4);
+  assert.ok(Math.abs(constrainWalk(landed,{x:landed.x,z:away}).z-away)<1e-6);
+}
+for (const s of [1,13,23,45,65]) {
+  const [x,z]=cavePoint(s);
+  const inside=waterLanding({x,z,playerY:POOL+2});
+  assert.equal(inside.groundY,caveFloor(x,z));
+  if (s>3.125) assert.ok(waterLanding({x,z,playerY:230}).groundY>POOL+45);
+}
 const tunnel=Array.from({length:Math.floor((caveLength-7)*5)},(_,i)=>cavePoint(i*.2));
 assert.ok(waterDepth(grotto.x,grotto.z,112)>1.4);
 assert.ok(hits(grotto.x,grotto.z).some(r=>r.name==='GrottoPool'));
@@ -165,6 +228,34 @@ for (const f of fissures) {
   assert.ok(hits(...cavePoint(f.s-4)).some(r=>r.name==='BedrockInterior' && r.y>115 && r.y<119));
 }
 assert.equal(basin.effects.children.filter(o=>o.name==='FissureShaft').length,3);
+
+// Sweep the four near-plane corners against the rendered rock at both
+// walls. Include the maximum ballistic jump height and the pitch limits.
+let corners=0;
+for (const s of [2,9,21,33,47,56,63]) for (const side of [-1,1]) {
+  const [x,z]=cavePoint(s);
+  const at=constrainWalk({x,z,groundY:caveFloor(x,z)},{x:x+side*10,z});
+  const feet=caveFloor(at.x,at.z);
+  for (const thirdPerson of [false,true]) for (const lift of [0,8.2**2/40]) {
+    const playerY=Math.min(feet+EYE_HEIGHT+lift,ceilingHeight(at.x,at.z,feet)-.24);
+    for (let i=0;i<12;i++) for (const pitch of [-65,0,75]) {
+      rig.reset();
+      const state={...at,playerY,thirdPerson,yaw:i*Math.PI/6,pitch:pitch*Math.PI/180};
+      rig.update(camera,state,1,(a,b,h)=>cameraFloor(a,b,h,feet),()=>[]);
+      camera.updateMatrixWorld();
+      for (const u of [-1,1]) for (const v of [-1,1]) {
+        const p=new T.V(u,v,-1).unproject(camera);
+        if (p.z<500) continue;
+        const y=caveFloor(p.x,p.z);
+        const stone=hits(p.x,p.z).filter(r=>r.name==='BedrockInterior');
+        assert.ok(stone.some(r=>Math.abs(r.y-y)<.05),'camera left the cave at '+p.toArray());
+        assert.ok(p.y>y && !stone.some(r=>r.y>y+.05 && r.y<=p.y),'camera clipped rock at '+p.toArray());
+        corners++;
+      }
+    }
+  }
+}
+console.log('Cave camera corners',corners);
 
 // Exercise quality switching and mirror-plane clipping without any browser.
 camera.position.set(-520,31,-414);
@@ -194,6 +285,34 @@ for (const id of ['high','medium','low']) {
 }
 assert.equal(renders,1);
 assert.equal(copies,1);
+// The stream at the crest is horizontally within the pool reflection
+// radius, but its water surface is 52 metres higher.
+for (const [name,level] of [['waterfall',POOL],['crest',164],['cave',null],['grotto',null],
+  ['pier',LAKE],['bridge',29.7],['wheat',waterLevel(100,-155)],['forest',null]]) {
+  const view=inspectionStart(name);
+  const {x,z,groundY,yaw,pitch}=view;
+  assert.equal(floorHeight(x,z,groundY),groundY);
+  assert.ok(waterDepth(x,z,groundY)<=WADE_LIMIT);
+  camera.position.set(x,groundY+EYE_HEIGHT,z);
+  camera.rotation.set(pitch,yaw,0,'YXZ');
+  basin.update(view,QUALITY_PRESETS.high,{renderer,sun,scene:root},camera);
+  assert.equal(basin.uniforms.useMirror.value,Number(level!==null),name);
+  if (level!==null) assert.ok(Math.abs(basin.uniforms.mirrorLevel.value-level)<.1,name);
+}
+assert.equal(inspectionStart('overview'),null);
+assert.equal(inspectionStart('unknown'),null);
+const meter=new FrameMeter();
+meter.sample(0,'low',false);
+meter.sample(5000,'low',true);
+meter.sample(7000,'low',true);
+for (let i=1;i<=300;i++) meter.sample(7000+1000*i/30,'low',true);
+assert.equal(meter.result.fps,30);
+assert.ok(Math.abs(meter.result.p95-1000/30)<.001);
+meter.sample(18000,'low',false);
+for (let i=1;i<=540;i++) meter.sample(18000+1000*i/60,'low',true);
+assert.equal(meter.result.fps,54.1); // Include the one-second stall.
+meter.sample(28000,'high',true);
+assert.equal(meter.result,null);
 basin.dispose();
 ground.dispose();
 assert.equal(root.children.length,0);

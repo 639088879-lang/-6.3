@@ -1,8 +1,8 @@
-import { lakeMargin, bridgeLocal } from './hydrology.js?v=20261228-14';
-import { BRIDGE_ROAD } from './hydrology.js?v=20261228-14';
-import { LANDMARKS, MAIN_ROAD, MOUNTAIN_ROAD, REGION_DEFINITIONS, REGION_PALETTE, SPAWN, WATER_PATH } from './config.js?v=20261228-14';
-import { clamp, distanceToPolyline, fbm, smoothstep } from './noise.js?v=20261228-14';
-import { sampleTerrainHeight, waterInfo, waterNearby } from './height.js?v=20261228-14';
+import { lakeMargin, bridgeLocal } from './hydrology.js?v=20261228-15';
+import { BRIDGE_ROAD } from './hydrology.js?v=20261228-15';
+import { LANDMARKS, MAIN_ROAD, MOUNTAIN_ROAD, REGION_DEFINITIONS, REGION_PALETTE, SPAWN, WATER_PATH } from './config.js?v=20261228-15';
+import { clamp, distanceToPolyline, fbm, smoothstep } from './noise.js?v=20261228-15';
+import { sampleTerrainHeight, waterInfo, waterNearby } from './height.js?v=20261228-15';
 export { waterInfo, waterNearby };
 
 // The western trail branches from MAIN_ROAD[4] and reaches both large fields.

@@ -1,7 +1,7 @@
-import { brushContact } from './brush-contact.js?v=20261228-14';
+import { brushContact } from './brush-contact.js?v=20261228-15';
 import * as T from '../../staging_inspect/assets/three-DXfBzlfD.js';
-import { SeasonState } from './season.js?v=20261228-14';
-import { sceneLighting } from './atmosphere.js?v=20261228-14';
+import { SeasonState } from './season.js?v=20261228-15';
+import { sceneLighting } from './atmosphere.js?v=20261228-15';
 
 export function woodlandMaterials(breeze,season=new SeasonState()) {
   const loader = typeof document === 'undefined' ? null : new T.T();

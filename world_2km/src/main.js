@@ -1,16 +1,17 @@
-import { Watershed } from './watershed.js?v=20261228-14';
-import { constrainWalk, waterDepth, floorHeight, cameraFloor, ceilingHeight, waterLanding } from './water-contact.js?v=20261228-14';
+import { Watershed } from './watershed.js?v=20261228-15';
+import { constrainWalk, waterDepth, floorHeight, cameraFloor, ceilingHeight, waterLanding } from './water-contact.js?v=20261228-15';
 import * as T from '../../staging_inspect/assets/three-DXfBzlfD.js';
-import { CHUNK_COUNT, EYE_HEIGHT, HALF_WORLD, QUALITY_PRESETS, SHOW_DEV_CONTROLS, SPAWN, VEGETATION } from './config.js?v=20261228-14';
-import { coverageSummary, regionAt } from './biomes.js?v=20261228-14';
-import { daylight, applyLighting, CascadedShadows } from './atmosphere.js?v=20261228-14';
-import { SeasonState } from './season.js?v=20261228-14';
-import { sampleTerrainHeight, TerrainSampler } from './terrain.js?v=20261228-14';
-import { ChunkScheduler, LocalAssetStreamer } from './streaming.js?v=20261228-14';
-import { FollowCamera } from './follow-camera.js?v=20261228-14';
-import { Traveler } from './traveler.js?v=20261228-14';
-import { installControls } from './controls.js?v=20261228-14';
-import { clamp } from './noise.js?v=20261228-14';
+import { CHUNK_COUNT, EYE_HEIGHT, HALF_WORLD, QUALITY_PRESETS, SHOW_DEV_CONTROLS, SPAWN, VEGETATION } from './config.js?v=20261228-15';
+import { coverageSummary, regionAt } from './biomes.js?v=20261228-15';
+import { daylight, applyLighting, CascadedShadows } from './atmosphere.js?v=20261228-15';
+import { SeasonState } from './season.js?v=20261228-15';
+import { sampleTerrainHeight, TerrainSampler } from './terrain.js?v=20261228-15';
+import { ChunkScheduler, LocalAssetStreamer } from './streaming.js?v=20261228-15';
+import { FollowCamera } from './follow-camera.js?v=20261228-15';
+import { Traveler } from './traveler.js?v=20261228-15';
+import { installControls } from './controls.js?v=20261228-15';
+import { FrameMeter, inspectionStart } from './inspection.js?v=20261228-15';
+import { clamp } from './noise.js?v=20261228-15';
 
 const canvas = document.querySelector('#world-canvas');
 const statusElement = document.querySelector('#world-status');
@@ -25,6 +26,13 @@ const traveler = new Traveler();
 const speedSteps = [1, 3, 8, 20];
 const params = new URLSearchParams(location.search);
 const overviewOnStart = params.get('overview') === '1' || params.get('test') === 'overview';
+const view = SHOW_DEV_CONTROLS && !overviewOnStart && inspectionStart(params.get('test'));
+const meter = view ? new FrameMeter() : null;
+const readings = meter && document.createElement('p');
+if (meter) {
+  statusElement.after(readings);
+  document.addEventListener('visibilitychange', () => meter.reset());
+}
 const touchDevice = navigator.maxTouchPoints > 0 || 'ontouchstart' in window;
 if (touchDevice) document.documentElement.classList.add('touch-device');
 
@@ -108,6 +116,7 @@ const state = {
   vertical: 0,
   keys: new Set(),
   moveInput: { x: 0, y: 0 },
+  ...view,
 };
 
 // The footprint encloses the near plane even when looking straight downhill.
@@ -205,6 +214,7 @@ function perspective() {
 
 function setOverview(enabled) {
   controls.reset();
+  meter?.reset();
   state.overview = enabled;
   scheduler.setOverview(enabled);
   scene.fog.near = enabled ? camera.far : 570;
@@ -250,6 +260,7 @@ const controls = installControls(canvas, state, {
 document.querySelector('.dev-controls').hidden = !SHOW_DEV_CONTROLS;
 
 function updateHud() {
+  if (meter) readings.textContent = meter.quality ? meter.label(water.uniforms.useMirror.value) : '';
   const stats = scheduler.stats;
   chunkElement.textContent = `活跃区块 ${stats.loaded} / ${CHUNK_COUNT}`;
   lodElement.textContent = `LOD ${stats.lodCounts.join(' · ')}`;
@@ -261,6 +272,7 @@ function updateHud() {
 }
 
 function onResize() {
+  meter?.reset();
   const cap=scheduler.wheat.effectiveQuality(quality).pixelRatioCap;
   // Bound fill cost on dense tablet displays, including the shadow march.
   const tabletCap=touchDevice ? Math.sqrt(2_100_000/(innerWidth*Math.max(1,innerHeight))) : Infinity;
@@ -328,6 +340,11 @@ function frame(now) {
   setCameraFromState();
   water.update(state,effective,lighting,camera);
   renderer.render(scene, camera);
+  if (meter && !state.overview && !document.hidden) {
+    const ready = !scheduler.stats.pending && !scheduler.wheat.pending && !scheduler.woodland.queue.length &&
+      !assetStreamer.pending && !assetStreamer.dirty.size && scheduler.material.userData.textures.every(t=>t.image);
+    meter.sample(now,effective.id,ready);
+  }
   if (now - lastHud > 200) {
     updateHud();
     lastHud = now;

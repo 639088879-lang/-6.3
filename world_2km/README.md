@@ -56,6 +56,25 @@ http://127.0.0.1:4173/world_2km/?test=overview
 - 键盘 1、2、3、4 分别切换秋、冬、春、夏。步行和跑步会贴树干滑动，创造模式飞行可穿越，退出时先推出树干再落地。
 - 将 `src/config.js` 的 `SHOW_DEV_CONTROLS` 改为 `false` 即可隐藏调试按钮。发布时同步更新 HTML 和已修改模块的版本参数。
 
+## 真机复核
+
+开发模式下可直接打开指定位置，继续使用正常的摇杆、跳跃、视角切换和飞行操作。普通预览和俯瞰模式保持原有界面。按 R 仍然回到山顶出生点，刷新页面可返回指定位置。
+
+| 测试位置 | 高档入口 | 低档入口 | 重点 |
+|---|---|---|---|
+| 瀑布浅滩 | [高档](./?test=waterfall&quality=high) | [低档](./?test=waterfall&quality=low) | 向东穿水帘，再朝 Z 增大的方向进洞。飞行时环绕崖面观察两侧接缝 |
+| 瀑顶 | [高档](./?test=crest&quality=high) | [低档](./?test=crest&quality=low) | 上游水面倒影、崖口落地、山体上方三处天窗 |
+| 洞道 | [高档](./?test=cave&quality=high) | [低档](./?test=cave&quality=low) | 贴近左右岩壁转身、切换视角和跳跃，沿洞道看三条竖缝 |
+| 地下潭 | [高档](./?test=grotto&quality=high) | [低档](./?test=grotto&quality=low) | 洞内照明、深水限行 |
+| 麦田溪岸 | [高档](./?test=wheat&quality=high) | [低档](./?test=wheat&quality=low) | 浅水、麦田边缘与反射 |
+| 青石桥 | [高档](./?test=bridge&quality=high) | [低档](./?test=bridge&quality=low) | 双向上下桥和低收边 |
+| 码头 | [高档](./?test=pier&quality=high) | [低档](./?test=pier&quality=low) | 湖岸密林、镜面刷新和栈道行走 |
+| 冷杉林 | [高档](./?test=forest&quality=high) | [低档](./?test=forest&quality=low) | 密林负载、转向时树冠细节切换 |
+
+在实际部署的 `world_2km/` 地址后保留表中的查询参数。例如在运行预览服务的电脑上可打开 `http://127.0.0.1:4173/world_2km/?test=forest&quality=low`。平板请使用设备可访问的部署地址。
+
+左上角显示实际档位和当前镜面状态。停在原地等资源队列清空并预热 2 秒，随后每 10 秒报告一次平均 FPS 和帧间隔第 95 百分位（P95，毫秒）。读数包含卡顿时间。切换档位、调整窗口、进入俯瞰或切回前台会重新采样。建议分别记录静止和移动时的连续三组结果，注明设备、浏览器、画质和镜面状态。目标为 iPad Pro 2025 横屏 Safari 60 fps、入门电脑低档至少 30 fps。
+
 ## 验证
 
 首次运行测试前用 `npm ci` 安装开发依赖。`npm run smoke` 无需浏览器，会核对水路实网格、桥面坡度、双视角洞道通行、深水限行、反射分档、分区占比与连通性、种植避让、GLB 分件及树干截面、扫掠碰撞、地形接缝、细节切换和资源释放。复核 [PROGRESS.md](../PROGRESS.md) 中的 2 m 网格占比可运行以下命令。
@@ -65,6 +84,15 @@ node --input-type=module -e "import { coverageSummary } from './world_2km/src/bi
 ```
 
 浏览器回归使用 Playwright 开发依赖。
+
+只验证水系且无需截图时，可在安装相应浏览器后运行以下命令。脚本通过预览页的移动、跳跃和镜头逻辑走到地下潭边，并在八个位置分别渲染一帧，核对 WebGL 错误和镜面状态。脚本使用手动调度，不能据此测量设备帧率。
+
+```bash
+node world_2km/water-browser-test.mjs --webkit --low
+node world_2km/water-browser-test.mjs
+```
+
+以下其他浏览器脚本会生成截图。
 
 ```bash
 npm ci

@@ -1,6 +1,6 @@
-import { sceneLighting } from './atmosphere.js?v=20261228-14';
+import { sceneLighting } from './atmosphere.js?v=20261228-15';
 import * as T from '../../staging_inspect/assets/three-DXfBzlfD.js';
-import { WHEAT } from './config.js?v=20261228-14';
+import { WHEAT } from './config.js?v=20261228-15';
 
 // The same wave phase drives stems, crossed clumps and the distant canopy.
 export const wheatWindGLSL = `

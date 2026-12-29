@@ -1,6 +1,6 @@
 // Shared world-space profiles for the river bed, free surface, cavern and crossings.
-import { WATER_NODES, WATER_PATH } from './config.js?v=20261228-14';
-import { clamp, fbm, lerp, smoothstep, distanceToSegment } from './noise.js?v=20261228-14';
+import { WATER_NODES, WATER_PATH } from './config.js?v=20261228-15';
+import { clamp, fbm, lerp, smoothstep, distanceToSegment } from './noise.js?v=20261228-15';
 
 export const LAKE=28.4, POOL=112, LIP=164;
 export const [fallX,fallZ]=WATER_NODES.waterfall;

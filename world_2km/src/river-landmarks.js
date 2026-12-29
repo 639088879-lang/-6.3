@@ -1,9 +1,9 @@
 import * as T from '../../staging_inspect/assets/three-DXfBzlfD.js';
-import { bridgePoint, bridgeDeck, soffit, DOCK } from './hydrology.js?v=20261228-14';
-import { interior, escarpment, fracture } from './karst.js?v=20261228-14';
-import { fbm, hash2, lerp, smoothstep } from './noise.js?v=20261228-14';
-import { sceneLighting } from './atmosphere.js?v=20261228-14';
-import { Surface, addMesh } from './riparian-mesh.js?v=20261228-14';
+import { bridgePoint, bridgeDeck, soffit, DOCK } from './hydrology.js?v=20261228-15';
+import { interior, escarpment, fracture } from './karst.js?v=20261228-15';
+import { fbm, hash2, lerp, smoothstep } from './noise.js?v=20261228-15';
+import { sceneLighting } from './atmosphere.js?v=20261228-15';
+import { Surface, addMesh } from './riparian-mesh.js?v=20261228-15';
 
 // Dark wet seams contrast with the paler worn tops. Reuse the terrain's
 // packed roughness maps and derive plank growth rings in board-local UVs.

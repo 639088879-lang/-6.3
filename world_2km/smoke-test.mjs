@@ -1,4 +1,4 @@
-import { bridgeLocal, BRIDGE_ROAD, opening } from './src/hydrology.js?v=20261228-14';
+import { bridgeLocal, BRIDGE_ROAD, opening } from './src/hydrology.js?v=20261228-15';
 import './travel-test.mjs';
 import './water-test.mjs';
 import assert from 'node:assert/strict';
@@ -11,10 +11,10 @@ import { bands } from './src/wheat.js';
 import { slide, treePlacement, rootSink, trunkCircles } from './src/tree-placement.js';
 import * as T from '../staging_inspect/assets/three-DXfBzlfD.js';
 import { CHUNK_COUNT, CHUNK_SIZE, EYE_HEIGHT, GRID_SIZE, HALF_WORLD, LANDMARKS, QUALITY_PRESETS, PEAK, SPAWN, TERRAIN_LOD, VEGETATION, WATER_NODES, WATER_PATH, WHEAT } from './src/config.js';
-import { sampleTerrainHeight, TerrainSampler } from './src/terrain.js?v=20261228-14';
+import { sampleTerrainHeight, TerrainSampler } from './src/terrain.js?v=20261228-15';
 import { ChunkScheduler, LocalAssetStreamer } from './src/streaming.js';
 import { SeasonState } from './src/season.js';
-import { regionAt, surfaceLayers, coverageSummary, roads, roadDistance, PATH_RADIUS, waterInfo, waterNearby, wheatWeight } from './src/biomes.js?v=20261228-14';
+import { regionAt, surfaceLayers, coverageSummary, roads, roadDistance, PATH_RADIUS, waterInfo, waterNearby, wheatWeight } from './src/biomes.js?v=20261228-15';
 
 const scene = new T.a();
 const sampler = new TerrainSampler();
@@ -494,8 +494,14 @@ function verifySurface() {
   for (const [key, vertex] of vertices) if (open.has(vertex.id)) {
     const [x, z] = key.split(',').map(Number);
     if (Math.max(Math.abs(x),Math.abs(z))>3000) continue;
-    const cut=(dx,dz)=>opening(x+dx*step,z+dz*step);
-    assert.ok(cut(-1,-1)||cut(-1,0)||cut(0,-1)||cut(0,0),'unexpected open edge at '+key);
+    // The rock rim introduces vertices between the original grid corners.
+    // Only accept points on a cut cell's edge. water-test pairs each one
+    // with the actual rock triangles, including the three skylights.
+    const left=Math.floor(x/step)*step, top=Math.floor(z/step)*step;
+    const cut=(x===left && (opening(x-step,top) || opening(x,top))) ||
+      (z===top && (opening(left,z-step) || opening(left,z))) ||
+      (x===left && z===top && opening(x-step,z-step));
+    assert.ok(cut,'unexpected open edge at '+key);
   }
   assert.equal(scene.children.length, CHUNK_COUNT + 1);
   return triangles;

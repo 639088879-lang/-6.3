@@ -1,8 +1,9 @@
-import { opening, waterLevel } from './hydrology.js?v=20261228-14';
+import { opening, waterLevel } from './hydrology.js?v=20261228-15';
+import { rimDivisions } from './karst.js?v=20261228-15';
 import * as T from '../../staging_inspect/assets/three-DXfBzlfD.js';
-import { CHUNK_SIZE, GRID_SIZE, HALF_WORLD, TERRAIN_LOD } from './config.js?v=20261228-14';
-import { surfaceColor, roadDistance } from './biomes.js?v=20261228-14';
-import { sampleTerrainHeight } from './height.js?v=20261228-14';
+import { CHUNK_SIZE, GRID_SIZE, HALF_WORLD, TERRAIN_LOD } from './config.js?v=20261228-15';
+import { surfaceColor, roadDistance } from './biomes.js?v=20261228-15';
+import { sampleTerrainHeight } from './height.js?v=20261228-15';
 export { sampleTerrainHeight };
 
 const FINE = TERRAIN_LOD[0].subdivisions;
@@ -86,27 +87,29 @@ export class TerrainChunk {
     const grid = new TerrainGeometry(this.sampler);
     const step = CHUNK_SIZE / n;
     const x0 = -HALF_WORLD + this.cx * CHUNK_SIZE, z0 = -HALF_WORLD + this.cz * CHUNK_SIZE;
-    const vertex = (x, z) => grid.vertex(x0 + x * step, z0 + z * step);
+    const vertex = (x, z) => grid.vertex(Math.fround(x0 + x * step), Math.fround(z0 + z * step));
     for (let z = 0; z <= n; z++) for (let x = 0; x <= n; x++) vertex(x, z);
-    const [west, south, east, north] = ratios;
     for (let z = 0; z < n; z++) for (let x = 0; x < n; x++) {
       if (lod===0 && opening(x0+x*step,z0+z*step)) continue;
       const a = z * (n + 1) + x, b = a + 1, c = a + n + 1, d = c + 1;
-      const stitch = (x === 0 && west > 1) || (z === n - 1 && south > 1) ||
-        (x === n - 1 && east > 1) || (z === 0 && north > 1);
-      if (!stitch) {
+      const rim = lod===0 && rimDivisions(x0+x*step,z0+z*step);
+      const west = rim ? rim[0] : x===0 ? ratios[0] : 1;
+      const south = rim ? rim[1] : z===n-1 ? ratios[1] : 1;
+      const east = rim ? rim[2] : x===n-1 ? ratios[2] : 1;
+      const north = rim ? rim[3] : z===0 ? ratios[3] : 1;
+      if (west+south+east+north===4) {
         grid.indices.push(a, c, b, b, c, d);
         continue;
       }
       const center = vertex(x + .5, z + .5);
       const ring = [a];
-      if (!x) for (let i = 1; i < west; i++) ring.push(vertex(x, z + i / west));
+      for (let i = 1; i < west; i++) ring.push(vertex(x, z + i / west));
       ring.push(c);
-      if (z === n - 1) for (let i = 1; i < south; i++) ring.push(vertex(x + i / south, z + 1));
+      for (let i = 1; i < south; i++) ring.push(vertex(x + i / south, z + 1));
       ring.push(d);
-      if (x === n - 1) for (let i = 1; i < east; i++) ring.push(vertex(x + 1, z + 1 - i / east));
+      for (let i = 1; i < east; i++) ring.push(vertex(x + 1, z + 1 - i / east));
       ring.push(b);
-      if (!z) for (let i = 1; i < north; i++) ring.push(vertex(x + 1 - i / north, z));
+      for (let i = 1; i < north; i++) ring.push(vertex(x + 1 - i / north, z));
       ring.push(a);
       for (let i = 1; i < ring.length; i++) grid.indices.push(center, ring[i - 1], ring[i]);
     }

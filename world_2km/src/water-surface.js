@@ -1,8 +1,8 @@
 import * as T from '../../staging_inspect/assets/three-DXfBzlfD.js';
-import { sampleTerrainHeight } from './height.js?v=20261228-14';
-import { LAKE, POOL, grotto, caveFloor, waterLevel, riverAt, intersectsChannel, puddles } from './hydrology.js?v=20261228-14';
-import { sceneLighting, skyLight } from './atmosphere.js?v=20261228-14';
-import { addMesh, Surface } from './riparian-mesh.js?v=20261228-14';
+import { sampleTerrainHeight } from './height.js?v=20261228-15';
+import { LAKE, POOL, grotto, caveFloor, waterLevel, riverAt, intersectsChannel, puddles } from './hydrology.js?v=20261228-15';
+import { sceneLighting, skyLight } from './atmosphere.js?v=20261228-15';
+import { addMesh, Surface } from './riparian-mesh.js?v=20261228-15';
 
 // Keep wet triangles and one dry edge vertex for sub-cell shorelines.
 // colour stores water column and the signed downstream tangent.

@@ -1,7 +1,7 @@
-import { sampleTerrainHeight as terrain } from './height.js?v=20261228-14';
-import { EYE_HEIGHT } from './config.js?v=20261228-14';
-import { bridgeDeck, bridgeLocal, caveAt, caveLength, caveFloor, fissures, grotto, DOCK, POOL, soffit, waterLevel, puddles } from './hydrology.js?v=20261228-14';
-import { ceiling } from './karst.js?v=20261228-14';
+import { sampleTerrainHeight as terrain } from './height.js?v=20261228-15';
+import { EYE_HEIGHT } from './config.js?v=20261228-15';
+import { bridgeDeck, bridgeLocal, caveAt, caveLength, caveFloor, fissures, grotto, DOCK, POOL, soffit, waterLevel, puddles } from './hydrology.js?v=20261228-15';
+import { ceiling } from './karst.js?v=20261228-15';
 
 export const WADE_LIMIT=.92;
 const nearBridge=(x,z)=>Math.abs(x+110)<14 && Math.abs(z+390)<15;
@@ -49,8 +49,14 @@ function blocked(x,z,feet,radius) {
       if (Math.abs(s)+radius>7.65 || soffit(Math.abs(s)+radius)<terrain(x,z)+1.89) return true;
     }
   }
+  // The old terrain ramp was removed between the cliff foot and crest.
+  // Keep the whole footprint off it, including just outside the jambs.
   const c=caveAt(x,z);
-  if (feet<POOL+10 && z>=500 && z<503.125 && Math.abs(x-400)<19 && (!c || c.d>c.width-.6-radius)) return true;
+  if (z>500-radius && z<503.125+radius && Math.abs(x-400)<18.75+radius) {
+    if (feet>=POOL+10) return true;
+    const mouth=c ?? caveAt(x,500);
+    if (!mouth || mouth.d>mouth.width-.72-radius) return true;
+  }
   if (c && feet<POOL+10) return c.d>c.width-radius-.72 || c.s>caveLength-.43-radius;
   if (feet>POOL+10 && z>500 && z<575 && Math.abs(x-400)<18 &&
       fissures.some(f=>x>f.x-radius && x<f.x+3.125+radius && z>f.z-radius && z<f.z+f.span+radius)) return true;
@@ -94,6 +100,8 @@ export function waterLanding({x,z,playerY}) {
   const feet=playerY-EYE_HEIGHT;
   function valid(a,b) {
     if (Math.max(Math.abs(a),Math.abs(b))>988) return false;
+    // Pick the layer from the flight height before sampling the landing.
+    if (caveAt(a,b) && blocked(a,b,feet,.32)) return false;
     const y=floorHeight(a,b,feet);
     return !blocked(a,b,y,.32) && waterDepth(a,b,y)<=WADE_LIMIT && ceilingHeight(a,b,y)>y+1.9;
   }
