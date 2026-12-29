@@ -47,7 +47,8 @@ p { margin: 0; color: #c1cbd0; line-height: 1.5; }
 .dev-controls [aria-pressed="true"] { color: #15271e; background: #f4d391; border-color: #fff0ce; }
 .creative .flight { display: block; }
 .creative [data-action="overview"] { grid-column: 1; }
-.creative .touch-actions .touch-button:last-child { grid-column: span 2; }
+.touch-actions [data-action="perspective"][aria-pressed="true"] { border-color: #f6d48a; color: #ffe0a0; }
+.creative .touch-actions [data-action="perspective"] { grid-column: span 2; }
 .joystick-area > * { pointer-events: none; }
 .touch-device .hud {
   padding: max(18px, env(safe-area-inset-top)) max(18px, env(safe-area-inset-right)) 0 max(18px, env(safe-area-inset-left));

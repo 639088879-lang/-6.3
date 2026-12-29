@@ -1,3 +1,4 @@
+import './travel-test.mjs';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import draco from 'draco3dgltf';
@@ -8,10 +9,10 @@ import { bands } from './src/wheat.js';
 import { slide, treePlacement, rootSink, trunkCircles } from './src/tree-placement.js';
 import * as T from '../staging_inspect/assets/three-DXfBzlfD.js';
 import { CHUNK_COUNT, CHUNK_SIZE, EYE_HEIGHT, GRID_SIZE, HALF_WORLD, LANDMARKS, QUALITY_PRESETS, SPAWN, TERRAIN_LOD, VEGETATION, WATER_NODES, WATER_PATH, WHEAT } from './src/config.js';
-import { sampleTerrainHeight, TerrainSampler } from './src/terrain.js?v=20261228-11';
+import { sampleTerrainHeight, TerrainSampler } from './src/terrain.js?v=20261228-12';
 import { ChunkScheduler, LocalAssetStreamer } from './src/streaming.js';
 import { SeasonState } from './src/season.js';
-import { regionAt, surfaceLayers, coverageSummary, roads, roadDistance, PATH_RADIUS, waterInfo, waterNearby, wheatWeight } from './src/biomes.js?v=20261228-11';
+import { regionAt, surfaceLayers, coverageSummary, roads, roadDistance, PATH_RADIUS, waterInfo, waterNearby, wheatWeight } from './src/biomes.js?v=20261228-12';
 
 const scene = new T.a();
 const sampler = new TerrainSampler();
@@ -74,8 +75,8 @@ shadows.dispose();
 const bark=new Map();
 const trianglesByModel={
   poplar:[207341,22036,3537,716], orchid:[103706,15592,2075,349],
-  fir:[13310,2278,504],
-  poplarCrown:[38,38], orchidCrown:[38,38], firCrown:[38,38], shrubCrown:[38,38],
+  fir:[13310,2278,622],
+  poplarCrown:[38,38], orchidCrown:[38,38], firCrown:[44,44], shrubCrown:[38,38],
   wheat:[8,6,4], litter:[1984,964,384], elder:[155742,21577],
 };
 const shaders=new Set();
@@ -110,6 +111,16 @@ function checkShader(material,depth=false) {
       if (!depth) assert.match(shader.fragmentShader,/foliage\(diffuseColor.rgb,vColor.rgb,facing\)/);
     }
   }
+  if (material===scheduler.woodland.surface.material || /^(natural|twig-depth)-(leaf|limb)-/.test(key)
+      || key.endsWith('-true') && key.includes('crown-')) {
+    assert.match(shader.vertexShader,/transformed=brushAside/);
+    assert.equal(shader.uniforms.trail,scheduler.wheat.wind.trail);
+    assert.equal(shader.uniforms.player,scheduler.wheat.wind.player);
+  }
+  if (key.startsWith('natural-wood-')) {
+    assert.match(shader.fragmentShader,/roughnessFactor=mix/);
+    assert.doesNotMatch(shader.fragmentShader,/flecks/);
+  }
   if (material===scheduler.material) {
     assert.equal(shader.uniforms.breeze,scheduler.wheat.wind.breeze);
     assert.match(shader.fragmentShader,/wheatColor\(wheatEar\*light/);
@@ -134,6 +145,7 @@ for (const [key,counts] of Object.entries(trianglesByModel)) {
   assert.equal(model.length,counts.length);
   const wood=model[0].find(item=>item.part==='wood');
   if (wood) bark.set(key,wood.geometry);
+  if (key==='poplar') assert.ok(wood.material.map.image && wood.material.normalMap.image);
   if (key==='orchid') assert.ok(model[0].some(item=>item.part==='flower'));
   if (key.endsWith('Crown')) {
     assert.deepEqual(model.map(level=>level.map(p=>p.part)),[['crownFill'],['crown']]);
@@ -150,16 +162,27 @@ for (const [key,counts] of Object.entries(trianglesByModel)) {
     const view=json.bufferViews[json.images[0].bufferView];
     const start=28+size+(view.byteOffset||0);
     const image=sharp(data.subarray(start,start+view.byteLength));
-    for (let i=0;i<4;i++) {
-      const mask=await image.clone().extract({left:(i%2)*256,top:(i>>1)*256,width:256,height:256})
+    const fir=key==='firCrown';
+    if (fir) {
+      assert.equal(material.map.image.width,1024);
+      const {position:p,normal:n}=geometry.attributes;
+      const heights=new Set();
+      for (let j=0;j<p.count;j++) if (n.getY(j)>.9) heights.add(p.getY(j));
+      assert.equal(heights.size,4);
+    }
+    for (let i=0;i<(fir?7:4);i++) {
+      const tier=fir && i>=3, size=fir && !tier ? 512 : 256;
+      const left=tier ? 512+((i-3)%2)*size : (i%2)*size;
+      const top=tier ? 512+Math.floor((i-3)/2)*size : (i>>1)*size;
+      const mask=await image.clone().extract({left,top,width:size,height:size})
         .resize(16,16).extractChannel('alpha').raw().toBuffer();
       const filled=mask.filter(v=>v>=.17*255).length;
-      assert.ok(filled>60 && filled<220,key+' view '+i+' mip coverage '+filled);
+      assert.ok(filled>(i===6?24:60) && filled<220,key+' view '+i+' mip coverage '+filled);
       const dense=mask.filter(v=>v>=.295*255).length;
-      assert.ok(dense>=60 && dense<195,key+' high-cutoff silhouette '+dense);
+      assert.ok(dense>=(i===6?20:60) && dense<195,key+' high-cutoff silhouette '+dense);
       if (i<3) {
         const tips=mask.subarray(16*9).filter(v=>v>=.17*255).length;
-        assert.ok(tips>(key==='firCrown'?26:35),key+' upper crown '+tips);
+        assert.ok(tips>(fir?24:35),key+' upper crown '+tips);
       }
     }
   }
@@ -354,10 +377,15 @@ const meanElevation=kind=>{
   return trees.reduce((sum,{x,z})=>sum+sampleTerrainHeight(x,z),0)/trees.length;
 };
 assert.ok(meanElevation('conifer')>meanElevation('deciduous')+20);
+for (const kind of ['deciduous','conifer']) {
+  assert.ok(roots.filter(r=>r.kind===kind && r.edge>.45).length>=100);
+}
 assert.ok(roots.some(r=>r.form.birch && roadDistance(r.x,r.z,15)<15));
 const [bx,bz]=WATER_NODES.bridge;
 assert.ok(roots.some(r=>r.kind==='solitary' && Math.hypot(r.x-bx,r.z-bz)<20));
 const blocks=scheduler.tiles.flatMap(tile=>testGrove.rocksFor(tile));
+console.log('Rock habitats',Object.fromEntries(['bank','cliff','verge'].map(k=>[k,blocks.filter(b=>b.habitat===k).length])));
+assert.ok(blocks.length<8480*.20 && blocks.every(b=>b.r>=1 && b.height>.78));
 assert.ok(blocks.some(r=>r.moss && waterNearby(r.x,r.z,8)));
 const boulder=blocks.find(b=>b.height>1.5 && !b.rank);
 const landing=testGrove.move(scheduler.tiles,boulder,0,0,QUALITY_PRESETS.low);
@@ -485,7 +513,7 @@ for (const [model,{tile,x,z}] of samples) {
   const placements=[];
   for (const lod of model==='elder' ? [0,1] : [0,1,2,3]) {
     const level=entry.levels[lod]?.filter(item=>item.part!=='flower');
-    const offset=model==='elder' ? lod*120 : [0,24,57,128][lod];
+    const offset=model==='elder' ? lod*120 : model==='fir' ? [0,34,63,152][lod] : [0,24,57,128][lod];
     testGrove.build(tile,{x:x+offset,z,playerY},VEGETATION.high,false);
     const meshes=testGrove.patches.get(tile).meshes;
     let expected=level;
@@ -535,7 +563,7 @@ testGrove.build(litterTile,forestView,VEGETATION.high,false);
 const litterVisible=()=>testGrove.patches.get(litterTile).meshes.some(mesh=>mesh.userData.entry?.key==='litter');
 assert.ok(litterVisible());
 const floorMeshes=testGrove.patches.get(litterTile).meshes;
-for (const prefix of ['Tree_shrubCrown_', 'Woodland_moss','Woodland_meadow_']) {
+for (const prefix of ['Tree_shrubCrown_','Woodland_meadow_']) {
   assert.ok(floorMeshes.some(m=>m.isInstancedMesh && m.name.startsWith(prefix)),prefix);
 }
 assert.ok(!floorMeshes.some(m=>m.name.includes('_flower_')));

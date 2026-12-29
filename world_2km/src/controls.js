@@ -1,4 +1,4 @@
-import { clamp } from './noise.js?v=20261228-11';
+import { clamp } from './noise.js?v=20261228-12';
 
 const DEG = Math.PI / 180;
 const FRAME_LIMIT = 14 * DEG;
@@ -112,6 +112,7 @@ export function installControls(canvas, state, actions) {
     state.keys.add(event.code);
     if (event.repeat) return;
     if (event.code === 'Space') actions.jump();
+    if (event.code === 'KeyV') actions.perspective();
     if (event.code === 'KeyO') actions.overview();
     if (event.code === 'KeyR') actions.reset();
     const season = {Digit1:'autumn', Digit2:'winter', Digit3:'spring', Digit4:'summer'}[event.code];
@@ -121,6 +122,20 @@ export function installControls(canvas, state, actions) {
 
   for (const button of document.querySelectorAll('[data-action]')) {
     const action = button.dataset.action;
+    if (action==='perspective') {
+      // A non-primary finger on Safari need not generate a click. Pointer
+      // activation must not cancel another finger steering the character.
+      button.addEventListener('pointerdown',event=>{
+        if (event.button!==0) return;
+        event.preventDefault();
+        actions.perspective();
+      });
+      button.addEventListener('click',event=>{
+        event.preventDefault();
+        if (event.detail===0) actions.perspective();
+      });
+      continue;
+    }
     const role = buttons[action];
     if (role) button.addEventListener('pointerdown', event => {
       // Non-primary fingers may never produce a click on mobile Safari.

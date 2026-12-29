@@ -1,15 +1,15 @@
 import * as T from '../../staging_inspect/assets/three-DXfBzlfD.js';
-import { CHUNK_SIZE, HALF_WORLD, GRID_SIZE, LANDMARKS, VEGETATION, WATER_NODES } from './config.js?v=20261228-11';
-import { regionAt, roadDistance, waterNearby, wheatWeight } from './biomes.js?v=20261228-11';
-import { hash2, valueNoise, smoothstep } from './noise.js?v=20261228-11';
-import { sampleTerrainHeight } from './height.js?v=20261228-11';
-import { rootPlane } from './wheat.js?v=20261228-11';
-import { meadowGeometry } from './woodland-geometry.js?v=20261228-11';
-import { woodlandMaterials } from './woodland-material.js?v=20261228-11';
+import { CHUNK_SIZE, HALF_WORLD, GRID_SIZE, LANDMARKS, VEGETATION, WATER_NODES, SPAWN } from './config.js?v=20261228-12';
+import { regionAt, roadDistance, waterNearby, surfaceLayers } from './biomes.js?v=20261228-12';
+import { hash2, valueNoise, smoothstep } from './noise.js?v=20261228-12';
+import { sampleTerrainHeight } from './height.js?v=20261228-12';
+import { rootPlane } from './wheat.js?v=20261228-12';
+import { meadowGeometry } from './woodland-geometry.js?v=20261228-12';
+import { woodlandMaterials } from './woodland-material.js?v=20261228-12';
 
-import { clearFoot, rockGeometry, rockMaterial, rockSeeds } from './rocks.js?v=20261228-11';
-import { treeMaterial, canopyTint, prepareBroadleaf } from './tree-assets.js?v=20261228-11';
-import { treePlacement, rootSink, trunkCircles, slide } from './tree-placement.js?v=20261228-11';
+import { clearFoot, rockGeometry, rockMaterial, rockSeeds } from './rocks.js?v=20261228-12';
+import { treeMaterial, canopyTint, prepareBroadleaf } from './tree-assets.js?v=20261228-12';
+import { treePlacement, rootSink, trunkCircles, slide } from './tree-placement.js?v=20261228-12';
 
 // Reserve a window around each spreading tree, even across tile boundaries.
 // The bridge approach is measured from the existing future crossing.
@@ -53,18 +53,22 @@ function scatter(tile,side,visit,center=null,radius=Infinity) {
 function seeds(tile) {
   const roots = [];
   scatter(tile,seedSide,(x,z,pick,u,v) => {
-    const kind=regionAt(x,z);
-    const fir=kind==='conifer';
-    if (!fir && kind!=='deciduous') return;
+    // Draw species and stocking independently from the continuous masks.
+    // Opposite sides of a contour now share stands and taper into clearings.
+    const layers=surfaceLayers(x,z);
+    const canopy=layers.conifer+layers.deciduous;
+    if (canopy<.07 || layers.ancient>.08 || layers.wheat>.15 || Math.hypot(x-SPAWN.x,z-SPAWN.z)<36) return;
+    const fir=hash2(u+49,v-7)*canopy<layers.conifer;
+    const kind=fir?'conifer':'deciduous';
     const clump=.7*valueNoise(x*.027,z*.027)+.3*valueNoise(x*.071,z*.071);
-    const chance=(fir?.98:.73)*smoothstep(.19,.57,clump);
+    const chance=(fir?.97:.77)*smoothstep(.16,.57,clump)*smoothstep(.05,.94,canopy);
     if (pick>=chance || crowded(u,v,x,z,pick,fir?2.95:4.25)) return;
-    if (roadDistance(x,z,6)<3.5 || waterNearby(x,z,5) || wheatWeight(x,z)>.15) return;
+    if (roadDistance(x,z,6)<3.5 || waterNearby(x,z,5)) return;
     if (solitary.some(([a,b])=>(x-a)**2+(z-b)**2<15**2)) return;
     const grade=Math.hypot(sampleTerrainHeight(x+2,z)-sampleTerrainHeight(x-2,z),
       sampleTerrainHeight(x,z+2)-sampleTerrainHeight(x,z-2))/4;
     if (grade>(fir?.74:.59)) return;
-    roots.push({kind,x,z,rank:pick/chance});
+    roots.push({kind,x,z,rank:pick/chance,edge:1-canopy});
   });
   for (const [kind,points] of [['ancient',LANDMARKS],['solitary',solitary]]) for (const [x,z] of points) {
     if (Math.floor((x+HALF_WORLD)/CHUNK_SIZE)===tile.cx && Math.floor((z+HALF_WORLD)/CHUNK_SIZE)===tile.cz)
@@ -112,11 +116,16 @@ export class Woodland {
   // neighbours whose leaning trunks or boulders extend beyond their owner.
   move(tiles,state,dx,dz,quality) {
     if (state.creative) return {x:state.x+dx,z:state.z+dz};
-    const {x,z}=state, candidates=[];
+    const candidates=this.obstacles(tiles,state,Math.hypot(dx,dz),quality);
+    return slide(state.x,state.z,dx,dz,candidates);
+  }
+
+  obstacles(tiles,{x,z},distance,quality) {
+    const candidates=[];
     const density=VEGETATION[quality.id].density;
     const cell=v=>Math.floor((v+HALF_WORLD)/CHUNK_SIZE);
     // Include the possible sideways deflection of a high-speed sweep.
-    const reach=Math.hypot(dx,dz)+5;
+    const reach=distance+5;
     const bin=v=>Math.floor(v/8);
     for (let cz=cell(z-reach);cz<=cell(z+reach);cz++) for (let cx=cell(x-reach);cx<=cell(x+reach);cx++) {
       if (cx<0 || cz<0 || cx>=GRID_SIZE || cz>=GRID_SIZE) continue;
@@ -131,10 +140,17 @@ export class Woodland {
           bins.get(key).push(c);
         };
         for (const root of this.rootsFor(tile)) {
-          if (root.rank<=active) trunkCircles(root).forEach(add);
+          if (root.rank>active) continue;
+          const bottom=sampleTerrainHeight(root.x,root.z)-.65;
+          const height={poplar:24.7,orchid:5.1,fir:8.9,elder:22}[root.form.model];
+          const top=bottom+height*treePlacement(root).stems[0].sy;
+          for (const c of trunkCircles(root)) add({...c,bottom,top});
         }
         for (const {x,z,r,height,rank} of this.rocksFor(tile)) {
-          if (height>.78 && rank<=active) add({x,z,r:.79*r});
+          if (height>.78 && rank<=active) {
+            const base=sampleTerrainHeight(x,z);
+            add({x,z,r:.79*r,bottom:base-height,top:base+height});
+          }
         }
         cache={density:active,bins};
         this.collisions.set(tile,cache);
@@ -144,7 +160,7 @@ export class Woodland {
         if (binCircles) candidates.push(...binCircles);
       }
     }
-    return slide(x,z,dx,dz,candidates);
+    return candidates;
   }
 
   build(tile,state,preset,overview) {
@@ -175,8 +191,8 @@ export class Woodland {
       return new T.e().set(a,0,-b,x, a*plane.x+b*plane.z,height,a*plane.z-b*plane.x,plane.y+offset,
         b,0,a,z, 0,0,0,1);
     };
-    const stone=(x,z,r,height,yaw,moss,atRoot=false)=>{
-      if (!atRoot) rootPlane(tile,x,z,plane);
+    const stone=(x,z,r,height,yaw,moss)=>{
+      rootPlane(tile,x,z,plane);
       const a=r*Math.cos(yaw),b=r*Math.sin(yaw);
       const matrix=new T.e().set(a,0,-b*.77,x, 0,height,0,plane.y-.13*height, b,0,a*.77,z, 0,0,0,1);
       const key=moss?'moss':'cliff';
@@ -204,13 +220,16 @@ export class Woodland {
       if (rank>preset.density) continue;
       rootPlane(tile,x,z,plane);
       const d=distance(x,z), bias=.84+.32*hash2(x,z);
-      const near=preset.near*bias, mid=preset.mid*bias;
+      const near=preset.near*bias;
       const elder=model==='elder', fir=model==='fir';
-      const lod=elder ? Number(d>100) : d<near*(fir?.55:.22) ? 0 : d<near ? 1 : d<mid ? 2 : 3;
+      const mid=(fir?preset.fir[2]:preset.mid)*bias;
+      const full=fir ? preset.fir[0]*bias : near*.22;
+      const detailed=fir ? preset.fir[1]*bias : near;
+      const lod=elder ? Number(d>100) : d<full ? 0 : d<detailed ? 1 : d<mid ? 2 : 3;
       // Far trees retain full silhouettes even while the detail file decodes.
       if (lod===3 && rank>preset.density*(1-(fir?.22:.34)*smoothstep(mid,215,d))) continue;
       const entry=lod===3 ? null : this.assets.request(model,this.decorate,tile);
-      const crown=!elder && (!entry || d>preset.near*.6)
+      const crown=!elder && (!entry || d>(fir ? preset.fir[1]*.86 : preset.near*.6))
         ? this.assets.request(model+'Crown',this.decorate,tile) : null;
       if (!entry && !crown) continue;
       if (entry && !fir && !elder) prepareBroadleaf(entry);
@@ -240,8 +259,7 @@ export class Woodland {
         plane.set((sampleTerrainHeight(px+1,pz)-sampleTerrainHeight(px-1,pz))*.5,y,
           (sampleTerrainHeight(px,pz+1)-sampleTerrainHeight(px,pz-1))*.5);
         const seed=hash2(pz,px);
-        if (!i && seed<.52) stone(px,pz,.32+.45*seed,.24+.38*seed,theta,true,true);
-        else if (i<=1) {
+        if (i===1 || (!i && seed>.52)) {
           const bush=this.assets.request('shrubCrown',this.decorate,tile);
           if (bush) modelBatch(bush,2,floorMatrix(px,pz,theta,.32+seed*.26,.19+seed*.15,-.19),leaf,1);
         } else tuft(px,pz,Number(d>near),seed<.34 && d<near,.75+.6*seed);

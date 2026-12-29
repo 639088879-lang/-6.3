@@ -1,12 +1,14 @@
 import * as T from '../../staging_inspect/assets/three-DXfBzlfD.js';
-import { CHUNK_COUNT, EYE_HEIGHT, HALF_WORLD, QUALITY_PRESETS, SHOW_DEV_CONTROLS, SPAWN, VEGETATION } from './config.js?v=20261228-11';
-import { coverageSummary, regionAt } from './biomes.js?v=20261228-11';
-import { daylight, applyLighting, CascadedShadows } from './atmosphere.js?v=20261228-11';
-import { SeasonState } from './season.js?v=20261228-11';
-import { sampleTerrainHeight, TerrainSampler } from './terrain.js?v=20261228-11';
-import { ChunkScheduler, LocalAssetStreamer } from './streaming.js?v=20261228-11';
-import { installControls } from './controls.js?v=20261228-11';
-import { clamp } from './noise.js?v=20261228-11';
+import { CHUNK_COUNT, EYE_HEIGHT, HALF_WORLD, QUALITY_PRESETS, SHOW_DEV_CONTROLS, SPAWN, VEGETATION } from './config.js?v=20261228-12';
+import { coverageSummary, regionAt } from './biomes.js?v=20261228-12';
+import { daylight, applyLighting, CascadedShadows } from './atmosphere.js?v=20261228-12';
+import { SeasonState } from './season.js?v=20261228-12';
+import { sampleTerrainHeight, TerrainSampler } from './terrain.js?v=20261228-12';
+import { ChunkScheduler, LocalAssetStreamer } from './streaming.js?v=20261228-12';
+import { FollowCamera } from './follow-camera.js?v=20261228-12';
+import { Traveler } from './traveler.js?v=20261228-12';
+import { installControls } from './controls.js?v=20261228-12';
+import { clamp } from './noise.js?v=20261228-12';
 
 const canvas = document.querySelector('#world-canvas');
 const statusElement = document.querySelector('#world-status');
@@ -15,6 +17,9 @@ const lodElement = document.querySelector('#lod-stat');
 const seasonElement = document.querySelector('#season-stat');
 const creativeButton = document.querySelector('[data-action="creative"]');
 const speedButton = document.querySelector('[data-action="speed"]');
+const viewButton = document.querySelector('[data-action="perspective"]');
+const follow = new FollowCamera();
+const traveler = new Traveler();
 const speedSteps = [1, 3, 8, 20];
 const params = new URLSearchParams(location.search);
 const overviewOnStart = params.get('overview') === '1' || params.get('test') === 'overview';
@@ -57,7 +62,7 @@ const shadows = new CascadedShadows(lighting);
 
 const worldRoot = new T.G();
 worldRoot.name = 'QingyeWorld2km';
-scene.add(worldRoot);
+scene.add(worldRoot,traveler.mesh);
 const sampler = new TerrainSampler();
 const season = new SeasonState('autumn');
 const fixedQuality = QUALITY_PRESETS[params.get('quality')];
@@ -90,6 +95,7 @@ const state = {
   grounded: true,
   overview: overviewOnStart,
   creative: false,
+  thirdPerson: false,
   speed: 1,
   vertical: 0,
   keys: new Set(),
@@ -127,12 +133,20 @@ function move(delta) {
   const strafe = held('KeyD', 'ArrowRight') - held('KeyA', 'ArrowLeft') + state.moveInput.x;
   const shift = held('ShiftLeft', 'ShiftRight');
   const speed = (shift && !state.creative ? 26 : 13) * state.speed;
-  const distance = speed * delta / Math.max(1, Math.hypot(forward, strafe));
+  // Preserve the original first-person and flight speeds. At full stick
+  // deflection a touch player can run without a separate modifier.
+  const running=shift || Math.hypot(state.moveInput.x,state.moveInput.y)>.88;
+  const gait=(running?4.35:1.65)*state.speed;
+  const travelSpeed=state.creative ? speed : speed+(gait-speed)*follow.mix;
+  const distance = travelSpeed * delta / Math.max(1, Math.hypot(forward, strafe));
   const sin = Math.sin(state.yaw), cos = Math.cos(state.yaw);
   const limit = HALF_WORLD - 12;
   const moved = scheduler.woodland.move(scheduler.tiles,state,
     (cos*strafe-sin*forward)*distance, -(cos*forward+sin*strafe)*distance,
     scheduler.wheat.effectiveQuality(quality));
+  const dx=moved.x-state.x,dz=moved.z-state.z;
+  state.forwardSpeed=-(dx*sin+dz*cos)/Math.max(.0001,delta);
+  state.strafeSpeed=(dx*cos-dz*sin)/Math.max(.0001,delta);
   state.x = clamp(moved.x,-limit,limit);
   state.z = clamp(moved.z,-limit,limit);
   state.groundY = groundAt(state.x, state.z);
@@ -154,16 +168,28 @@ function move(delta) {
   if (state.grounded) state.playerY = floor;
 }
 
+function nearby(distance) {
+  return scheduler.woodland.obstacles(scheduler.tiles,state,distance,scheduler.wheat.effectiveQuality(quality));
+}
+
 function setCameraFromState() {
   if (state.overview) {
+    traveler.mesh.visible=false;
     camera.position.set(0, 2030 / Math.min(1, camera.aspect), 1);
     camera.lookAt(0, 0, 0);
     return;
   }
-  // The camera and player share one eye position. Rotation cannot move the
-  // camera through a slope behind the player as an orbiting rig could.
-  camera.position.set(state.x, state.playerY, state.z);
-  camera.rotation.set(state.pitch, state.yaw, 0, 'YXZ');
+  const dt=state.delta??0;
+  const distance=follow.update(camera,state,dt,groundAt,nearby);
+  const feet=state.grounded ? sampleTerrainHeight(state.x,state.z) : state.playerY-EYE_HEIGHT;
+  traveler.update(state,dt,distance,feet);
+}
+
+function perspective() {
+  if (state.overview) setOverview(false);
+  state.thirdPerson=!state.thirdPerson;
+  viewButton.setAttribute('aria-pressed',String(state.thirdPerson));
+  viewButton.textContent=state.thirdPerson ? '切到第一人称' : '切到第三人称';
 }
 
 function setOverview(enabled) {
@@ -178,6 +204,7 @@ function setOverview(enabled) {
 function resetToSpawn() {
   setOverview(false);
   Object.assign(state, SPAWN);
+  follow.reset();
   land();
 }
 
@@ -204,7 +231,7 @@ function nextSpeed() {
 }
 
 const controls = installControls(canvas, state, {
-  jump, overview: () => setOverview(!state.overview), reset: resetToSpawn,
+  jump, perspective, overview: () => setOverview(!state.overview), reset: resetToSpawn,
   creative: toggleCreative, speed: nextSpeed,
   season: name => season.setSeason(name),
 });
@@ -256,6 +283,7 @@ window.__QINGYE_WORLD_DEBUG__ = () => ({
   moveInput: { ...state.moveInput },
   pointers: controls.pointers(),
   eyeHeight: EYE_HEIGHT,
+  followDistance: follow.distance, travelerVisible: traveler.mesh.visible,
   camera: { ...camera.position, near: camera.near, fov: camera.fov, matrix: camera.matrixWorld.toArray() },
 });
 

@@ -230,7 +230,7 @@ async function pack(key,stem) {
     const items=meshes.map(g=>{
       if (!sprays) return reduce(g,i,key);
       if (!i) return g;
-      if (g.part==='leaf') return i===1 ? sprays : thin(sprays,.21,1.38);
+      if (g.part==='leaf') return i===1 ? sprays : thin(sprays,.29,1.09);
       const [idx]=opt.simplify(g.idx,g.p,3,i===1?2700:630,.046,['Prune']);
       return {...g,idx};
     }).filter(Boolean);

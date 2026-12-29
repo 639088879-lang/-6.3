@@ -1,5 +1,5 @@
-import { hash2 } from './noise.js?v=20261228-11';
-import { EYE_HEIGHT } from './config.js?v=20261228-11';
+import { hash2 } from './noise.js?v=20261228-12';
+import { EYE_HEIGHT } from './config.js?v=20261228-12';
 
 // [x,z,radius,height] in the wood primitive's local metres. Keep the
 // low trunk and first forks only. A high crown does not block the path.
@@ -10,7 +10,7 @@ const sections = {
   elder:[[0,-.31,1.07,.28],[.10,-.52,.93,.74],[-.28,-.76,.49,1.25],[.83,-.21,.52,1.3]],
 };
 
-export function treePlacement({x,z,kind},detail=true) {
+export function treePlacement({x,z,kind,edge=0},detail=true) {
   const seed = hash2(x,z), type=hash2(x+3,z-74);
   const model=kind==='ancient' ? 'elder' : kind==='conifer' ? 'fir' :
     kind==='solitary' || type<.68 ? 'poplar' : 'orchid';
@@ -19,9 +19,10 @@ export function treePlacement({x,z,kind},detail=true) {
   const form={model,birch,stems:[]};
   if (!detail) return form;
   const yaw=6.283*hash2(x-6,z+51);
-  const sy=model==='elder' ? (x>0?1.37:1.18) : model==='fir' ? 2.04+.83*seed :
+  const mature=model==='elder' ? (x>0?1.37:1.18) : model==='fir' ? 2.04+.83*seed :
     model==='orchid' ? 1.23+.42*seed : kind==='solitary' ? .96 : .63+.29*seed;
-  const width=kind==='solitary' ? 1.39 : birch ? .68 : model==='elder' ? 1.1 :
+  const sy=mature*(1-.24*edge*hash2(x+60,z));
+  const width=kind==='solitary' ? 1.39 : birch ? .72+.10*hash2(x+55,z) : model==='elder' ? 1.1 :
     model==='fir' ? .51 : model==='orchid' ? .86 : 1;
   const sx=sy*width*(.91+.17*hash2(z,x));
   form.stems.push({x,z,yaw,sx,sy,lean:(hash2(x,z-90)-.5)*(model==='fir'?.06:.13)});

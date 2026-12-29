@@ -1,6 +1,7 @@
+import { brushContact } from './brush-contact.js?v=20261228-12';
 import * as T from '../../staging_inspect/assets/three-DXfBzlfD.js';
-import { SeasonState } from './season.js?v=20261228-11';
-import { sceneLighting } from './atmosphere.js?v=20261228-11';
+import { SeasonState } from './season.js?v=20261228-12';
+import { sceneLighting } from './atmosphere.js?v=20261228-12';
 
 export function woodlandMaterials(breeze,season=new SeasonState()) {
   const loader = typeof document === 'undefined' ? null : new T.T();
@@ -15,6 +16,7 @@ export function woodlandMaterials(breeze,season=new SeasonState()) {
   material.onBeforeCompile=shader=>{
     sceneLighting(shader);
     Object.assign(shader.uniforms,uniforms);
+    brushContact(shader,uniforms,'.46*smoothstep(.04,.80,position.y)');
     shader.vertexShader='uniform float breeze;\n'+shader.vertexShader.replace('#include <begin_vertex>',`
       #include <begin_vertex>
       vec3 root=instanceMatrix[3].xyz;

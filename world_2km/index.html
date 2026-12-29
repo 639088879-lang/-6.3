@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
     <meta name="theme-color" content="#081521">
     <title>青野·漫游 · 2×2km 基础世界</title>
-    <link rel="stylesheet" href="./styles.css?v=20261228-11">
+    <link rel="stylesheet" href="./styles.css?v=20261228-12">
   </head>
   <body>
     <canvas id="world-canvas" aria-label="青野漫游 2×2km 世界预览"></canvas>
@@ -27,7 +27,7 @@
         <span><i class="swatch deciduous"></i>山腰阔叶林</span>
         <span><i class="swatch water"></i>第三阶段水系坑位</span>
       </div>
-      <div class="help">WASD / 方向键移动 · 鼠标拖动视角 · 空格跳跃 / 飞行上升 · C / Shift 下降 · O 俯瞰布局 · R 回到山顶小屋</div>
+      <div class="help">WASD / 方向键移动 · 鼠标拖动视角 · 空格跳跃 / 飞行上升 · C / Shift 下降 · V 切换视角 · O 俯瞰布局 · R 回到山顶小屋</div>
     </main>
     <aside class="dev-controls" aria-label="开发调试" hidden>
       <button class="touch-button" type="button" data-action="creative" aria-pressed="false">创造模式 · 关</button>
@@ -48,9 +48,9 @@
         <button class="touch-button" type="button" data-action="reset">回到出生点</button>
         <button class="touch-button touch-button-reserved" type="button" disabled>互动</button>
         <button class="touch-button touch-button-reserved" type="button" disabled>上 / 下车</button>
-        <button class="touch-button touch-button-reserved" type="button" disabled>第一 / 第三人称</button>
+        <button class="touch-button" type="button" data-action="perspective" aria-label="第一 / 第三人称" aria-pressed="false">切到第三人称</button>
       </div>
     </aside>
-    <script type="module" src="./src/main.js?v=20261228-11"></script>
+    <script type="module" src="./src/main.js?v=20261228-12"></script>
   </body>
 </html>

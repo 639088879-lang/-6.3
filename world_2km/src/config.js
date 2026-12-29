@@ -15,9 +15,9 @@ export const WHEAT = {
 
 export const LANDMARKS = [[43, 363], [-135, -5]];
 export const VEGETATION = {
-  high:   { density: 1, near: 30, mid: 88, shadow: 108, splits: [14, 42, 108], mapSize: 2048 },
-  medium: { density: .80, near: 25, mid: 76, shadow: 72, splits: [19, 72], mapSize: 1024 },
-  low:    { density: .62, near: 20, mid: 62, shadow: 0, splits: [], mapSize: 0 },
+  high:   { density: 1, near: 30, mid: 88, fir: [25,46,108], shadow: 108, splits: [14, 42, 108], mapSize: 2048 },
+  medium: { density: .80, near: 25, mid: 76, fir: [20,38,92], shadow: 72, splits: [19, 72], mapSize: 1024 },
+  low:    { density: .62, near: 20, mid: 62, fir: [15,31,76], shadow: 0, splits: [], mapSize: 0 },
 };
 
 export const TERRAIN_LOD = [

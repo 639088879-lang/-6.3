@@ -16,11 +16,12 @@ const assets = new LocalAssetStreamer({
   image: async bytes => new T.aw(await sharp(bytes).ensureAlpha().raw().toBuffer({resolveWithObject:true})),
 });
 const io = new NodeIO().registerExtensions([EXTTextureWebP]).setVertexLayout(VertexLayout.SEPARATE);
-const size = 256, samples = 4, side = size*samples, border = .04;
+const samples=4, border=.04;
 const linear = Array.from({length:256},(_,i)=>new T.C().setRGB(i/255,0,0).convertSRGBToLinear().r);
 const srgb = v => Math.round(255*(v<=.0031308 ? 12.92*v : 1.055*v**(1/2.4)-.055));
 
-function project(parts, view, width, height) {
+function project(parts, view, width, height, size, fir, layer=0) {
+  const side=size*samples;
   const top = view===3, angle = view*Math.PI/3;
   const c = Math.cos(angle), s = Math.sin(angle);
   const depth = new Float32Array(side*side).fill(-Infinity);
@@ -53,6 +54,10 @@ function project(parts, view, width, height) {
         if (u<0 || v<0 || w<0) continue;
         const at=y*side+x, z=w*a.z+u*b.z+v*d.z;
         if (depth[at]>=z) continue;
+        if (fir && top && Math.floor(Math.max(0,z)*4/height)!==layer) continue;
+        // Keep the camera-facing sprays. Including the entire back half of
+        // the crown in each of three projections closes the gaps between tiers.
+        if (fir && !top && part==='leaf' && z<-.10) continue;
         const tx=w*a.u+u*b.u+v*d.u, ty=w*a.v+u*b.v+v*d.v;
         const j=4*(Math.floor((ty-Math.floor(ty))*info.height)*info.width+Math.floor((tx-Math.floor(tx))*info.width));
         if (data[j+3]<255*material.alphaTest) continue;
@@ -98,13 +103,19 @@ async function bake(key,width,height,base,cap) {
   assets.request(key,()=>{});
   const source=assets.entries.get(key);
   await source.promise;
-  const views=Array.from({length:4},(_,i)=>project(source.levels[0],i,width,height));
+  const fir=key==='fir', size=fir ? 512 : 256;
+  const views=Array.from({length:fir?7:4},(_,i)=>{
+    const tier=fir && i>=3, span=tier ? size/2 : size;
+    const left=tier ? size+((i-3)%2)*span : i%2*size;
+    const top=tier ? size+Math.floor((i-3)/2)*span : Math.floor(i/2)*size;
+    return {...project(source.levels[0],Math.min(i,3),width,height,span,fir,i-3),span,left,top};
+  });
   const doc=new Document(), buffer=doc.createBuffer();
   doc.createExtension(EXTTextureWebP).setRequired(true);
   async function atlas(name) {
     const data=Buffer.alloc(4*size*size*4);
-    for (const [i,view] of views.entries()) for (let row=0;row<size;row++) {
-      const stride=size*4, offset=(Math.floor(i/2)*size+row)*stride*2+(i%2)*stride;
+    for (const view of views) for (let row=0;row<view.span;row++) {
+      const stride=view.span*4, offset=((view.top+row)*size*2+view.left)*4;
       view[name].copy(data,offset,row*stride,(row+1)*stride);
     }
     const image=await sharp(data,{raw:{width:size*2,height:size*2,channels:4}})
@@ -120,21 +131,29 @@ async function bake(key,width,height,base,cap) {
   // Crop the lower trunk where the mid-distance mesh still has solid wood.
   for (const lod of [2,3]) {
     const p=[], n=[], uv=[], idx=[];
-    for (let i=0;i<4;i++) {
+    for (const [i,view] of views.entries()) {
       const c=Math.cos(i*Math.PI/3), s=Math.sin(i*Math.PI/3);
-      const steps=i===3 ? 4 : 1;
-      for (let y=0;y<=steps;y++) for (let x=0;x<=steps;x++) {
-        const u=x/steps, v=i<3 && lod===2 && !y ? base/height : y/steps;
+      const steps=!fir && i===3 ? 4 : 1;
+      const rows=fir && i<3 ? 6 : steps;
+      for (let y=0;y<=rows;y++) for (let x=0;x<=steps;x++) {
+        const u=x/steps, v=i<3 && lod===2 && !y ? base/height : y/rows;
         const a=(u-.5)*width, b=(v-.5)*width;
         if (i<3) {
-          p.push(a*c,v*height,a*s);
+          const offset=fir ? .13*Math.sin(y*2.4+i)*Math.sin(Math.PI*v) : 0;
+          p.push(a*c-offset*s,v*height,a*s+offset*c);
           n.push(-s,0,c);
+        } else if (fir) {
+          // Separate horizontal branch strata replace the old draped shell.
+          p.push(a,(i-2.5)*height/4,-b);
+          n.push(0,1,0);
         } else {
           // A curved upper envelope keeps the overhead silhouette in volume.
           p.push(a,height-.16-(height-cap)*Math.min(1,4*(a*a+b*b)/width**2),-b);
           n.push(0,1,0);
         }
-        uv.push(((i%2)+border+u*(1-2*border))/2,(Math.floor(i/2)+border+v*(1-2*border))/2);
+        if (!fir) uv.push(((i%2)+border+u*(1-2*border))/2,(Math.floor(i/2)+border+v*(1-2*border))/2);
+        else uv.push((view.left+(border+u*(1-2*border))*view.span)/(2*size),
+          (view.top+(border+v*(1-2*border))*view.span)/(2*size));
         const j=p.length/3-1;
         if (x && y) idx.push(j-steps-2,j-steps-1,j,j-steps-2,j,j-1);
       }

@@ -1,9 +1,9 @@
 import * as T from '../../staging_inspect/assets/three-DXfBzlfD.js';
-import { CHUNK_SIZE, HALF_WORLD, LANDMARKS, SPAWN } from './config.js?v=20261228-11';
-import { roadDistance, waterInfo, waterNearby, wheatWeight } from './biomes.js?v=20261228-11';
-import { sampleTerrainHeight } from './height.js?v=20261228-11';
-import { hash2, smoothstep, valueNoise } from './noise.js?v=20261228-11';
-import { sceneLighting } from './atmosphere.js?v=20261228-11';
+import { CHUNK_SIZE, HALF_WORLD, LANDMARKS, SPAWN } from './config.js?v=20261228-12';
+import { roadDistance, waterInfo, wheatWeight } from './biomes.js?v=20261228-12';
+import { sampleTerrainHeight, streamBank } from './height.js?v=20261228-12';
+import { hash2, valueNoise } from './noise.js?v=20261228-12';
+import { sceneLighting } from './atmosphere.js?v=20261228-12';
 
 // Jointed blocks with a buried foot, independent fracture planes and a
 // sloping cap. Project the scan separately onto the dominant axis of each face.
@@ -69,29 +69,28 @@ export function clearFoot(x,z,r,atElder=false) {
     (atElder || LANDMARKS.every(([a,b])=>Math.hypot(x-a,z-b)>r+4));
 }
 
-// Cache the full set per tile. Large blocks retain their collision envelope
-// at low quality. Only loose stones are thinned.
+// No scatter on ordinary slopes. Look uphill to locate a cliff foot,
+// retaining only solitary, walk-blocking outcrops across all quality levels.
 export function rockSeeds({cx,cz}) {
   const blocks=[];
   const x0=cx*CHUNK_SIZE-HALF_WORLD,z0=cz*CHUNK_SIZE-HALF_WORLD;
   for (let i=0;i<55;i++) {
     const x=x0+hash2(i+z0,x0+1)*CHUNK_SIZE,z=z0+hash2(x0+i,z0+33)*CHUNK_SIZE;
+    const bank=streamBank(x,z,9);
+    const road=roadDistance(x,z,8);
+    const verge=road>4.8 && road<8;
     const h=sampleTerrainHeight(x,z);
-    const grade=Math.hypot(sampleTerrainHeight(x+2,z)-sampleTerrainHeight(x-2,z),
-      sampleTerrainHeight(x,z+2)-sampleTerrainHeight(x,z-2))/4;
-    const bank=waterNearby(x,z,10);
+    const dx=sampleTerrainHeight(x+3,z)-sampleTerrainHeight(x-3,z);
+    const dz=sampleTerrainHeight(x,z+3)-sampleTerrainHeight(x,z-3);
+    const rise=Math.hypot(dx,dz);
+    const cliff=rise>1 && rise<5.3 && sampleTerrainHeight(x+dx*10/rise,z+dz*10/rise)-h>7;
+    const habitat=bank?'bank':cliff?'cliff':verge?'verge':null;
+    if (!habitat || hash2(z+21,x)>(bank?.46:cliff?.51:.065)) continue;
     const seam=valueNoise((x+.37*z)*.024,z*.011);
-    const exposure=Math.max(bank?.42:0,smoothstep(.29,.85,grade),.38*smoothstep(121,208,h));
-    if (hash2(z+21,x)>=exposure*(.24+seam) || !clearFoot(x,z,2.8)) continue;
-    const size=bank ? .4+.75*seam : .84+1.68*seam+.88*Math.min(grade,1);
-    for (let j=0;j<4;j++) {
-      const yaw=6.283*hash2(x+j,z);
-      const r=j ? size*(.16+.32*hash2(x,z-j)) : size;
-      const px=x+Math.cos(yaw)*size*j*.65,pz=z+Math.sin(yaw)*size*j*.65;
-      if (px<x0 || px>=x0+CHUNK_SIZE || pz<z0 || pz>=z0+CHUNK_SIZE || !clearFoot(px,pz,r)) continue;
-      const height=r*(.56+.64*hash2(z+j,x));
-      blocks.push({x:px,z:pz,r,height,yaw,moss:bank || (h<98 && grade<.42),rank:j?hash2(px,pz):0});
-    }
+    const r=cliff && !bank ? 1.63+1.35*seam : 1.08+.75*seam;
+    if (!clearFoot(x,z,r) || blocks.some(b=>(b.x-x)**2+(b.z-z)**2<100)) continue;
+    blocks.push({x,z,r,height:r*(.78+.32*hash2(z,x)),yaw:6.283*hash2(x,z),
+      moss:habitat!=='cliff',habitat,rank:0});
   }
   return blocks;
 }

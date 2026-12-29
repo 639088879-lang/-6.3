@@ -1,5 +1,6 @@
+import { brushContact } from './brush-contact.js?v=20261228-12';
 import * as T from '../../staging_inspect/assets/three-DXfBzlfD.js';
-import { sceneLighting } from './atmosphere.js?v=20261228-11';
+import { sceneLighting } from './atmosphere.js?v=20261228-12';
 
 // Multipliers are applied to scanned leaf luminance in linear colour space.
 const autumn = [
@@ -71,6 +72,9 @@ export const seasonalLeaves = `
       tint=seasonIndex<.5 ? vec3(.44,.80,.40) : seasonIndex<1.5 ? vec3(.33,.67,.36)
            : seasonIndex<2.5 ? vec3(.46,.62,.32) : vec3(.33,.46,.38);
     #endif
+    #ifdef FIR_PROXY
+      pigment=max(.042,pigment*1.16);
+    #endif
     vec3 col = mix(base,tint*max(.026,pigment)*1.51,.92);
     return mix(col,vec3(.80,.86,.90),crownSnow*smoothstep(-.18,.82,up));
   }
@@ -78,7 +82,7 @@ export const seasonalLeaves = `
 
 // Bound the atlas footprint before neighbouring views start bleeding together.
 // The depth pass uses the same gradients and cutoffs as the colour pass.
-function coverage(shader,crown,fill,fadeLeaves) {
+function coverage(shader,crown,fill,fadeLeaves,fir) {
   // Real leaves thin gradually over the lit, full-coverage proxy before the
   // final switch. The same mask is used for the depth and colour passes.
   if (fadeLeaves) {
@@ -86,7 +90,7 @@ function coverage(shader,crown,fill,fadeLeaves) {
       .replace('#include <begin_vertex>',`
         #include <begin_vertex>
         float d=distance(instanceMatrix[3].xyz,crownView.xyz);
-        meshFade=crownReady ? smoothstep(1.55,2.68,d/max(.1,crownView.w)) : 0.;
+        meshFade=crownReady ? smoothstep(${fir?'1.82,3.26':'1.55,2.68'},d/max(.1,crownView.w)) : 0.;
       `);
     shader.fragmentShader='varying float meshFade;\n'+shader.fragmentShader;
   }
@@ -96,7 +100,7 @@ function coverage(shader,crown,fill,fadeLeaves) {
       .replace('#include <begin_vertex>',`
         #include <begin_vertex>
         float range = distance(instanceMatrix[3].xyz,crownView.xyz);
-        crownFill = crownView.w>0. ? smoothstep(.65,1.10,range/crownView.w) : 1.;
+        crownFill = crownView.w>0. ? smoothstep(${fir?'1.32,2.07':'.65,1.10'},range/crownView.w) : 1.;
       `);
     shader.fragmentShader='varying float crownFill;\n'+shader.fragmentShader;
   }
@@ -104,18 +108,19 @@ function coverage(shader,crown,fill,fadeLeaves) {
     vec2 dx=dFdx(vMapUv), dy=dFdy(vMapUv);
     float footprint=max(length(dx),length(dy));
     ${crown ? `
-      float scale=min(1.,.019/max(.00001,footprint));
+      float scale=min(${fir?'.68,.006': '1.,.019'}/max(.00001,footprint));
       dx*=scale; dy*=scale;
       diffuseColor*=textureGrad(map,vMapUv,dx,dy);
       diffuseColor.rgb/=max(diffuseColor.a,.12);
-    ` : '#include <map_fragment>'}
+    ` : fir ? 'diffuseColor*=textureGrad(map,vMapUv,dx*.76,dy*.76);' : '#include <map_fragment>'}
   `).replace('#include <alphatest_fragment>',`
     float cutoff=mix(alphaTest,.17,smoothstep(.003,.045,footprint));
+    ${fir ? 'cutoff=mix(alphaTest,.245,smoothstep(.008,.05,footprint));' : ''}
     // Keep gaps between twigs when several views overlap at coarse mips.
     ${crown ? `
       vec2 texel=floor(vMapUv*512.);
       float opening=fract(52.982*fract(dot(texel,vec2(.06711,.00584))));
-      cutoff+=.125*opening*smoothstep(.004,.024,footprint);
+      cutoff+=${fir?'.067':'.125'}*opening*smoothstep(.004,.024,footprint);
     ` : ''}
     if (diffuseColor.a<cutoff) discard;
     ${fadeLeaves ? `
@@ -148,10 +153,12 @@ export function treeMaterial(material,part,key,uniforms) {
   const crown=fill || part==='crown';
   const fadeLeaves=leaves && key!=='elder';
   if (fadeLeaves) material.userData.crownReady={value:false};
-  const moving=leaves || crown || part==='flower';
+  const shrub=key==='shrubCrown';
+  const flexible=leaves || shrub || part==='limb' || part==='flower' || part==='stalk' || (fir && part==='wood');
+  const moving=flexible || crown;
   material.roughness=leaves || crown ? .82 : .91;
   material.normalScale.setScalar(leaves?.32:.7);
-  material.customProgramCacheKey=()=> 'natural-'+part+'-'+fir+'-'+fadeLeaves;
+  material.customProgramCacheKey=()=> 'natural-'+part+'-'+fir+'-'+fadeLeaves+'-'+shrub;
   const sway = `
     #include <begin_vertex>
     vec2 root = instanceMatrix[3].xz;
@@ -162,13 +169,19 @@ export function treeMaterial(material,part,key,uniforms) {
     shader.uniforms.breeze=uniforms.breeze;
     if (fill || fadeLeaves) shader.uniforms.crownView=uniforms.crownView;
     if (fadeLeaves) shader.uniforms.crownReady=material.userData.crownReady;
-    shader.vertexShader='uniform float breeze;\n'+shader.vertexShader.replace('#include <begin_vertex>',sway);
-    if (leaves || crown) coverage(shader,crown,fill,fadeLeaves);
+    shader.vertexShader=shader.vertexShader.replace('#include <begin_vertex>',sway);
+    if (flexible) {
+      const flex=shrub ? '.43*smoothstep(.45,2.3,position.y)' :
+        '.30*smoothstep(.21,.78,length(position.xz)*length(instanceMatrix[0].xz))';
+      brushContact(shader,uniforms,flex);
+    }
+    shader.vertexShader='uniform float breeze;\n'+shader.vertexShader;
+    if (leaves || crown) coverage(shader,crown,fill,fadeLeaves,fir);
   }
   if (moving) {
     const depth = new T.aE({depthPacking:T.aF,map:material.map,alphaTest:material.alphaTest,side:T.X});
     depth.onBeforeCompile=wind;
-    depth.customProgramCacheKey=()=> 'twig-depth-'+part+'-'+fir+'-'+fadeLeaves;
+    depth.customProgramCacheKey=()=> 'twig-depth-'+part+'-'+fir+'-'+fadeLeaves+'-'+shrub;
     material.userData.depth=depth;
     material.addEventListener('dispose',()=>depth.dispose());
   }
@@ -176,18 +189,28 @@ export function treeMaterial(material,part,key,uniforms) {
     sceneLighting(shader);
     Object.assign(shader.uniforms,uniforms);
     if (moving) wind(shader);
-    shader.fragmentShader = (fir?'#define EVERGREEN\n':'')+seasonalLeaves+shader.fragmentShader
+    if (part==='wood') {
+      shader.vertexShader='varying float barkHeight;\n'+shader.vertexShader
+        .replace('#include <begin_vertex>','#include <begin_vertex>\n barkHeight=position.y*instanceMatrix[1].y;');
+      shader.fragmentShader='varying float barkHeight;\n'+shader.fragmentShader
+        .replace('#include <roughnessmap_fragment>',`
+          #include <roughnessmap_fragment>
+          if (vColor.r>1.5) roughnessFactor=mix(clamp(.96-.28*grain,.73,.98),.99,root);
+        `);
+    }
+    shader.fragmentShader = (fir?'#define EVERGREEN\n':'')+(fir && crown?'#define FIR_PROXY\n':'')+seasonalLeaves+shader.fragmentShader
       .replace('#include <color_fragment>',crown ? '' : leaves ? `
         // Transparent texels in the GLB leaf atlases contain near-black RGB.
         diffuseColor.rgb /= mix(1.,max(.48,diffuseColor.a),smoothstep(.008,.11,footprint));
         diffuseColor.rgb = foliage(diffuseColor.rgb,vColor.rgb,(normalize(vNormal)*mat3(viewMatrix)).y);
       ` : `
         ${part==='wood' ? `
+          // Preserve the registered albedo and independent bark normal UV.
+          float grain=dot(diffuseColor.rgb,vec3(.30,.59,.11));
+          float root=1.-smoothstep(.10,1.26,barkHeight+grain*.44);
           if (vColor.r>1.5) {
-            vec3 p=cameraPosition-vViewPosition*mat3(viewMatrix);
-            float flecks=sin(p.y*86.+2.8*sin(6.*p.x+4.*p.z)+diffuseColor.g*21.);
-            float bark=smoothstep(.024,.18,diffuseColor.g);
-            diffuseColor.rgb=vec3(.83,.81,.73)*(.27+.65*bark)*(1.-.68*smoothstep(.91,1.,flecks));
+            vec3 pale=mix(diffuseColor.rgb,vec3(1.,.982,.92)*grain,.50)*1.29;
+            diffuseColor.rgb=mix(pale,diffuseColor.rgb*vec3(.52,.46,.39),root);
           }
         ` : '#include <color_fragment>'}
         diffuseColor.rgb = max(diffuseColor.rgb, vec3(.018,.013,.009));
@@ -196,6 +219,7 @@ export function treeMaterial(material,part,key,uniforms) {
       `)
       .replace('#include <normal_fragment_maps>',crown ? crownSurface : `
         #include <normal_fragment_maps>
+        ${part==='wood'?'if (vColor.r>1.5) normal=normalize(mix(normalize(vNormal),normal,1.+.46*root));':''}
         ${leaves ? 'normal = normalize(normal*faceDirection*.66 + mat3(viewMatrix)*vec3(0.,.76,0.));' : ''}
       `)
       .replace('#include <opaque_fragment>',`

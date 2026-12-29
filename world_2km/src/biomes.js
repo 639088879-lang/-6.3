@@ -1,6 +1,6 @@
-import { LANDMARKS, MAIN_ROAD, MOUNTAIN_ROAD, REGION_DEFINITIONS, REGION_PALETTE, SPAWN, WATER_PATH } from './config.js?v=20261228-11';
-import { clamp, distanceToPolyline, fbm, smoothstep } from './noise.js?v=20261228-11';
-import { sampleTerrainHeight, waterInfo, waterNearby } from './height.js?v=20261228-11';
+import { LANDMARKS, MAIN_ROAD, MOUNTAIN_ROAD, REGION_DEFINITIONS, REGION_PALETTE, SPAWN, WATER_PATH } from './config.js?v=20261228-12';
+import { clamp, distanceToPolyline, fbm, smoothstep } from './noise.js?v=20261228-12';
+import { sampleTerrainHeight, waterInfo, waterNearby } from './height.js?v=20261228-12';
 export { waterInfo, waterNearby };
 
 // The western trail branches from MAIN_ROAD[3] and reaches both large fields.
@@ -84,7 +84,8 @@ export function surfaceLayers(x, z) {
   const stand=fbm(.0055*point.x,.006*point.z,3);
   const ledge=gradeAt(x,z);
   const room=(1-ancient-wheat)*(1-smoothstep(.56,.98,ledge));
-  const upland=smoothstep(85,137,height+48*(stand-.5));
+  const fringe=fbm(.026*x-9,.028*z+47,3)-.5;
+  const upland=smoothstep(78,144,height+48*(stand-.5)+fringe*51);
   const conifer=room*upland*smoothstep(.22,.46,stand)*(1-shade);
   const slope=smoothstep(53,87,height+13*(stand-.5))*(1-smoothstep(129,167,height));
   const deciduous=(room-conifer)*Math.max(shade,slope*smoothstep(.28,.54,stand));
