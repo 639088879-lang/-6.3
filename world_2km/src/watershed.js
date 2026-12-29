@@ -1,15 +1,15 @@
 import * as T from '../../staging_inspect/assets/three-DXfBzlfD.js';
-import { LAKE, POOL, lakeMargin, riverAt } from './hydrology.js?v=20261228-13';
-import { waterDepth } from './water-contact.js?v=20261228-13';
-import { waterMaterial, waterSheets } from './water-surface.js?v=20261228-13';
-import { landmarks } from './river-landmarks.js?v=20261228-13';
-import { BankLife } from './bank-life.js?v=20261228-13';
-import { cascade } from './waterfall.js?v=20261228-13';
+import { LAKE, POOL, lakeMargin, riverAt } from './hydrology.js?v=20261228-14';
+import { waterDepth } from './water-contact.js?v=20261228-14';
+import { waterMaterial, waterSheets } from './water-surface.js?v=20261228-14';
+import { landmarks } from './river-landmarks.js?v=20261228-14';
+import { BankLife } from './bank-life.js?v=20261228-14';
+import { cascade } from './waterfall.js?v=20261228-14';
 
 function reflectorHeight({x,z}) {
-  if (Math.hypot(x-250,z-250)<29) return POOL;
+  if (Math.hypot(x-400,z-489)<24) return POOL;
   const river=riverAt(x,z);
-  if (river && river.d<22 && (z<=260 || z>278)) return river.y;
+  if (river && river.d<22 && (z<=500 || z>503)) return river.y;
   return lakeMargin(x,z)>-100 ? LAKE : null;
 }
 
@@ -111,12 +111,12 @@ export class Watershed {
     const u=this.uniforms;
     const {x,z,overview,groundY}=state;
     this.ecology.update(state,quality);
-    const gorge=Math.hypot(x-230,z-230);
+    const gorge=Math.hypot(x-400,z-525);
     this.effects.visible=!overview && gorge<324;
     const range=quality.id==='low'?174:358;
     for (const mesh of this.details) {
       const c=mesh.geometry.boundingSphere.center;
-      mesh.visible=overview || Math.hypot(x-c.x,z-c.z)<range || mesh.name==='CaveAndLedge';
+      mesh.visible=overview || Math.hypot(x-c.x,z-c.z)<range || mesh.name==='WaterfallCliff';
     }
     const strength=state.creative || !state.grounded ? 0 :
       Math.min(1,waterDepth(x,z,groundY)*7)*Math.min(1,Math.hypot(state.forwardSpeed||0,state.strafeSpeed||0)*.46);
@@ -125,7 +125,7 @@ export class Watershed {
     const color=sun.color;
     u.irradiance.value.set(color.r,color.g/.753,color.b/.462).multiplyScalar(sun.intensity/3.05);
     const level=quality.dynamicReflection && !overview ? reflectorHeight(state) : null;
-    const active=level!==null && camera.position.y>level+.045 && camera.position.y<level+115;
+    const active=!(z>500 && z<576 && Math.abs(x-400)<14 && groundY<123) && level!==null && camera.position.y>level+.045 && camera.position.y<level+115;
     this.capture=active;
     u.refraction.value=0;
     if (active) {

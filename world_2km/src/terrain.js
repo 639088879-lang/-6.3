@@ -1,8 +1,8 @@
-import { caveAt, waterLevel } from './hydrology.js?v=20261228-13';
+import { opening, waterLevel } from './hydrology.js?v=20261228-14';
 import * as T from '../../staging_inspect/assets/three-DXfBzlfD.js';
-import { CHUNK_SIZE, GRID_SIZE, HALF_WORLD, TERRAIN_LOD } from './config.js?v=20261228-13';
-import { surfaceColor, roadDistance } from './biomes.js?v=20261228-13';
-import { sampleTerrainHeight } from './height.js?v=20261228-13';
+import { CHUNK_SIZE, GRID_SIZE, HALF_WORLD, TERRAIN_LOD } from './config.js?v=20261228-14';
+import { surfaceColor, roadDistance } from './biomes.js?v=20261228-14';
+import { sampleTerrainHeight } from './height.js?v=20261228-14';
 export { sampleTerrainHeight };
 
 const FINE = TERRAIN_LOD[0].subdivisions;
@@ -42,9 +42,8 @@ class TerrainGeometry {
     const { color, water, wheat, meadow, shade, conifer } = surfaceColor(x, z);
     this.surface.push(water, wheat, Math.max(0, 1 - roadDistance(x, z, 40) / 40));
     this.meadow.push(meadow);
-    const cave=water ? caveAt(x,z) : null;
     const depth=water ? waterLevel(x,z)-this.positions.at(-2) : -5;
-    const cover=cave && cave.s>0 ? Math.max(0,Math.min(1,cave.width+1-cave.d)) : 0;
+    const cover=0;
     this.bank.push(Math.max(-5,Math.min(depth,12)),cover);
     this.understory.push(shade,conifer);
     if (meadow > .15) this.hasMeadow = true;
@@ -91,6 +90,7 @@ export class TerrainChunk {
     for (let z = 0; z <= n; z++) for (let x = 0; x <= n; x++) vertex(x, z);
     const [west, south, east, north] = ratios;
     for (let z = 0; z < n; z++) for (let x = 0; x < n; x++) {
+      if (lod===0 && opening(x0+x*step,z0+z*step)) continue;
       const a = z * (n + 1) + x, b = a + 1, c = a + n + 1, d = c + 1;
       const stitch = (x === 0 && west > 1) || (z === n - 1 && south > 1) ||
         (x === n - 1 && east > 1) || (z === 0 && north > 1);

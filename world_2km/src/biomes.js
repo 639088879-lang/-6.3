@@ -1,13 +1,14 @@
-import { BRIDGE_ROAD } from './hydrology.js?v=20261228-13';
-import { LANDMARKS, MAIN_ROAD, MOUNTAIN_ROAD, REGION_DEFINITIONS, REGION_PALETTE, SPAWN, WATER_PATH } from './config.js?v=20261228-13';
-import { clamp, distanceToPolyline, fbm, smoothstep } from './noise.js?v=20261228-13';
-import { sampleTerrainHeight, waterInfo, waterNearby } from './height.js?v=20261228-13';
+import { lakeMargin, bridgeLocal } from './hydrology.js?v=20261228-14';
+import { BRIDGE_ROAD } from './hydrology.js?v=20261228-14';
+import { LANDMARKS, MAIN_ROAD, MOUNTAIN_ROAD, REGION_DEFINITIONS, REGION_PALETTE, SPAWN, WATER_PATH } from './config.js?v=20261228-14';
+import { clamp, distanceToPolyline, fbm, smoothstep } from './noise.js?v=20261228-14';
+import { sampleTerrainHeight, waterInfo, waterNearby } from './height.js?v=20261228-14';
 export { waterInfo, waterNearby };
 
-// The western trail branches from MAIN_ROAD[3] and reaches both large fields.
+// The western trail branches from MAIN_ROAD[4] and reaches both large fields.
 // These same knots feed the fragment shader, vegetation exclusion and HUD.
 export const FIELD_ROAD = [
-  MAIN_ROAD[3], [-122, 362], [-177, 351], [-234, 352], [-315, 370],
+  MAIN_ROAD[4], [-122, 362], [-177, 351], [-234, 352], [-315, 370],
   [-373, 377], [-451, 374], [-507, 362], [-577, 354], [-715, 370], [-810, 408],
 ];
 export const roads = [MAIN_ROAD, MOUNTAIN_ROAD, FIELD_ROAD, BRIDGE_ROAD];
@@ -84,12 +85,18 @@ export function surfaceLayers(x, z) {
   const shade=1-smoothstep(31,83,along+.26*(point.x-x));
   const stand=fbm(.0055*point.x,.006*point.z,3);
   const ledge=gradeAt(x,z);
-  const room=(1-ancient-wheat)*(1-smoothstep(.56,.98,ledge));
+  const bridge=bridgeLocal(x,z);
+  const grove=Math.max(1-smoothstep(37,95,Math.hypot(bridge.s,bridge.u)),
+    1-smoothstep(24,104,Math.abs(lakeMargin(x,z))));
+  const cliff=Math.abs(x-400)<38 && Math.abs(z-501)<6;
+  const exposed=x<730+(-80-z)*(32/166) && x>674+(-80-z)*(32/166) && z< -115 && z> -246;
+  const room=(1-ancient-wheat)*(cliff || exposed?0:1-smoothstep(1.52,2.7,ledge));
   const fringe=fbm(.026*x-9,.028*z+47,3)-.5;
-  const upland=smoothstep(78,144,height+48*(stand-.5)+fringe*51);
-  const conifer=room*upland*smoothstep(.22,.46,stand)*(1-shade);
-  const slope=smoothstep(53,87,height+13*(stand-.5))*(1-smoothstep(129,167,height));
-  const deciduous=(room-conifer)*Math.max(shade,slope*smoothstep(.28,.54,stand));
+  const upland=smoothstep(79,167,height+52*(stand-.5)+fringe*47);
+  const density=Math.max(grove,shade,smoothstep(49,79,height+19*(stand-.5))*(.37+.63*smoothstep(.17,.335,stand)));
+  const mix=Math.max(grove*.32,upland*(.55+.39*stand)*(1-.81*shade));
+  const conifer=room*density*mix;
+  const deciduous=room*density*(1-mix);
   const open=Math.max(0,1-ancient-wheat-conifer-deciduous);
   const meadow=open*(1-smoothstep(69,121,height+58*(stand-.54)))*(1-smoothstep(.36,.72,ledge));
   return {ancient,wheat,conifer,deciduous,meadow,mountain:open-meadow};

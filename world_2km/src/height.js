@@ -1,6 +1,6 @@
 // Height, grading and drainage are upstream of all habitat decisions.
-import { CHUNK_SIZE, GRID_SIZE, HALF_WORLD, MAIN_ROAD, MOUNTAIN_ROAD, SPAWN, TERRAIN_LOD, WATER_NODES, WATER_PATH } from './config.js?v=20261228-13';
-import { distanceToPolyline, fbm, lerp, smoothstep } from './noise.js?v=20261228-13';
+import { CHUNK_SIZE, GRID_SIZE, HALF_WORLD, MAIN_ROAD, MOUNTAIN_ROAD, SPAWN, TERRAIN_LOD, PEAK } from './config.js?v=20261228-14';
+import { distanceToPolyline, fbm, lerp, smoothstep } from './noise.js?v=20261228-14';
 
 // Keep the established grading corridor independent of the visible footpath.
 export function roadGrading(x, z) {
@@ -9,58 +9,30 @@ export function roadGrading(x, z) {
   return Math.max(1 - smoothstep(3, 7, main.distance), 1 - smoothstep(2.5, 6, mountain.distance));
 }
 
-import { basinHeight, lakeMargin } from './hydrology.js?v=20261228-13';
-
-// Preserve the planting exclusion around the full floodplain.
-const pools = [
-  [WATER_NODES.spring, 41, 4], [WATER_NODES.waterfall, 59, 8],
-  [WATER_NODES.cave, 83, 13], [WATER_NODES.stream, 7, 2.4],
-  [WATER_NODES.bridge, 8, 3],
-];
-
-// Bed elevations at successive WATER_PATH knots from the shallow channel
-// through the bridge approach. The cave and the lake keep their own cuts.
-const bedLevels=[34,32.9,32,31.3,30.6,29.9,29.2,28.2];
-const bedStart=7;
+import { basinHeight, lakeMargin, riverAt, poolRadius, caveAt } from './hydrology.js?v=20261228-14';
 
 function drainage(x,z,buffer) {
-  const lake = lakeMargin(x,z);
-  const river = distanceToPolyline(x,z,WATER_PATH,87+buffer);
-  // A narrow reach at the field. Blend back into the pool buffers downstream.
-  const [bx,bz]=WATER_NODES.bridge;
-  const crossing=1-smoothstep(23,122,Math.hypot(x-bx,z-bz));
-  const reach = Math.max(crossing,smoothstep(-312,-238,z)*(1-smoothstep(-85,-15,z)));
-  const width = lerp(26 + 44*smoothstep(-365,380,160-z) + 9*Math.sin(.028*z-.016*x),7,reach);
-  const channel = width-river.distance;
-  let basin = -Infinity, depth = 0;
-  for (const [[nx,nz],radius,cut] of pools) {
-    const margin = radius-Math.hypot(x-nx,z-nz);
-    basin = Math.max(basin,margin);
-    if (margin>0) depth = Math.max(depth,cut*smoothstep(0,radius*.87,margin));
-  }
-  const margin = Math.max(lake,channel,basin);
-  if (margin <= -buffer) return null;
-  const strength = smoothstep(0,34,margin);
-  const i=river.index-bedStart;
-  const bed=i>=0 && i<bedLevels.length-1 ? lerp(bedLevels[i],bedLevels[i+1],river.t) : 0;
-  const grade=bed ? smoothstep(0,Math.min(18,width),channel)*smoothstep(0,.5,i+river.t)
-    *(1-smoothstep(bedLevels.length-1.5,bedLevels.length-1,i+river.t)) : 0;
-  return {id:'waterbed', kind:lake>0?'lake':basin>0?'pool':'stream', strength, lake, bed, grade,
-    depth:Math.max(depth, 16*smoothstep(0,165,lake), (3.6-1.2*reach)*smoothstep(0,width,channel))};
+  const lake=lakeMargin(x,z);
+  const river=riverAt(x,z);
+  const cave=caveAt(x,z);
+  const pool=poolRadius(x,z);
+  const d=Math.min((river?.d??Infinity)-(z>500?5:7.05),
+    pool-15,Math.hypot(x-544,z-639)-8,cave?cave.d-cave.width-1:Infinity,-lake-1.15);
+  if (d>=buffer) return null;
+  return {lake,kind:lake>0?'lake':pool<15?'pool':cave?'cave':'stream',
+    depth:Math.max(cave?cave.roof-112:0,15*smoothstep(0,110,lake),.6),margin:-d};
 }
 
 export function waterNearby(x,z,radius) {
+  if (radius>14 && (Math.hypot(x+520,z+560)<165+radius ||
+      (x>=-450-radius && x<=570+radius && z>=-556-radius && z<=664+radius))) return true;
   return !!drainage(x,z,radius);
 }
-
 export function streamBank(x,z,radius) {
   const bed=drainage(x,z,radius);
-  return !!bed && bed.lake<=-radius && !waterInfo(x,z);
+  return !!bed && bed.lake<=-radius && bed.margin<=0;
 }
-
-export function waterInfo(x,z) {
-  return drainage(x,z,0);
-}
+export function waterInfo(x,z) { return drainage(x,z,0); }
 
 const FINE = TERRAIN_LOD[0].subdivisions;
 const STEP = CHUNK_SIZE / FINE;
@@ -70,26 +42,22 @@ const heights = new Float32Array(SIDE * SIDE).fill(NaN);
 function terrainNode(x, z) {
   const edge = Math.max(Math.abs(x), Math.abs(z));
   // Continue the enclosing ridge beyond the walkable square, out into the fog.
-  const rim = smoothstep(876, 1310, edge);
-  const mountains = rim > 0 ? 130 + 360 * fbm(x * .0031, z * .0031, 4) : 0;
-  if (rim === 1) return mountains;
-  const broad = fbm(x * .0024 + 12, z * .0024 - 5, 5);
-  const detail = fbm(x * .012 - 7, z * .012 + 9, 4) - .5;
-  const summit = Math.exp(-(x ** 2 / 210000 + (z - 735) ** 2 / 150000));
-  const ridgeX = Math.exp(-((x - 560) ** 2) / 130000) * smoothstep(-800, 620, z) * .55;
-  const ridgeZ = Math.exp(-((z + 720) ** 2) / 180000) * .45;
-  const [lx, lz] = WATER_NODES.lake;
-  const lake = Math.exp(-((x - lx) ** 2 / 90000 + (z - lz) ** 2 / 56000));
-  const [wx, wz] = WATER_NODES.waterfall;
-  const cliff = 1 - smoothstep(10, 40, Math.hypot(x - wx, z - wz));
-  const road = roadGrading(x, z);
-  const bed = drainage(x,z,121);
-  const base = 18 + broad * 26 + summit * 182 + ridgeX * 58 + ridgeZ * 48
-    + smoothstep(580, 1000, edge) * 68 - lake * 34 + cliff * 18;
-  // Along the final mountain traverse the west shoulder falls away.
-  const west = 730 + (-80 - z) * (50 / 260) - x;
-  const drop = smoothstep(-334, -266, z) * (1 - smoothstep(-155, -86, z))
-    * smoothstep(3.5, 17, west) * (1 - smoothstep(21, 108, west));
+  const broad=fbm(x*.0034+12,z*.0034-5,4);
+  const detail=fbm(x*.012-7,z*.012+9,4)-.5;
+  const crags=1-Math.abs(2*fbm(x*.0063,z*.0081,4)-1);
+  const rimHeight=246+92*broad+35*crags+18*detail;
+  if (edge>=1000) return rimHeight;
+  const rim=smoothstep(661+69*(broad-.5),969,edge);
+  const range=Math.hypot((x-PEAK[0])/442,(z-PEAK[1])/369);
+  const shoulder=1-smoothstep(.03,1.21,range+.095*(.65-crags));
+  const westPeak=1-smoothstep(.10,1.04,Math.hypot((x+485)/514,(z-795)/294));
+  const rock=25*(crags-.72)+detail*18;
+  const base=24+33*broad+rock+shoulder*(324+rock*.68)+westPeak*(165+rock*.5)
+    +smoothstep(160,680,x)*54+smoothstep(360,820,-z)*46;
+  const road=roadGrading(x,z);
+  const west=730+(-80-z)*(32/166)-x;
+  const drop=smoothstep(-334,-266,z)*(1-smoothstep(-155,-86,z))
+    *smoothstep(3.5,17,west)*(1-smoothstep(21,108,west));
   // Two low terraces. Grade the north bank towards the stream, continuing
   // the same plane below the thalweg before cutting the actual channel.
   const benchWest = smoothstep(-970,-870,x);
@@ -98,17 +66,35 @@ function terrainNode(x, z) {
   const bench = north+south;
   const floodplain = 34.2+.014*(z+180)-.019*(x-100);
   const valley = 46+.000024*(x+466)**2+.000022*(z-180)**2;
-  const shore = bed ? smoothstep(-100,10,bed.lake) : 0;
-  const rockBand = smoothstep(86,156,base)*(1-bench)*(1-road)*(1-shore);
-  const strata = smoothstep(.47,.6,fbm(x*.009+7,z*.005-11,3));
-  const relief = rockBand*(10*(strata-.5)+detail*7);
-  const graded = lerp(lerp(base+relief,valley,south),floodplain,north);
-  const surface = lerp(graded,32,shore) + detail * (7 - 6.1*bench - road*1.5*(1-bench)) * (1-.74*shore)
-    - road * .12 - (bed?.depth ?? 0) - 26 * drop;
-  const clearing = smoothstep(36, 93, Math.hypot(x - SPAWN.x, z - SPAWN.z));
-  const channel=bed?.grade ? lerp(surface,bed.bed,bed.grade) : surface;
-  const y=lerp(lerp(243, channel, clearing), mountains, rim*(1-shore));
-  return bed ? basinHeight(x,z,y,bed.lake) : y;
+  const graded=lerp(lerp(base,valley,south),floodplain,north);
+  const surface=graded+detail*(7-6.1*bench-road*1.5*(1-bench))-.12*road-36*drop;
+  const clearing=smoothstep(36,96,Math.hypot(x-SPAWN.x,z-SPAWN.z));
+  let y=lerp(220,lerp(surface,rimHeight,rim*(1-bench)),clearing);
+  // The high track hugs a shoulder. Blend a continuous ridgeline grade
+  // under the dry dirt ribbon and retain the open western precipice.
+  const track=distanceToPolyline(x,z,MOUNTAIN_ROAD,42);
+  if (track.distance<42) {
+    const levels=[220,222,235,254,263,273,254,223,194,161,132,117];
+    const grade=lerp(levels[track.index],levels[track.index+1],track.t);
+    y=lerp(y,grade-35*drop,1-smoothstep(5,42,track.distance));
+  }
+  y=lerp(220,y,clearing);
+  // The lower reach lies on a broad valley floor. Do not leave a vertical
+  // trench at the limit of the fine bank profile.
+  if (z>45 && z<634 && x>60 && x<660) {
+    const path=z>500 ? [[544,639],[503,609],[448,569],[420,528],[400,503]] :
+      [[400,489],[398,472],[372,420],[310,343],[314,262],[235,180],[196,121],[150,48]];
+    const levels=z>500 ? [208,201,183,166,164] : [112,112,102,89,75,59,49,37];
+    const v=distanceToPolyline(x,z,path,132);
+    if (v.distance<132) {
+      const base=lerp(levels[v.index],levels[v.index+1],v.t);
+      const rise=Math.max(0,v.distance-6);
+      const flank=base+1.1+rise*(.23+.13*crags)+detail*.19*rise;
+      y=lerp(y,flank,(1-smoothstep(18,132,v.distance))*smoothstep(45,110,z));
+    }
+  }
+  const margin=lakeMargin(x,z);
+  return basinHeight(x,z,y,margin);
 }
 
 function nodeHeight(ix, iz) {

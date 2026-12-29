@@ -1,16 +1,16 @@
-import { Watershed } from './watershed.js?v=20261228-13';
-import { constrainWalk, waterDepth, floorHeight, cameraFloor, ceilingHeight, waterLanding } from './water-contact.js?v=20261228-13';
+import { Watershed } from './watershed.js?v=20261228-14';
+import { constrainWalk, waterDepth, floorHeight, cameraFloor, ceilingHeight, waterLanding } from './water-contact.js?v=20261228-14';
 import * as T from '../../staging_inspect/assets/three-DXfBzlfD.js';
-import { CHUNK_COUNT, EYE_HEIGHT, HALF_WORLD, QUALITY_PRESETS, SHOW_DEV_CONTROLS, SPAWN, VEGETATION } from './config.js?v=20261228-13';
-import { coverageSummary, regionAt } from './biomes.js?v=20261228-13';
-import { daylight, applyLighting, CascadedShadows } from './atmosphere.js?v=20261228-13';
-import { SeasonState } from './season.js?v=20261228-13';
-import { sampleTerrainHeight, TerrainSampler } from './terrain.js?v=20261228-13';
-import { ChunkScheduler, LocalAssetStreamer } from './streaming.js?v=20261228-13';
-import { FollowCamera } from './follow-camera.js?v=20261228-13';
-import { Traveler } from './traveler.js?v=20261228-13';
-import { installControls } from './controls.js?v=20261228-13';
-import { clamp } from './noise.js?v=20261228-13';
+import { CHUNK_COUNT, EYE_HEIGHT, HALF_WORLD, QUALITY_PRESETS, SHOW_DEV_CONTROLS, SPAWN, VEGETATION } from './config.js?v=20261228-14';
+import { coverageSummary, regionAt } from './biomes.js?v=20261228-14';
+import { daylight, applyLighting, CascadedShadows } from './atmosphere.js?v=20261228-14';
+import { SeasonState } from './season.js?v=20261228-14';
+import { sampleTerrainHeight, TerrainSampler } from './terrain.js?v=20261228-14';
+import { ChunkScheduler, LocalAssetStreamer } from './streaming.js?v=20261228-14';
+import { FollowCamera } from './follow-camera.js?v=20261228-14';
+import { Traveler } from './traveler.js?v=20261228-14';
+import { installControls } from './controls.js?v=20261228-14';
+import { clamp } from './noise.js?v=20261228-14';
 
 const canvas = document.querySelector('#world-canvas');
 const statusElement = document.querySelector('#world-status');
@@ -289,7 +289,7 @@ window.__QINGYE_WORLD_DEBUG__ = () => ({
   assetStreamer: { ...assetStreamer.stats },
   wheat: scheduler.wheat.stats(),
   water: {depth:waterDepth(state.x,state.z,state.groundY), reflection:!!water.uniforms.useMirror.value,
-    pebbles:water.ecology.pebbles.count, reeds:water.ecology.reeds.count},
+    pebbles:water.ecology.pebbles.count},
   vegetation: { pending: scheduler.woodland.queue.length + scheduler.woodland.assets.pending, errors:scheduler.woodland.assets.errors, shadowRadius: shadows.radius, cascades: shadows.lights.filter(light=>light.castShadow).length },
   gpu: { ...renderer.info.memory, calls:renderer.info.render.calls, programs: renderer.info.programs.length, triangles: renderer.info.render.triangles },
   coverage: coverage ??= coverageSummary(),

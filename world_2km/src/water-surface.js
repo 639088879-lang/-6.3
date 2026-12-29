@@ -1,9 +1,8 @@
 import * as T from '../../staging_inspect/assets/three-DXfBzlfD.js';
-import { sampleTerrainHeight } from './height.js?v=20261228-13';
-import { LAKE, LIP, POOL, waterLevel, riverAt, intersectsChannel, puddles } from './hydrology.js?v=20261228-13';
-import { ledgeHeight } from './water-contact.js?v=20261228-13';
-import { sceneLighting, skyLight } from './atmosphere.js?v=20261228-13';
-import { addMesh, Surface } from './riparian-mesh.js?v=20261228-13';
+import { sampleTerrainHeight } from './height.js?v=20261228-14';
+import { LAKE, POOL, grotto, caveFloor, waterLevel, riverAt, intersectsChannel, puddles } from './hydrology.js?v=20261228-14';
+import { sceneLighting, skyLight } from './atmosphere.js?v=20261228-14';
+import { addMesh, Surface } from './riparian-mesh.js?v=20261228-14';
 
 // Keep wet triangles and one dry edge vertex for sub-cell shorelines.
 // colour stores water column and the signed downstream tangent.
@@ -34,6 +33,7 @@ function sheet(x0,z0,step) {
   }
   for (let j=0;j<n;j++) for (let i=0;i<n;i++) {
     const a=j*(n+1)+i,b=a+1,c=a+n+1,d=c+1;
+    if (vertices[a][2]===500 && Math.abs(vertices[a][0]-400)<28) continue;
     emit(a,c,b); emit(b,c,d);
   }
   return g.indices.length ? g.geometry() : null;
@@ -48,23 +48,19 @@ export function waterSheets(group,material) {
     surface.renderOrder=2;
     surfaces.push(surface);
   }
-  for (let z=-1000;z<600;z+=200) for (let x=-1000;x<400;x+=200) {
+  for (let z=-1000;z<800;z+=200) for (let x=-1000;x<600;x+=200) {
     const river=intersectsChannel(x+100,z+100,100);
     if (river || (x<0 && z<=-400)) attach('Water_'+x+'_'+z,sheet(x,z,river?3.125:6.25));
   }
-  const lip=new Surface();
-  lip.grid(18,26,(u,v)=>{
-    const x=250+(u-.5)*6.25,z=260+21.25*v;
-    return [x,LIP,z,x,z,[LIP-ledgeHeight(x,z),0,-1]];
-  },null,true);
-  attach('LipCurrent',lip.geometry());
-  const pools=new Surface();
-  for (const p of puddles) pools.grid(22,5,(u,v)=>{
-    const radius=v*p.r*(.91+.095*Math.sin(19*u)+.067*Math.cos(31*u));
-    const x=p.x+radius*Math.cos(6.283*u),z=p.z+radius*Math.sin(6.283*u);
-    return [x,p.y,z,x,z,[Math.min(.11*(1-v),p.y-sampleTerrainHeight(x,z)),0,0]];
-  });
-  attach('CavePuddles',pools.geometry());
+  for (const p of [...puddles,grotto]) {
+    const pool=new Surface();
+    pool.grid(52,16,(u,v)=>{
+      const radius=v*(p.r+.38);
+      const x=p.x+radius*Math.cos(2*Math.PI*u),z=p.z+radius*Math.sin(2*Math.PI*u);
+      return [x,p.y,z,x,z,[p.y-caveFloor(x,z),0,0]];
+    });
+    attach(p===grotto?'GrottoPool':'CavePuddle',pool.geometry());
+  }
   return surfaces;
 }
 
@@ -83,7 +79,7 @@ export const ripples=`
 `;
 
 export function waterMaterial(uniforms) {
-  const mat=new T.x({transparent:true,depthWrite:false,roughness:.143,metalness:0});
+  const mat=new T.x({transparent:true,depthWrite:false,roughness:.23,metalness:0});
   mat.customProgramCacheKey=()=> 'flowing-water';
   mat.onBeforeCompile=shader=>{
     sceneLighting(shader);
@@ -106,62 +102,69 @@ export function waterMaterial(uniforms) {
       ${ripples}
     `+shader.fragmentShader
       .replace('#include <normal_fragment_maps>',`
-        float depth=max(0.,column.x);
+        float depth=column.x;
+        if (depth<=.001) discard;
         float path=length(vViewPosition);
-        vec2 flow=column.yz;
         vec2 p=wetPoint.xz;
-        vec2 advect=p-flow*mod(seconds,120.)*.42;
-        float a=dot(p,vec2(2.4,1.73))-seconds*1.64;
-        float b=dot(p,vec2(-4.27,5.6))+seconds*2.55+sin(a)*.67;
-        vec2 slope=vec2(.027*cos(a),.019*cos(b));
-        if (path<165.) {
-          vec2 q=advect*3.3+seconds*vec2(-.32,.17);
-          slope+=(vec2(turbulence(q),turbulence(q.yx*2.12-.51*seconds))-.5)*.094;
+        float cave=step(500.1,p.y)*step(wetPoint.y,118.);
+        vec2 flow=column.yz;
+        vec2 drift=mix(vec2(.085,.051),flow*.67,clamp(length(flow),0.,1.))*(1.-.93*cave);
+        vec2 q=p-drift*seconds;
+        // Superpose two independent travelling capillary wave slopes.
+        float a=dot(q,vec2(2.49,1.71))+.42*sin(dot(q,vec2(.4,.8)));
+        float b=dot(p-drift.yx*seconds*.37,vec2(-7.12,5.4))+seconds*(.97-.89*cave);
+        vec2 swell=vec2(.032,.021)*cos(a);
+        vec2 capillary=vec2(-.023,.019)*cos(b+.65*sin(a));
+        vec2 slope=(swell+capillary)*(1.-.76*cave);
+        if (path<126.) {
+          slope+=(vec2(turbulence(q*4.1),turbulence(q.yx*6.1))-.5)*.043;
           vec2 wake=p-wader.xy;
-          float radius=length(wake);
-          slope+=wake/max(.03,radius)*wader.z*.068*sin(16.*radius-8.*seconds)*exp(-1.51*radius);
+          float r=length(wake);
+          slope+=wake/max(.04,r)*wader.z*.075*sin(r*16.-seconds*8.)*exp(-1.7*r);
         }
-        float splash=length((p-vec2(250.,256.86))*vec2(.58,1.));
-        float foam=(1.-smoothstep(.37,2.43,splash))*(.53+.47*turbulence(p*5.+seconds));
-        slope*=1.+2.3*foam;
+        float impact=length((p-vec2(400.,497.6))*vec2(.62,1.));
+        float foam=(1.-smoothstep(.33,2.19,impact))*(.55+.45*turbulence(p*6.+seconds));
+        slope*=1.+2.*foam;
         vec3 worldN=normalize(vec3(slope.x,1.,slope.y));
         normal=mat3(viewMatrix)*worldN;
-        float facing=clamp(dot(normal,normalize(vViewPosition)),.045,1.);
-        float fresnel=.021+.979*pow(1.-facing,5.);
+        float facing=clamp(dot(normal,normalize(vViewPosition)),.015,1.);
+        float fresnel=.0204+.9796*pow(1.-facing,5.);
         vec3 reflectRay=reflect(-normalize(vViewPosition)*mat3(viewMatrix),worldN);
-        vec3 env=skyLight(reflectRay,sunRay)*irradiance;
-        float chamber=step(179.,p.y)*step(p.y,272.)*step(192.,p.x)*step(p.x,255.)
-          *step(${POOL+.29},wetPoint.y)*step(wetPoint.y,53.);
-        env*=1.-chamber*.93;
+        float narrow=step(.1,length(flow))*(1.-smoothstep(.74,1.74,depth));
+        float distanceFade=smoothstep(36.,220.,path);
+        vec3 sky=skyLight(reflectRay,sunRay)*irradiance;
+        vec3 env=sky/(1.+sky*.76);
+        env*=mix(vec3(.55,.77,.82),vec3(.14,.37,.28),narrow*distanceFade)*(1.-.93*cave);
         if (useMirror>.5 && abs(wetPoint.y-mirrorLevel)<.85) {
           vec4 coord=mirrorVP*vec4(wetPoint,1.);
           vec2 uv=.5+.5*coord.xy/coord.w+slope*.072;
           vec2 border=min(uv,1.-uv);
-          float weight=smoothstep(.003,.065,min(border.x,border.y))*step(0.,coord.w);
+          float weight=smoothstep(.003,.065,min(border.x,border.y))*step(0.,coord.w)*(1.-cave);
           env=mix(env,texture2D(reflection,clamp(uv,0.,1.)).rgb,weight);
         }
-        vec3 transmissionRGB=exp(-depth*vec3(.61,.245,.19)/max(.28,facing));
-        float opacity=clamp(1.-transmissionRGB.g,.075,.99);
+        vec3 transmissionRGB=exp(-depth*vec3(.58,.176,.231)/max(.36,facing));
+        float opacity=clamp(1.-dot(transmissionRGB,vec3(.19,.64,.17)),.014,.992);
         float lakeMist=snow*(1.-smoothstep(${LAKE+.1},29.4,wetPoint.y))*smoothstep(14.,135.,path)*.24;
         if (lakeMist>0.) {
           lakeMist*=.43+.96*turbulence(p*.033+vec2(seconds*.014,0.));
         }
-        float edge=snow*(1.-smoothstep(.02,.22,depth))*.47;
-        vec3 scatter=mix(vec3(.049,.155,.136),vec3(.012,.061,.069),smoothstep(.2,4.,depth));
-        diffuseColor.rgb=mix(scatter,vec3(.77,.86,.88),min(1.,foam+lakeMist+edge));
-        diffuseColor.a=clamp(opacity+fresnel+foam+edge+lakeMist,0.,1.);
+        vec3 scatter=mix(vec3(.027,.133,.096),vec3(.004,.043,.039),smoothstep(.24,5.7,depth));
+        float shoreline=smoothstep(.0,.096,depth);
+        diffuseColor.rgb=mix(scatter,vec3(.67,.77,.81),foam+lakeMist)*(1.-.64*cave);
+        diffuseColor.a=shoreline*clamp(opacity+(1.-opacity)*fresnel+foam+lakeMist,0.,1.);
       `)
       .replace('#include <opaque_fragment>',`
-        outgoingLight+=env*(fresnel/max(diffuseColor.a,.04))*(1.-foam);
+        outgoingLight=totalDiffuse*(1.-fresnel)+min(totalSpecular,vec3(1.14))*(1.-.83*narrow*distanceFade);
+        outgoingLight+=env*(fresnel*shoreline/max(diffuseColor.a,.04))*(1.-foam);
         #include <opaque_fragment>
       `);
     // Framebuffer colour has already passed through ACES and output encoding.
     // Refract after those operations so the bottom isn't tone-mapped twice.
     shader.fragmentShader=shader.fragmentShader.replace(/}\s*$/,`
       if (refraction>.5 && gl_FragColor.a<.995) {
-        vec2 off=slope*min(.16,.033*depth)*smoothstep(0.,.22,depth);
+        vec2 off=slope*min(.13,.052*depth)*smoothstep(0.,.22,depth);
         vec3 bed=texture2D(sceneColor,clamp(gl_FragCoord.xy/resolution+off,0.,1.)).rgb;
-        bed*=mix(vec3(1.),transmissionRGB,.37);
+        bed*=mix(vec3(1.),transmissionRGB,.32*shoreline);
         gl_FragColor=vec4(mix(bed,gl_FragColor.rgb,gl_FragColor.a),1.);
       }
     }`);

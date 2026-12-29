@@ -1,4 +1,4 @@
-import { bridgeLocal, BRIDGE_ROAD } from './src/hydrology.js?v=20261228-13';
+import { bridgeLocal, BRIDGE_ROAD, opening } from './src/hydrology.js?v=20261228-14';
 import './travel-test.mjs';
 import './water-test.mjs';
 import assert from 'node:assert/strict';
@@ -10,11 +10,11 @@ import { groundMaps } from './src/ground-material.js';
 import { bands } from './src/wheat.js';
 import { slide, treePlacement, rootSink, trunkCircles } from './src/tree-placement.js';
 import * as T from '../staging_inspect/assets/three-DXfBzlfD.js';
-import { CHUNK_COUNT, CHUNK_SIZE, EYE_HEIGHT, GRID_SIZE, HALF_WORLD, LANDMARKS, QUALITY_PRESETS, SPAWN, TERRAIN_LOD, VEGETATION, WATER_NODES, WATER_PATH, WHEAT } from './src/config.js';
-import { sampleTerrainHeight, TerrainSampler } from './src/terrain.js?v=20261228-13';
+import { CHUNK_COUNT, CHUNK_SIZE, EYE_HEIGHT, GRID_SIZE, HALF_WORLD, LANDMARKS, QUALITY_PRESETS, PEAK, SPAWN, TERRAIN_LOD, VEGETATION, WATER_NODES, WATER_PATH, WHEAT } from './src/config.js';
+import { sampleTerrainHeight, TerrainSampler } from './src/terrain.js?v=20261228-14';
 import { ChunkScheduler, LocalAssetStreamer } from './src/streaming.js';
 import { SeasonState } from './src/season.js';
-import { regionAt, surfaceLayers, coverageSummary, roads, roadDistance, PATH_RADIUS, waterInfo, waterNearby, wheatWeight } from './src/biomes.js?v=20261228-13';
+import { regionAt, surfaceLayers, coverageSummary, roads, roadDistance, PATH_RADIUS, waterInfo, waterNearby, wheatWeight } from './src/biomes.js?v=20261228-14';
 
 const scene = new T.a();
 const sampler = new TerrainSampler();
@@ -32,7 +32,10 @@ const streamer = new LocalAssetStreamer({
 const scheduler = new ChunkScheduler({ scene, sampler, season, quality: QUALITY_PRESETS.low, assetStreamer: streamer });
 
 const spawnHeight = sampleTerrainHeight(SPAWN.x, SPAWN.z);
-assert.ok(spawnHeight > 100);
+assert.equal(spawnHeight,220);
+assert.ok(sampleTerrainHeight(...PEAK)>=350 && sampleTerrainHeight(...PEAK)<=450);
+for (let a=-1000;a<=1000;a+=5) for (const b of [-1000,-988,988,1000])
+  for (const y of [sampleTerrainHeight(a,b),sampleTerrainHeight(b,a)]) assert.ok(y>=240 && y<=380);
 assert.equal(sampleTerrainHeight(SPAWN.x + 20, SPAWN.z - 20), spawnHeight);
 assert.equal(regionAt(-400, 300), 'wheat');
 for (const point of Object.values(WATER_NODES)) assert.equal(regionAt(...point), 'waterbed');
@@ -269,14 +272,14 @@ for (let z = -HALF_WORLD; z <= HALF_WORLD; z += step) for (let x = -HALF_WORLD; 
   assert.equal(wheatWeight(x,z),0);
   bed.push(sampleTerrainHeight(x,z));
 }
-assert.ok(bed.length*step*step>=400000 && bed.length*step*step<=600000);
+assert.ok(bed.length*step*step>=80000 && bed.length*step*step<=110000);
 assert.ok(waterInfo(...WATER_NODES.lake).depth>12);
-assert.ok(waterInfo(...WATER_NODES.cave).depth>9);
+assert.equal(waterInfo(...WATER_NODES.cave).kind,'cave');
 const coverage = coverageSummary(5);
 console.log('5 m regional coverage (%)', coverage);
-for (const id of ['deciduous','conifer','waterbed']) assert.ok(coverage[id]>=12 && coverage[id]<=21);
+assert.ok(coverage.conifer>32 && coverage.deciduous>18 && coverage.waterbed>2 && coverage.waterbed<3);
 assert.ok(Math.abs(coverage.wheat-9.93)<.35);
-assert.ok(coverage.meadow>25 && coverage.mountain>5);
+assert.ok(coverage.meadow>15 && coverage.mountain<9);
 let shoreLength=0;
 for (let z=-230;z<=-55;z+=2) {
   let x=-100;
@@ -490,7 +493,9 @@ function verifySurface() {
   const open = new Set([...edges.values()].filter(id => id !== null));
   for (const [key, vertex] of vertices) if (open.has(vertex.id)) {
     const [x, z] = key.split(',').map(Number);
-    assert.ok(Math.max(Math.abs(x), Math.abs(z)) > 3000, 'open edge at ' + key);
+    if (Math.max(Math.abs(x),Math.abs(z))>3000) continue;
+    const cut=(dx,dz)=>opening(x+dx*step,z+dz*step);
+    assert.ok(cut(-1,-1)||cut(-1,0)||cut(0,-1)||cut(0,0),'unexpected open edge at '+key);
   }
   assert.equal(scene.children.length, CHUNK_COUNT + 1);
   return triangles;

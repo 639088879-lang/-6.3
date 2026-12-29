@@ -32,7 +32,7 @@
 
 ## 水系
 
-`src/riparian-mesh.js`、`src/river-landmarks.js`、`src/bank-life.js`、`src/waterfall.js`、`src/water-surface.js` 在本地生成洞穴、青石券拱、栈道、砾石、芦苇和水体网格。岩壁、青石和河床复用上述裸岩、苔石及泥土地表扫描图，木栈道使用板材局部纹理坐标生成木纹，复用裸岩图的细微起伏。水纹、泡沫和体积光由着色器计算，无新增外部素材。
+`src/riparian-mesh.js`、`src/river-landmarks.js`、`src/bank-life.js`、`src/waterfall.js`、`src/water-surface.js` 在本地生成洞穴、青石券拱、栈道、砾石和水体网格。洞内与悬崖由 `src/karst.js` 构建。运行 `node world_2km/tools/bake-relief.mjs` 从仓库 CC0 mountain_rock 法线贴图经泊松积分恢复相对位移，输出 `assets/karst-relief.js`。该数据给出表面起伏，洞道平面、截面和岩缝位置由地形设计决定。岩壁、青石和河床复用上述裸岩、苔石及泥土地表扫描图，木栈道使用板材局部纹理坐标生成木纹，复用裸岩图的细微起伏。水纹、泡沫和体积光由着色器计算，无新增外部素材。
 
 ## 解码与释放
 

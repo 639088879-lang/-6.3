@@ -1,4 +1,4 @@
-import { clamp, smoothstep } from './noise.js?v=20261228-13';
+import { clamp, smoothstep } from './noise.js?v=20261228-14';
 
 const BOOM=3.55;
 const damp=(current,target,rate,dt)=>target+(current-target)*Math.exp(-rate*dt);

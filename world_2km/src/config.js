@@ -3,7 +3,7 @@ export const HALF_WORLD = WORLD_SIZE / 2;
 export const CHUNK_SIZE = 100;
 export const GRID_SIZE = WORLD_SIZE / CHUNK_SIZE;
 export const CHUNK_COUNT = GRID_SIZE * GRID_SIZE;
-export const SPAWN = { x: 0, z: 780, yaw: 0.08, pitch: -0.16 };
+export const SPAWN = { x: -460, z: 750, yaw: -1.08, pitch: -.125 };
 export const SHOW_DEV_CONTROLS = true;
 export const EYE_HEIGHT = 1.62;
 export const WHEAT = {
@@ -59,25 +59,26 @@ export const REGION_DEFINITIONS = [
   { id: 'wheat', rect: [-740, 146, -224, -67] },
 ];
 
+// In the valley map +Z is north and +X is east.
+export const PEAK=[482,718];
 export const WATER_PATH = [
-  [330, 500], [293, 443], [300, 392], [280, 350], [250, 260], [208, 190],
-  [196, 121], [150, 48], [170, -40], [102, -144], [80, -230],
-  [24, -268], [-30, -351], [-110, -390], [-209, -402], [-320, -500], [-520, -560],
+  [544,639],[503,609],[448,569],[420,528],[400,503.125],
+  [400,489],[372,420],[310,343],[314,262],[235,180],[196,121],
+  [150,48],[170,-40],[102,-144],[80,-230],[24,-268],[-30,-351],
+  [-110,-390],[-209,-402],[-306,-477],[-408,-521],[-520,-560],
 ];
 
 export const MAIN_ROAD = [
-  [0, 780], [-10, 650], [-30, 520], [-70, 380], [-80, 220], [-150, 80], [-270, -70], [-390, -220], [-530, -325],
+  [SPAWN.x,SPAWN.z],[-302,668],[-97,630],[-30,520],[-70,380],[-80,220],
+  [-150,80],[-270,-70],[-390,-220],[-530,-325],
 ];
 
 export const MOUNTAIN_ROAD = [
-  [0, 780], [190, 680], [360, 540], [500, 370], [625, 160], [730, -80], [780, -340],
+  [SPAWN.x,SPAWN.z],[-218,768],[-36,809],[124,844],[296,867],[531,862],
+  [657,752],[694,588],[690,416],[702,160],[730,-80],[762,-246],
 ];
 
 export const WATER_NODES = {
-  spring: [330, 500],
-  waterfall: [250, 260],
-  cave: [208, 190],
-  stream: [80, -230],
-  bridge: [-110, -390],
-  lake: [-520, -560],
+  spring: WATER_PATH[0],waterfall: [400,500],cave: [400,571],
+  stream: [80,-230],bridge: [-110,-390],lake: [-520,-560],
 };

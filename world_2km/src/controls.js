@@ -1,4 +1,4 @@
-import { clamp } from './noise.js?v=20261228-13';
+import { clamp } from './noise.js?v=20261228-14';
 
 const DEG = Math.PI / 180;
 const FRAME_LIMIT = 14 * DEG;

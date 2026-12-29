@@ -1,15 +1,15 @@
 import * as T from '../../staging_inspect/assets/three-DXfBzlfD.js';
-import { CHUNK_SIZE, HALF_WORLD, GRID_SIZE, LANDMARKS, VEGETATION, WATER_NODES, SPAWN } from './config.js?v=20261228-13';
-import { regionAt, roadDistance, waterNearby, surfaceLayers } from './biomes.js?v=20261228-13';
-import { hash2, valueNoise, smoothstep } from './noise.js?v=20261228-13';
-import { sampleTerrainHeight } from './height.js?v=20261228-13';
-import { rootPlane } from './wheat.js?v=20261228-13';
-import { meadowGeometry } from './woodland-geometry.js?v=20261228-13';
-import { woodlandMaterials } from './woodland-material.js?v=20261228-13';
+import { CHUNK_SIZE, HALF_WORLD, GRID_SIZE, LANDMARKS, VEGETATION, WATER_NODES, SPAWN } from './config.js?v=20261228-14';
+import { regionAt, roadDistance, waterNearby, surfaceLayers } from './biomes.js?v=20261228-14';
+import { hash2, valueNoise, smoothstep } from './noise.js?v=20261228-14';
+import { sampleTerrainHeight } from './height.js?v=20261228-14';
+import { rootPlane } from './wheat.js?v=20261228-14';
+import { meadowGeometry } from './woodland-geometry.js?v=20261228-14';
+import { woodlandMaterials } from './woodland-material.js?v=20261228-14';
 
-import { clearFoot, rockGeometry, rockMaterial, rockSeeds } from './rocks.js?v=20261228-13';
-import { treeMaterial, canopyTint, prepareBroadleaf } from './tree-assets.js?v=20261228-13';
-import { treePlacement, rootSink, trunkCircles, slide } from './tree-placement.js?v=20261228-13';
+import { clearFoot, rockGeometry, rockMaterial, rockSeeds } from './rocks.js?v=20261228-14';
+import { treeMaterial, canopyTint, prepareBroadleaf } from './tree-assets.js?v=20261228-14';
+import { treePlacement, rootSink, trunkCircles, slide } from './tree-placement.js?v=20261228-14';
 
 // Reserve a window around each spreading tree, even across tile boundaries.
 // The bridge approach is measured from the crossing.
@@ -61,13 +61,13 @@ function seeds(tile) {
     const fir=hash2(u+49,v-7)*canopy<layers.conifer;
     const kind=fir?'conifer':'deciduous';
     const clump=.7*valueNoise(x*.027,z*.027)+.3*valueNoise(x*.071,z*.071);
-    const chance=(fir?.97:.77)*smoothstep(.16,.57,clump)*smoothstep(.05,.94,canopy);
+    const chance=(fir?.99:.94)*(.65+.35*smoothstep(.16,.57,clump))*smoothstep(.05,.9,canopy);
     if (pick>=chance || crowded(u,v,x,z,pick,fir?2.95:4.25)) return;
-    if (roadDistance(x,z,6)<3.5 || waterNearby(x,z,5)) return;
+    if (roadDistance(x,z,6)<3.5 || waterNearby(x,z,1.5)) return;
     if (solitary.some(([a,b])=>(x-a)**2+(z-b)**2<15**2)) return;
     const grade=Math.hypot(sampleTerrainHeight(x+2,z)-sampleTerrainHeight(x-2,z),
       sampleTerrainHeight(x,z+2)-sampleTerrainHeight(x,z-2))/4;
-    if (grade>(fir?.74:.59)) return;
+    if (grade>(fir?2.1:1.88)) return;
     roots.push({kind,x,z,rank:pick/chance,edge:1-canopy});
   });
   for (const [kind,points] of [['ancient',LANDMARKS],['solitary',solitary]]) for (const [x,z] of points) {
@@ -227,7 +227,7 @@ export class Woodland {
       const detailed=fir ? preset.fir[1]*bias : near;
       const lod=elder ? Number(d>100) : d<full ? 0 : d<detailed ? 1 : d<mid ? 2 : 3;
       // Far trees retain full silhouettes even while the detail file decodes.
-      if (lod===3 && rank>preset.density*(1-(fir?.22:.34)*smoothstep(mid,215,d))) continue;
+      if (lod===3 && rank>preset.density*(1-(fir?.39:.41)*smoothstep(mid,330,d))) continue;
       const entry=lod===3 ? null : this.assets.request(model,this.decorate,tile);
       const crown=!elder && (!entry || d>(fir ? preset.fir[1]*.86 : preset.near*.6))
         ? this.assets.request(model+'Crown',this.decorate,tile) : null;
@@ -238,7 +238,7 @@ export class Woodland {
         leaves.material.userData.crownReady.value=true;
       }
       const leaf=canopyTint(hash2(x+31,z+89));
-      const sink=rootSink(model,Math.hypot(plane.x,plane.z));
+      const sink=rootSink(model,Math.min(2,Math.hypot(plane.x,plane.z)));
       const [stem]=treePlacement(root).stems;
       const a=Math.cos(stem.yaw),b=Math.sin(stem.yaw);
       const matrix=new T.e().set(stem.sx*a,stem.sy*stem.lean*a,-stem.sx*b,x,
@@ -283,7 +283,7 @@ export class Woodland {
           const d=distance(x,z), seed=hash2(x,z), bias=.84+.32*seed;
           if ((d<preset.near*.64*bias)!==(lod===0) || d>preset.mid*.55*bias) return;
           if (roadDistance(x,z)<(lod?2.35:1.62) || regionAt(x,z)!=='meadow') return;
-          const hue=hash2(x+31,z+89), flower=!lod && hue<.23;
+          const hue=hash2(x+31,z+89), flower=!lod && hue<.23 && !waterNearby(x,z,13);
           tuft(x,z,lod,flower,.79+.42*seed);
         },state,radius);
       }

@@ -1,48 +1,43 @@
-import { sampleTerrainHeight as terrain } from './height.js?v=20261228-13';
-import { EYE_HEIGHT } from './config.js?v=20261228-13';
-import { bridgeDeck, bridgeLocal, caveAt, caveLength, gorgeRocks, DOCK, LIP, POOL, soffit, waterLevel, puddles } from './hydrology.js?v=20261228-13';
-import { smoothstep } from './noise.js?v=20261228-13';
+import { sampleTerrainHeight as terrain } from './height.js?v=20261228-14';
+import { EYE_HEIGHT } from './config.js?v=20261228-14';
+import { bridgeDeck, bridgeLocal, caveAt, caveLength, caveFloor, fissures, grotto, DOCK, POOL, soffit, waterLevel, puddles } from './hydrology.js?v=20261228-14';
+import { ceiling } from './karst.js?v=20261228-14';
 
 export const WADE_LIMIT=.92;
 const nearBridge=(x,z)=>Math.abs(x+110)<14 && Math.abs(z+390)<15;
-const nearLedge=(x,z)=>z>=260 && z<=281.25 && Math.abs(x-250)<=9;
 export const onPier=(x,z)=>z<=DOCK.z && z>=DOCK.z-DOCK.length && Math.abs(x-DOCK.x)<DOCK.width/2;
-export const ledgeHeight=(x,z)=>LIP-.36+1.42*smoothstep(1,5,Math.abs(x-250))+.08*Math.sin(x*1.64+z*.86);
-
 export function floorHeight(x,z,feet=Infinity) {
   const y=terrain(x,z);
   if (nearBridge(x,z)) {
     const {s,u}=bridgeLocal(x,z);
-    if (Math.abs(u)<1.78 && Math.abs(s)<=11 && feet>=bridgeDeck(s)-.54) return bridgeDeck(s);
+    if (Math.abs(u)<1.88 && Math.abs(s)<=11 && feet>=bridgeDeck(s)-.54) return bridgeDeck(s);
   }
-  if (nearLedge(x,z) && feet>LIP-2) return Math.max(y,ledgeHeight(x,z));
+  const c=caveAt(x,z);
+  if (c && feet<POOL+10 && c.d<c.width+.6) return caveFloor(x,z);
   if (onPier(x,z) && feet>DOCK.y-.56) return Math.max(y,DOCK.y);
   return y;
 }
 
 export function waterDepth(x,z,feet) {
   const ground=floorHeight(x,z,feet);
-  if (nearLedge(x,z) && ground>LIP-2) return Math.max(0,LIP-ground);
-  if (x>190 && x<256 && z>180 && z<273) {
-    for (const p of puddles) if ((p.x-x)**2+(p.z-z)**2<p.r**2) return Math.max(0,p.y-ground);
+
+  if (z>500 && ground<POOL+10 && caveAt(x,z)) {
+    for (const p of [grotto,...puddles]) if ((p.x-x)**2+(p.z-z)**2<(p.r+.38)**2) return Math.max(0,p.y-ground);
+    return 0;
   }
   return Math.max(0,waterLevel(x,z)-ground);
 }
 
-function gallery(x,z) {
-  const c=caveAt(x,z);
-  if (!c || (c.s===0 && x>=244 && z<258)) return null;
-  return c;
-}
+const gallery=caveAt;
 
 export function ceilingHeight(x,z,feet) {
   if (nearBridge(x,z)) {
     const {s,u}=bridgeLocal(x,z);
     if (Math.abs(u)<2 && Math.abs(s)<11 && feet<bridgeDeck(s)-.54)
-      return Math.abs(s)<4.8 ? soffit(s) : -Infinity;
+      return Math.abs(s)<7.65 ? soffit(s) : -Infinity;
   }
   const c=gallery(x,z);
-  if (c && c.d<c.width+.4 && feet<POOL+5) return c.roof-1.24;
+  if (c && c.d<c.width+.4 && feet<POOL+5) return ceiling(c.s,c.offset/c.width)[1]-.16;
   return Infinity;
 }
 
@@ -50,22 +45,15 @@ function blocked(x,z,feet,radius) {
   if (nearBridge(x,z)) {
     const {s,u}=bridgeLocal(x,z);
     if (Math.abs(s)<=11 && Math.abs(u)<2+radius) {
-      if (feet>bridgeDeck(s)-.54) return Math.abs(u)>1.71-radius;
-      if (Math.abs(s)+radius>4.8 || soffit(Math.abs(s)+radius)<terrain(x,z)+1.89) return true;
+      if (feet>bridgeDeck(s)-.54) return Math.abs(u)>1.81-radius;
+      if (Math.abs(s)+radius>7.65 || soffit(Math.abs(s)+radius)<terrain(x,z)+1.89) return true;
     }
   }
-  const c=gallery(x,z);
-  if (c && feet<LIP-2) {
-    const edge=c.width-c.d;
-    if (edge<radius+.71 && edge> -radius-1.15) return true;
-    if (edge>0 && c.s>caveLength-1.4-radius) return true;
-  }
-  if (x>226 && x<270 && z>230 && z<269) {
-    for (const [a,y,b,w,h,d] of gorgeRocks) {
-      if (feet>y+h+.1 || feet+1.82<y-h) continue;
-      if (((x-a)/(w+radius))**2+((z-b)/(d+radius))**2<1) return true;
-    }
-  }
+  const c=caveAt(x,z);
+  if (feet<POOL+10 && z>=500 && z<503.125 && Math.abs(x-400)<19 && (!c || c.d>c.width-.6-radius)) return true;
+  if (c && feet<POOL+10) return c.d>c.width-radius-.72 || c.s>caveLength-.43-radius;
+  if (feet>POOL+10 && z>500 && z<575 && Math.abs(x-400)<18 &&
+      fissures.some(f=>x>f.x-radius && x<f.x+3.125+radius && z>f.z-radius && z<f.z+f.span+radius)) return true;
   if (onPier(x,z) && feet<DOCK.y-.56) return true;
   return false;
 }
@@ -73,7 +61,7 @@ function blocked(x,z,feet,radius) {
 export function cameraFloor(x,z,y,feet) {
   if (blocked(x,z,feet,.22) || y+.24>=ceilingHeight(x,z,feet)) return Infinity;
   const floor=floorHeight(x,z,feet);
-  return Math.max(floor,waterLevel(x,z));
+  return Math.max(floor,floor+waterDepth(x,z,feet));
 }
 
 // Subdivide even debug-speed strides. Each short step can slide along a
@@ -88,7 +76,7 @@ export function constrainWalk(state,target) {
     const can=(a,b)=>{
       if (blocked(a,b,feet,.31)) return false;
       const y=floorHeight(a,b,feet);
-      if (Math.abs(y-feet)>.55 && (gallery(a,b) || nearLedge(x,z) || nearBridge(a,b) || onPier(x,z))) return false;
+      if (Math.abs(y-feet)>.55 && (gallery(a,b) || gallery(x,z) || nearBridge(a,b) || onPier(x,z))) return false;
       return waterDepth(a,b,feet)<=WADE_LIMIT;
     };
     const a=x+dx/steps,b=z+dz/steps;
