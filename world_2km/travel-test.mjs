@@ -4,7 +4,8 @@ import * as T from '../staging_inspect/assets/three-DXfBzlfD.js';
 import { installControls } from './src/controls.js';
 import { Traveler, STATURE } from './src/traveler.js';
 import { FollowCamera, safeDistance } from './src/follow-camera.js';
-import { EYE_HEIGHT } from './src/config.js';
+import { sampleTerrainHeight } from './src/height.js';
+import { EYE_HEIGHT, SPAWN } from './src/config.js';
 
 const page=await readFile(new URL('index.html',import.meta.url),'utf8');
 assert.match(page,/<button [^>]*data-action="perspective"[^>]*aria-pressed="false"/);
@@ -52,8 +53,18 @@ try {
   event(stick,'pointerdown',finger(1,50,3));
   event(canvas,'pointerdown',finger(2,700,300));
   event(button,'pointerdown',finger(3,990,710));
-  event(button,'click',{detail:1});
+  event(window,'pointerup',{pointerId:3});
+  event(button,'click',{detail:1,pointerId:1});
   assert.ok(state.thirdPerson && state.moveInput.y>.95);
+  event(button,'pointerdown',finger(4,990,710));
+  event(button,'click',{detail:0});
+  assert.equal(state.thirdPerson,false,'one tap toggled twice');
+  event(button,'click',{detail:0});
+  assert.equal(state.thirdPerson,true,'standalone accessibility click');
+  event(button,'keydown',{code:'Enter'});
+  event(button,'click',{detail:0});
+  assert.equal(state.thirdPerson,false,'keyboard click');
+  event(button,'click',{detail:0});
   assert.equal(controls.pointers().joystick,1);
   assert.equal(controls.pointers().look,2);
   event(window,'pointermove',finger(2,710,310));
@@ -64,6 +75,20 @@ try {
   event(window,'keyup',{code:'KeyV'});
   event(window,'keydown',{code:'KeyV',repeat:false});
   assert.equal(state.thirdPerson,true);
+  for (const pointerType of ['mouse','touch']) {
+    controls.reset();
+    const move=x=>({...finger(5,x,300),pointerType});
+    event(canvas,'pointerdown',move(650));
+    const turns=[];
+    for (const sensitivity of [.5,2]) {
+      const yaw=state.yaw;
+      state.sensitivity=sensitivity;
+      event(window,'pointermove',move(sensitivity===2?670:660));
+      controls.applyLook();
+      turns.push(yaw-state.yaw);
+    }
+    assert.ok(Math.abs(turns[1]/turns[0]-4)<1e-6);
+  }
   controls.reset();
 } finally {
   delete globalThis.window;
@@ -72,9 +97,46 @@ try {
   delete globalThis.innerHeight;
 }
 
-state.yaw=0;
-const initial=tick();
-assert.ok(initial>0 && initial<.5);
+for (const creative of [false,true]) for (const pitch of [-65,-7,0,75]) {
+  const {x,z,yaw}=SPAWN;
+  const foot=sampleTerrainHeight(x,z)+(creative?70:0);
+  Object.assign(state,{x,z,yaw,playerY:foot+EYE_HEIGHT,creative,grounded:!creative,pitch:pitch*Math.PI/180});
+  rig.reset();
+  for (let i=0;i<100;i++) {
+    const d=tick([],sampleTerrainHeight);
+    assert.ok(d>3 && mesh.visible && body.fade.value===1,'body absent at frame '+i);
+    assert.equal(mesh.position.y,foot);
+    camera.updateMatrixWorld();
+    for (const h of [0,STATURE]) {
+      const ndc=new T.V(x,foot+h,z).project(camera);
+      assert.ok(Math.abs(ndc.y)<.88 && Math.abs(ndc.x)<.01 && Math.abs(ndc.z)<1,'off screen '+ndc.toArray());
+    }
+  }
+  state.thirdPerson=false;
+  assert.equal(tick(),0);
+  assert.equal(mesh.visible,false);
+  state.thirdPerson=true;
+}
+Object.assign(state,{x:0,z:0,yaw:0,pitch:-.16,playerY:EYE_HEIGHT,creative:false,grounded:true});
+// An automatic lift must stay steady when neither the camera input nor
+// the ground changes. Test the return to an unobstructed view as well.
+for (const slope of [.3,.5,.65,1]) {
+  rig.reset();
+  state.pitch=.5;
+  const hill=(_x,z)=>slope*z;
+  for (let i=0;i<100;i++) {
+    const before=camera.position.clone();
+    assert.ok(tick([],hill)>=2.35);
+    assert.ok(camera.position.y>hill(0,camera.position.z)+.15);
+    if (i>75) assert.ok(before.distanceTo(camera.position)<.001,'stationary camera oscillates on slope '+slope);
+  }
+  const lifted=camera.position.y;
+  tick();
+  assert.ok(camera.position.y<lifted && camera.position.y>lifted-1,'abrupt camera release');
+  for (let i=0;i<60;i++) tick();
+  assert.ok(camera.position.y<.6);
+}
+state.pitch=-.16;
 for (let i=0;i<65;i++) tick();
 assert.ok(mesh.visible && rig.distance>3.4);
 const trunk={x:0,z:1.7,r:.13,bottom:0,top:8};
@@ -107,3 +169,22 @@ assert.equal(mesh.visible,false);
 assert.deepEqual(camera.position.toArray(),[0,EYE_HEIGHT,0]);
 body.dispose();
 console.log('Perspective controls, contact camera and 13-joint poses passed');
+
+const {FramePacer,loadSettings}=await import('./src/settings.js');
+const pacer=new FramePacer();
+for (const hz of [60,90,120,144]) for (const limit of [30,60,0]) {
+  let rendered=0;
+  for (let i=0;i<hz*10;i++) if (pacer.due(i*1000/hz,limit)) rendered++;
+  assert.equal(rendered,10*(limit||hz));
+}
+assert.ok(pacer.due(0,30) && pacer.due(900,30) && !pacer.due(901,30));
+const defaults={quality:null,limit:60,thirdPerson:false,showFps:false,sensitivity:1};
+assert.deepEqual(loadSettings(),defaults);
+try {
+  for (const value of ['{invalid',JSON.stringify({quality:['low'],limit:90,showFps:1,thirdPerson:'false',sensitivity:25})]) {
+    globalThis.localStorage={getItem:()=>value};
+    assert.deepEqual(loadSettings(),defaults);
+  }
+} finally {
+  delete globalThis.localStorage;
+}

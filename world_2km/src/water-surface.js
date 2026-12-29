@@ -1,8 +1,8 @@
 import * as T from '../../staging_inspect/assets/three-DXfBzlfD.js';
-import { sampleTerrainHeight } from './height.js?v=20261228-15';
-import { LAKE, POOL, grotto, caveFloor, waterLevel, riverAt, intersectsChannel, puddles } from './hydrology.js?v=20261228-15';
-import { sceneLighting, skyLight } from './atmosphere.js?v=20261228-15';
-import { addMesh, Surface } from './riparian-mesh.js?v=20261228-15';
+import { surfaceHeight } from './height.js?v=20261228-16';
+import { LAKE, POOL, grotto, caveFloor, waterLevel, riverAt, intersectsChannel, puddles } from './hydrology.js?v=20261228-16';
+import { sceneLighting, skyLight } from './atmosphere.js?v=20261228-16';
+import { addMesh, Surface } from './riparian-mesh.js?v=20261228-16';
 
 // Keep wet triangles and one dry edge vertex for sub-cell shorelines.
 // colour stores water column and the signed downstream tangent.
@@ -12,7 +12,7 @@ function sheet(x0,z0,step) {
   for (let j=0;j<=n;j++) for (let i=0;i<=n;i++) {
     const x=x0+i*step,z=z0+j*step;
     const r=riverAt(x,z), y=waterLevel(x,z,r);
-    const depth=Number.isFinite(y) ? y-sampleTerrainHeight(x,z) : -Infinity;
+    const depth=Number.isFinite(y) ? y-surfaceHeight(x,z) : -Infinity;
     const stream=r && r.d<9 && y>LAKE+.001;
     vertices.push([x,y,z,x,z,[depth,stream?r.dx:0,stream?r.dz:0]]);
     if (depth>0) wet.add(vertices.length-1);

@@ -1,11 +1,10 @@
-import { sampleTerrainHeight as terrain } from './height.js?v=20261228-15';
-import { EYE_HEIGHT } from './config.js?v=20261228-15';
-import { bridgeDeck, bridgeLocal, caveAt, caveLength, caveFloor, fissures, grotto, DOCK, POOL, soffit, waterLevel, puddles } from './hydrology.js?v=20261228-15';
-import { ceiling } from './karst.js?v=20261228-15';
+import { surfaceHeight as terrain } from './height.js?v=20261228-16';
+import { EYE_HEIGHT } from './config.js?v=20261228-16';
+import { fallBlocks, fallZ, ledge, bridgeDeck, bridgeLocal, caveAt, caveLength, caveFloor, fissures, grotto, POOL, soffit, waterLevel, puddles } from './hydrology.js?v=20261228-16';
+import { ceiling } from './karst.js?v=20261228-16';
 
 export const WADE_LIMIT=.92;
 const nearBridge=(x,z)=>Math.abs(x+110)<14 && Math.abs(z+390)<15;
-export const onPier=(x,z)=>z<=DOCK.z && z>=DOCK.z-DOCK.length && Math.abs(x-DOCK.x)<DOCK.width/2;
 export function floorHeight(x,z,feet=Infinity) {
   const y=terrain(x,z);
   if (nearBridge(x,z)) {
@@ -14,7 +13,6 @@ export function floorHeight(x,z,feet=Infinity) {
   }
   const c=caveAt(x,z);
   if (c && feet<POOL+10 && c.d<c.width+.6) return caveFloor(x,z);
-  if (onPier(x,z) && feet>DOCK.y-.56) return Math.max(y,DOCK.y);
   return y;
 }
 
@@ -41,31 +39,44 @@ export function ceilingHeight(x,z,feet) {
   return Infinity;
 }
 
-function blocked(x,z,feet,radius) {
+function overlapRock(x,z,bottom,top,radius) {
+  if (z<491 || z>504 || x<355 || x>445) return false;
+  return fallBlocks.some(b=>Math.abs(x-b.x)<b.r+radius && z>b.front-radius &&
+    z<b.back+radius && top>b.bottom && bottom<b.top);
+}
+
+function blocked(x,z,feet,radius,cameraY=null) {
   if (nearBridge(x,z)) {
     const {s,u}=bridgeLocal(x,z);
     if (Math.abs(s)<=11 && Math.abs(u)<2+radius) {
+      if (cameraY!==null && cameraY>bridgeDeck(s)+.115+radius) return false;
       if (feet>bridgeDeck(s)-.54) return Math.abs(u)>1.81-radius;
       if (Math.abs(s)+radius>7.65 || soffit(Math.abs(s)+radius)<terrain(x,z)+1.89) return true;
     }
   }
-  // The old terrain ramp was removed between the cliff foot and crest.
-  // Keep the whole footprint off it, including just outside the jambs.
+  // Keep the body and the camera clear of the overhanging blocks and
+  // the rim. The floor in the passage is a separate walkable layer.
+  const bottom=cameraY===null ? feet : cameraY-radius;
+  const top=cameraY===null ? feet+1.85 : cameraY+radius;
+  if (overlapRock(x,z,bottom,top,radius)) return true;
   const c=caveAt(x,z);
-  if (z>500-radius && z<503.125+radius && Math.abs(x-400)<18.75+radius) {
+  if (z>fallZ-radius && z<ledge.crest+radius && x>ledge.left-radius && x<ledge.right+radius) {
+    if (cameraY!==null && bottom>terrain(x,ledge.crest)) return false;
     if (feet>=POOL+10) return true;
-    const mouth=c ?? caveAt(x,500);
+    const mouth=c ?? caveAt(x,fallZ);
     if (!mouth || mouth.d>mouth.width-.72-radius) return true;
   }
   if (c && feet<POOL+10) return c.d>c.width-radius-.72 || c.s>caveLength-.43-radius;
-  if (feet>POOL+10 && z>500 && z<575 && Math.abs(x-400)<18 &&
+  if (cameraY===null && feet>POOL+10 && z>fallZ && z<ledge.back && Math.abs(x-400)<18 &&
       fissures.some(f=>x>f.x-radius && x<f.x+3.125+radius && z>f.z-radius && z<f.z+f.span+radius)) return true;
-  if (onPier(x,z) && feet<DOCK.y-.56) return true;
   return false;
 }
 
 export function cameraFloor(x,z,y,feet) {
-  if (blocked(x,z,feet,.22) || y+.24>=ceilingHeight(x,z,feet)) return Infinity;
+  // The ground beneath an overflight can belong to the lower passage.
+  // Once above the rock, use the stream bed instead of the cave ceiling.
+  if (z>=fallZ && z<=ledge.back && Math.abs(x-400)<13 && y>terrain(x,Math.max(z,ledge.crest))+.24) feet=y;
+  if (blocked(x,z,feet,.22,y) || y+.24>=ceilingHeight(x,z,feet)) return Infinity;
   const floor=floorHeight(x,z,feet);
   return Math.max(floor,floor+waterDepth(x,z,feet));
 }
@@ -82,7 +93,7 @@ export function constrainWalk(state,target) {
     const can=(a,b)=>{
       if (blocked(a,b,feet,.31)) return false;
       const y=floorHeight(a,b,feet);
-      if (Math.abs(y-feet)>.55 && (gallery(a,b) || gallery(x,z) || nearBridge(a,b) || onPier(x,z))) return false;
+      if (Math.abs(y-feet)>.55 && (gallery(a,b) || gallery(x,z) || nearBridge(a,b))) return false;
       return waterDepth(a,b,feet)<=WADE_LIMIT;
     };
     const a=x+dx/steps,b=z+dz/steps;

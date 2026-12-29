@@ -1,9 +1,9 @@
-import { sceneLighting } from './atmosphere.js?v=20261228-15';
+import { sceneLighting } from './atmosphere.js?v=20261228-16';
 import * as T from '../../staging_inspect/assets/three-DXfBzlfD.js';
-import { SeasonState } from './season.js?v=20261228-15';
-import { WHEAT } from './config.js?v=20261228-15';
-import { wheatWindGLSL, wheatColorGLSL } from './wheat-material.js?v=20261228-15';
-import { PATH_RADIUS, roads } from './biomes.js?v=20261228-15';
+import { SeasonState } from './season.js?v=20261228-16';
+import { WHEAT } from './config.js?v=20261228-16';
+import { wheatWindGLSL, wheatColorGLSL } from './wheat-material.js?v=20261228-16';
+import { PATH_RADIUS, roads } from './biomes.js?v=20261228-16';
 
 // Store both ends of each segment once. The closest point on the segment
 // gives a continuous distance, including at bends, forks and chunk seams.
@@ -61,9 +61,12 @@ const surface = `
   float mineral = max(smoothstep(.026,.18,slope),vSurface.x*.84);
   mineral = clamp(mineral + under*smoothstep(.23,.55,broad+.13*vUnderstory.y)*.44,0.,1.);
   float cliff = smoothstep(.09,.29,slope+ridge*.084+.10*(broad-.32))*(1.-wheat);
-  // The cliff is the exception to the continuous forest floor.
-  float gorge=1.-smoothstep(12.,49.,length((p-vec2(400.,501.))*vec2(1.,2.)));
-  cliff*=mix(1.-.93*under,1.,gorge);
+  // Smooth vertex normals can hide the steep side of a triangle at
+  // a break in grade. Preserve exposed rock even under a forest canopy.
+  vec3 geometric=normalize(cross(dFdx(vViewPosition),dFdy(vViewPosition)))*mat3(viewMatrix);
+  float bare=smoothstep(.135,.255,max(slope,1.-abs(geometric.y)));
+  cliff=max(cliff*(1.-.93*under),bare*(1.-wheat));
+  face=normalize(mix(face,geometric,bare*.48));
   // Triplanar projection. Compute gradients before the branch so parallel
   // fragments on a cliff edge still select the same mip levels.
   vec3 uvw = vec3(p.x*.21,altitude*.27,p.y*.21);

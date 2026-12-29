@@ -3,18 +3,17 @@ import * as T from '../staging_inspect/assets/three-DXfBzlfD.js';
 import { sampleTerrainHeight as terrain } from './src/height.js';
 import { TerrainChunk, TerrainSampler } from './src/terrain.js';
 import { wheatWeight } from './src/biomes.js';
-import { waterLevel } from './src/hydrology.js';
 import { QUALITY_PRESETS, EYE_HEIGHT } from './src/config.js';
 import { SeasonState } from './src/season.js';
 import { terrainMaterial } from './src/ground-material.js';
 import { Watershed, mirrorView } from './src/watershed.js';
 import { FollowCamera } from './src/follow-camera.js';
 import { FrameMeter, inspectionStart } from './src/inspection.js';
-import { riverSegments, bridgePoint, grotto, cavePoint, caveFloor, caveLength, fissures, DOCK, POOL, LAKE } from './src/hydrology.js';
+import { waterLevel, riverSegments, bridgePoint, grotto, cavePoint, caveFloor, caveLength, fissures, ledge, LIP, POOL, LAKE } from './src/hydrology.js';
 import { constrainWalk, floorHeight, waterDepth, waterLanding, cameraFloor, ceilingHeight, WADE_LIMIT } from './src/water-contact.js';
 
 // Measure the wet cross-sections normal to flow, excluding the source,
- // plunge pool and the point where the channel opens into the lake.
+// plunge pool and the point where the channel opens into the lake.
 const widths=[],verges=[];
 for (const r of riverSegments) {
   const n=Math.ceil(Math.hypot(r.x-r.a,r.z-r.b));
@@ -38,8 +37,6 @@ for (const r of riverSegments) {
 }
 assert.ok(widths.length>1200 && Math.min(...widths)>=10 && Math.max(...widths)<=14.001);
 assert.ok(verges.length>90 && Math.min(...verges)>=1.999 && Math.max(...verges)<=4.001);
-assert.equal(DOCK.width,2.5);
-assert.ok(DOCK.length>=8 && DOCK.length<=12);
 for (let i=0;i<24;i++) {
   const a=i*Math.PI/24;
   let diameter=0;
@@ -99,6 +96,7 @@ function verifyKarst() {
 verifyKarst();
 const sheetSet=new Set(basin.sheets);
 const bins=new Map();
+let shelfFaces=0,shelfGrade=0;
 // Index the actual horizontal footprints. Test the water triangles, stone
 // courses and passage independently of the functions that drive collision.
 for (const mesh of basin.group.children) {
@@ -111,6 +109,14 @@ for (const mesh of basin.group.children) {
     const a=idx[i]*3,b=idx[i+1]*3,c=idx[i+2]*3;
     const ax=p[a],az=p[a+2],bx=p[b],bz=p[b+2],cx=p[c],cz=p[c+2];
     const det=(bx-ax)*(cz-az)-(cx-ax)*(bz-az);
+    if (mesh.name==='WaterfallCliff' && Math.max(az,bz,cz)>ledge.crest) {
+      assert.ok(Math.min(az,bz,cz)>=ledge.crest && det<0,'rock face folded past crest');
+      const x=(ax+bx+cx)/3,z=(az+bz+cz)/3,y=(p[a+1]+p[b+1]+p[c+1])/3;
+      assert.ok(Math.abs(y-floorHeight(x,z))<.0001,'walkable shelf detached from bed at '+[x,z]);
+      const dy=p[b+1]-p[a+1],ey=p[c+1]-p[a+1];
+      shelfGrade=Math.max(shelfGrade,Math.hypot(dy*(cz-az)-ey*(bz-az),dy*(cx-ax)-ey*(bx-ax))/Math.abs(det));
+      shelfFaces++;
+    }
     if (Math.abs(det)<1e-8) continue;
     const tri={p,a,b,c,det,ax,az,bx,bz,cx,cz,mesh};
     for (let x=Math.floor(Math.min(ax,bx,cx)/3);x<=Math.floor(Math.max(ax,bx,cx)/3);x++)
@@ -121,6 +127,8 @@ for (const mesh of basin.group.children) {
       }
   }
 }
+assert.ok(shelfFaces>2500 && shelfGrade<=Math.tan(50*Math.PI/180));
+console.log('Rock shelf faces',shelfFaces,'maximum angle',Math.atan(shelfGrade)*180/Math.PI);
 function hits(x,z) {
   const out=[];
   for (const t of bins.get(Math.floor(x/3)+Math.floor(z/3)*1024)??[]) {
@@ -150,11 +158,18 @@ assert.ok(waterDepth(-520,-560)>10 && waterDepth(400,489)>4.5);
 assert.ok(waterDepth(100,-155)>.1);
 const fall=root.getObjectByName('FallingWater').geometry;
 fall.computeBoundingBox();
-assert.ok(fall.boundingBox.min.y<=POOL && fall.boundingBox.max.y===164 && fall.boundingBox.max.y-POOL===52);
+assert.ok(fall.boundingBox.min.y<=POOL && fall.boundingBox.max.y===LIP && LIP-POOL>=25 && LIP-POOL<=35);
+// Vertical rays through the two flanks and the space behind the curtain
+// intersect multiple stones, with a clear entrance below the centre stack.
+for (const [x,z] of [[380,500],[400,502.6],[421,500]]) {
+  const rock=hits(x,z).filter(h=>h.name==='WaterfallBoulders');
+  assert.ok(rock.length>=4,'missing boulders near '+[x,z]);
+  if (x===400) assert.ok(rock.every(h=>h.y>POOL+6));
+}
 
-function walk(route,check=()=>{}) {
+function walk(route,check=()=>{},feet) {
   const [x,z]=route[0];
-  const state={x,z,groundY:floorHeight(x,z)};
+  const state={x,z,groundY:floorHeight(x,z,feet)};
   for (const [x,z] of route.slice(1)) {
     const p=constrainWalk(state,{x,z});
     assert.ok(Math.hypot(x-p.x,z-p.z)<1e-5,'blocked at '+x+','+z);
@@ -175,7 +190,16 @@ walk(crossing,(x,z,y,s)=>{
 assert.ok(grade<.08);
 walk(crossing.reverse());
 walk([[88,-155],[111,-155]]);
-walk(Array.from({length:121},(_,i)=>[DOCK.x,DOCK.z+1-i/10]));
+// The north shore follows the actual beach, including the submerged bed.
+for (let x=-521;x<=-519;x+=.5) {
+  for (let z=-404;z>=-424;z-=.25) {
+    assert.equal(floorHeight(x,z,32),terrain(x,z));
+    assert.equal(waterDepth(x,z,32),Math.max(0,LAKE-terrain(x,z)));
+    assert.ok(!hits(x,z).some(h=>!h.wet));
+  }
+  const end=constrainWalk({x,z:-404,groundY:terrain(x,-404)},{x,z:-438});
+  assert.ok(end.z< -411 && end.z> -438 && waterDepth(x,end.z)>.85);
+}
 const landing=waterLanding({x:-520,z:-560,playerY:124});
 assert.ok(waterDepth(landing.x,landing.z,landing.groundY)<=WADE_LIMIT);
 const shore={x:-510,z:-406,groundY:floorHeight(-510,-406)};
@@ -201,14 +225,25 @@ for (const s of [1,13,23,45,65]) {
   const [x,z]=cavePoint(s);
   const inside=waterLanding({x,z,playerY:POOL+2});
   assert.equal(inside.groundY,caveFloor(x,z));
-  if (s>3.125) assert.ok(waterLanding({x,z,playerY:230}).groundY>POOL+45);
+  if (s>3.125) assert.ok(waterLanding({x,z,playerY:230}).groundY>LIP-2);
 }
 const tunnel=Array.from({length:Math.floor((caveLength-7)*5)},(_,i)=>cavePoint(i*.2));
 assert.ok(waterDepth(grotto.x,grotto.z,112)>1.4);
 assert.ok(hits(grotto.x,grotto.z).some(r=>r.name==='GrottoPool'));
 const rig=new FollowCamera(),camera=new T.b(60,1.45,.08,5000);
+// Body barriers at the ledge and skylights must not extend into the sky.
+for (const [x,z] of [[400,501],[400,503.125],[400,505],...fissures.map(f=>[f.x+1,f.z+1])]) {
+  const groundY=floorHeight(x,z);
+  for (const yaw of [0,Math.PI]) {
+    rig.reset();
+    const state={x,z,yaw,pitch:0,playerY:185,groundY,thirdPerson:true,creative:true};
+    const distance=rig.update(camera,state,0,(a,b,y)=>cameraFloor(a,b,y,groundY),()=>[]);
+    assert.ok(distance>3,'high-altitude camera hit a ground barrier at '+[x,z,yaw]);
+  }
+}
 for (const thirdPerson of [false,true]) {
-  const end=walk([[390,498],[400,498],...tunnel],(x,z,y,previous)=>{
+  const route=[[390,498],[400,498],...tunnel];
+  const checkPassage=(x,z,y,previous)=>{
     const walls=hits(x,z).filter(r=>!r.wet);
     assert.ok(!walls.some(r=>r.y>y+.07 && r.y<y+2),'stone in passage');
     const state={x,z,playerY:y+EYE_HEIGHT,thirdPerson,pitch:-.19,
@@ -216,8 +251,11 @@ for (const thirdPerson of [false,true]) {
     rig.update(camera,state,1/60,(a,b,h)=>cameraFloor(a,b,h,y),()=>[]);
     const p=camera.position;
     assert.ok(p.y>cameraFloor(p.x,p.z,p.y,y));
-  });
+  };
+  const end=walk(route,checkPassage);
   assert.ok(Math.hypot(end.x-400,end.z-570)<7);
+  const exit=walk(route.reverse(),checkPassage,end.groundY);
+  assert.equal(exit.groundY,terrain(390,498));
 }
 const [x,z]=cavePoint(20);
 const wall=constrainWalk({x,z,groundY:floorHeight(x,z,112)},{x:x+15,z});
@@ -286,9 +324,9 @@ for (const id of ['high','medium','low']) {
 assert.equal(renders,1);
 assert.equal(copies,1);
 // The stream at the crest is horizontally within the pool reflection
-// radius, but its water surface is 52 metres higher.
-for (const [name,level] of [['waterfall',POOL],['crest',164],['cave',null],['grotto',null],
-  ['pier',LAKE],['bridge',29.7],['wheat',waterLevel(100,-155)],['forest',null]]) {
+// radius, but its water surface is a full waterfall higher.
+for (const [name,level] of [['waterfall',POOL],['crest',LIP],['cave',null],['grotto',null],
+  ['shore',LAKE],['bridge',29.7],['wheat',waterLevel(100,-155)],['forest',null]]) {
   const view=inspectionStart(name);
   const {x,z,groundY,yaw,pitch}=view;
   assert.equal(floorHeight(x,z,groundY),groundY);

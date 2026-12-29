@@ -29,9 +29,9 @@ export const TERRAIN_LOD = [
 
 // Each instance contains a whole baked Wheat clump.
 export const QUALITY_PRESETS = {
-  high: { id: 'high', wheat: { density: [5.6, 1.48, .29, .05] }, pixelRatioCap: 1.5, chunkRadius: 6, maxChunkLoadsPerFrame: 3, dynamicReflection: true, targetFps: 60 },
-  medium: { id: 'medium', wheat: { density: [4.43, 1.09, .20, .036] }, pixelRatioCap: 1.25, chunkRadius: 5, maxChunkLoadsPerFrame: 3, dynamicReflection: false, targetFps: 45 },
-  low: { id: 'low', wheat: { density: [3.61, .79, .146, .025] }, pixelRatioCap: 1, chunkRadius: 4, maxChunkLoadsPerFrame: 2, dynamicReflection: false, targetFps: 30 },
+  high: { id: 'high', wheat: { density: [5.6, 1.48, .29, .05] }, pixelRatioCap: 1.5, renderScale: 1, chunkRadius: 6, maxChunkLoadsPerFrame: 3, dynamicReflection: true, targetFps: 60 },
+  medium: { id: 'medium', wheat: { density: [4.43, 1.09, .20, .036] }, pixelRatioCap: 1.25, renderScale: .9, chunkRadius: 5, maxChunkLoadsPerFrame: 3, dynamicReflection: false, targetFps: 45 },
+  low: { id: 'low', wheat: { density: [3.61, .79, .146, .025] }, pixelRatioCap: 1, renderScale: .75, chunkRadius: 4, maxChunkLoadsPerFrame: 2, dynamicReflection: false, targetFps: 30 },
 };
 
 export const REGION_PALETTE = {

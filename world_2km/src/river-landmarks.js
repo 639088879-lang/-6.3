@@ -1,16 +1,17 @@
 import * as T from '../../staging_inspect/assets/three-DXfBzlfD.js';
-import { bridgePoint, bridgeDeck, soffit, DOCK } from './hydrology.js?v=20261228-15';
-import { interior, escarpment, fracture } from './karst.js?v=20261228-15';
-import { fbm, hash2, lerp, smoothstep } from './noise.js?v=20261228-15';
-import { sceneLighting } from './atmosphere.js?v=20261228-15';
-import { Surface, addMesh } from './riparian-mesh.js?v=20261228-15';
+import { rockGeometry } from './rocks.js?v=20261228-16';
+import { fallBlocks, bridgePoint, bridgeDeck, soffit } from './hydrology.js?v=20261228-16';
+import { interior, escarpment, fracture } from './karst.js?v=20261228-16';
+import { hash2, lerp, smoothstep } from './noise.js?v=20261228-16';
+import { sceneLighting } from './atmosphere.js?v=20261228-16';
+import { Surface, addMesh } from './riparian-mesh.js?v=20261228-16';
 
 // Dark wet seams contrast with the paler worn tops. Reuse the terrain's
-// packed roughness maps and derive plank growth rings in board-local UVs.
-export function mineralMaterial(maps,season,wood=false) {
+// packed roughness maps.
+export function mineralMaterial(maps,season) {
   const mat=new T.x({...maps.mountain_rock,side:T.X,vertexColors:true,roughness:1});
-  mat.normalScale.setScalar(wood?.16:.71);
-  mat.customProgramCacheKey=()=>wood?'driftwood':'wet-stone';
+  mat.normalScale.setScalar(.71);
+  mat.customProgramCacheKey=()=>'wet-stone';
   mat.onBeforeCompile=shader=>{
     sceneLighting(shader);
     Object.assign(shader.uniforms,{frost:season.snow,mossMap:{value:maps.mossy_rock.map}});
@@ -20,17 +21,9 @@ export function mineralMaterial(maps,season,wood=false) {
         float up=abs((normalize(vNormal)*mat3(viewMatrix)).y);
         float stain=texture2D(mossMap,wp.xz*.34+wp.y*vec2(.07,.12)).r;
         float damp=1.-smoothstep(.05,.46,stain);
-        ${wood?`
-          vec2 board=vMapUv;
-          float knot=length((board-vec2(.61,.23))*vec2(7.,1.1));
-          float ring=board.y*83.+sin(board.x*14.+board.y*5.)*.68+3.6*exp(-3.7*knot);
-          float fiber=.76+.14*sin(ring)+.07*sin(ring*4.+stain*6.)+.25*diffuseColor.r;
-          diffuseColor.rgb=vec3(.175,.108,.064)*fiber*mix(.64,1.,smoothstep(28.36,29.1,wp.y));
-        `:`
-          vec3 moss=texture2D(mossMap,vMapUv*.85).rgb;
-          float growth=smoothstep(.63,1.09,damp+.31*up+.15*sin(wp.y*2.6));
-          diffuseColor.rgb=mix(diffuseColor.rgb,moss*vec3(.62,.85,.46),growth)*(.97-.31*damp);
-        `}
+        vec3 moss=texture2D(mossMap,vMapUv*.85).rgb;
+        float growth=smoothstep(.63,1.09,damp+.31*up+.15*sin(wp.y*2.6));
+        diffuseColor.rgb=mix(diffuseColor.rgb,moss*vec3(.62,.85,.46),growth)*(.97-.31*damp);
         diffuseColor.rgb*=vColor.rgb;
         float crust=frost*smoothstep(.52,.94,up)*smoothstep(.3,.8,vColor.g);
         diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.69,.75,.8),crust*.75);
@@ -86,37 +79,43 @@ function bridge() {
   return mesh.geometry();
 }
 
-function jetty() {
-  const mesh=new Surface();
-  const {x,z,width,length,y}=DOCK;
-  const tint=i=>{
-    const c=.65+.48*hash2(i,49);
-    return [c,c*1.04,c*1.08];
-  };
-  for (let i=0;i<54;i++) {
-    const offset=.042*(hash2(i,14)-.5);
-    mesh.block((a,b,c)=>[x+(a-.5)*width+offset,y-.11+b*.11+.009*Math.sin(a*5+i*7),
-      z-length*(i+.95*c)/54+offset*(a-.5)],tint(i),i,.024,true);
-  }
-  for (const sign of [-1,1]) {
-    mesh.block((a,b,c)=>[x+sign*.91+.16*c,y-.34+b*.24,z-length*a],tint(sign),8,.012,true);
-    for (let i=0;i<5;i++) {
-      const px=x+sign*1.13,pz=z-.46-i*2.49;
-      mesh.grid(14,4,(u,v)=>{
-        const angle=u*Math.PI*2,r=.125+.009*Math.sin(5*angle+i);
-        return [px+r*Math.cos(angle),26+v*(3.19+.12*hash2(sign,i)),pz+r*Math.sin(angle),v,3*u,tint(i)];
-      });
-      mesh.grid(14,1,(u,v)=>[px+.13*v*Math.cos(6.283*u),29.19+.12*hash2(sign,i),
-        pz+.13*v*Math.sin(6.283*u),v,u,tint(i)]);
+// Bake the woodland rock variants in world metres into a single PBR
+// draw. Reproject each rotated facet at the same scale as the cave.
+function outcrops() {
+  const batch=new Surface();
+  for (const [i,{x,r,front,back,bottom,top}] of fallBlocks.entries()) {
+    const source=rockGeometry(i%4,true);
+    source.rotateY(i*2.39996);
+    source.computeBoundingBox();
+    const {min,max}=source.boundingBox;
+    const size=max.clone().sub(min);
+    const p=source.attributes.position;
+    const tint=.71+.25*hash2(i,13);
+    for (let j=0;j<p.count;j+=3) {
+      const points=[];
+      for (let k=j;k<j+3;k++) {
+        const q=new T.V().fromBufferAttribute(p,k).sub(min).divide(size);
+        points.push(new T.V(x+(2*q.x-1)*r,lerp(bottom,top,q.y),lerp(front,back,q.z)));
+      }
+      const [a,b,c]=points;
+      const n=b.clone().sub(a).cross(c.clone().sub(a));
+      const up=Math.abs(n.y)>Math.max(Math.abs(n.x),Math.abs(n.z));
+      for (const v of points) {
+        batch.indices.push(batch.p.length/3);
+        batch.p.push(v.x,v.y,v.z);
+        batch.uv.push((!up && Math.abs(n.x)>Math.abs(n.z)?v.z:v.x)*.24,(up?v.z:v.y)*.24);
+        batch.color.push(.87*tint,.95*tint,.9*tint);
+      }
     }
+    source.dispose();
   }
-  return mesh.geometry();
+  return batch.geometry();
 }
 
 export function landmarks(group,maps,season) {
   const stone=mineralMaterial(maps,season);
   addMesh(group,'BluestoneArch',bridge(),stone);
-  addMesh(group,'TimberPier',jetty(),mineralMaterial(maps,season,true));
   addMesh(group,'BedrockInterior',interior(),stone);
+  addMesh(group,'WaterfallBoulders',outcrops(),stone);
   addMesh(group,'WaterfallCliff',escarpment(),stone);
 }

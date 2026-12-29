@@ -1,4 +1,4 @@
-import { clamp, smoothstep } from './noise.js?v=20261228-15';
+import { clamp } from './noise.js?v=20261228-16';
 
 const BOOM=3.55;
 const damp=(current,target,rate,dt)=>target+(current-target)*Math.exp(-rate*dt);
@@ -48,33 +48,57 @@ export class FollowCamera {
   constructor() { this.reset(); }
 
   reset() {
-    this.distance=this.mix=0;
+    this.distance=0;
     this.yaw=this.pitch=this.height=undefined;
   }
 
   update(camera,state,dt,terrain,nearby) {
-    const goal=Number(state.thirdPerson);
-    this.mix=damp(this.mix,goal,10,dt);
-    if (Math.abs(this.mix-goal)<.001) this.mix=goal;
-    if (!this.mix) {
+    if (!state.thirdPerson) {
       this.reset();
       camera.position.set(state.x,state.playerY,state.z);
       camera.rotation.set(state.pitch,state.yaw,0,'YXZ');
       return 0;
     }
-    const blend=smoothstep(0,1,this.mix);
-    this.yaw=damp(this.yaw??state.yaw,state.yaw,17,dt);
-    this.pitch=damp(this.pitch??state.pitch,state.pitch,14,dt);
-    const yaw=state.yaw+(this.yaw-state.yaw)*blend;
-    const pitch=state.pitch+(clamp(this.pitch-.077,-1.14,.83)-state.pitch)*blend;
-    const dir={x:Math.sin(yaw)*Math.cos(pitch),y:-Math.sin(pitch),z:Math.cos(yaw)*Math.cos(pitch)};
+    // Start behind the shoulders even on a zero-delta first frame. Aim
+    // below eye height so both boots stay in view while looking uphill.
+    const entering=this.yaw===undefined;
+    const yaw=this.yaw=damp(this.yaw??state.yaw,state.yaw,17,dt);
+    const target=clamp(state.pitch-.077,-1.14,.19);
     this.height=clamp(damp(this.height??state.playerY,state.playerY,17,dt),state.playerY-.16,state.playerY+.20);
-    const pivot={x:state.x,y:state.playerY+(this.height-state.playerY-.21)*blend,z:state.z};
-    const wanted=BOOM*blend;
-    const allowed=safeDistance(pivot,dir,wanted,terrain,nearby(BOOM));
-    // Retract immediately on impact. Damping is only safe on the return.
-    this.distance=Math.min(allowed,damp(this.distance,wanted,13,dt));
-    const d=this.distance;
+    const pivot={x:state.x,y:this.height-.51,z:state.z};
+    const obstacles=nearby(BOOM);
+    const direction=pitch=>({x:Math.sin(yaw)*Math.cos(pitch),y:-Math.sin(pitch),z:Math.cos(yaw)*Math.cos(pitch)});
+    // Choose a safe target before damping. Feeding the previous lift back
+    // into the slope test repeatedly drops and raises a stationary camera.
+    let pitch=target;
+    let dir=direction(pitch);
+    let allowed=safeDistance(pivot,dir,BOOM,terrain,obstacles);
+    // If the ground rises behind the player, lift the boom before
+    // sacrificing framing. Every alternative needs its own full sweep.
+    if (allowed<2.35) {
+      for (const angle of [-.42,-.86]) {
+        if (pitch<=angle) continue;
+        const candidate=direction(angle);
+        const space=safeDistance(pivot,candidate,BOOM,terrain,obstacles);
+        if (space<2.35) continue;
+        pitch=angle;
+        dir=candidate;
+        allowed=space;
+        break;
+      }
+    }
+    const eased=damp(this.pitch??pitch,pitch,14,dt);
+    if (Math.abs(eased-pitch)>.0001) {
+      const candidate=direction(eased);
+      const space=safeDistance(pivot,candidate,BOOM,terrain,obstacles);
+      if (space>=Math.min(allowed,2.35)) {
+        pitch=eased;
+        dir=candidate;
+        allowed=space;
+      }
+    }
+    this.pitch=pitch;
+    const d=this.distance=Math.min(allowed,entering?BOOM:damp(this.distance,BOOM,13,dt));
     camera.position.set(pivot.x+dir.x*d,pivot.y+dir.y*d,pivot.z+dir.z*d);
     camera.rotation.set(pitch,yaw,0,'YXZ');
     return d;

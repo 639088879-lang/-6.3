@@ -1,7 +1,7 @@
 // Indexed batches in world metres. Shared vertices soften the chipped arrises,
 // while the faces retain independent UV directions for the stone scans.
 import * as T from '../../staging_inspect/assets/three-DXfBzlfD.js';
-import { hash2 } from './noise.js?v=20261228-15';
+import { hash2 } from './noise.js?v=20261228-16';
 
 export class Surface {
   p=[]; uv=[]; color=[]; indices=[];
@@ -21,7 +21,7 @@ export class Surface {
 
   // A hexahedron in a curvilinear frame. The inner and outer edge rings
   // are shared across face bevels in parameter space, including voussoirs.
-  block(point,tint,seed,bevel=.045,wood=false) {
+  block(point,tint,seed,bevel=.045) {
     const stops=[0,bevel,1-bevel,1];
     for (let axis=0;axis<3;axis++) for (const side of [0,1]) {
       this.grid(3,3,(u,v,i,j)=>{
@@ -31,7 +31,7 @@ export class Surface {
         const n=q.filter(t=>t===0 || t===1).length;
         const chip=bevel*(.45+.36*hash2(seed,q[0]+3*q[1]+7*q[2]));
         const [x,y,z]=point(...q.map(t=>n<2?t:t===0?chip:t===1?1-chip:t));
-        const grain=wood?[q[0],q[2]+q[1]*.15]:[(axis===0?z:x)*.61+seed,(axis===1?z:y)*.58];
+        const grain=[(axis===0?z:x)*.61+seed,(axis===1?z:y)*.58];
         return [x,y,z,...grain,tint.map(c=>c*(1-.082*(n-1)))];
       },null,!side);
     }

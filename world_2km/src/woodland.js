@@ -1,15 +1,16 @@
 import * as T from '../../staging_inspect/assets/three-DXfBzlfD.js';
-import { CHUNK_SIZE, HALF_WORLD, GRID_SIZE, LANDMARKS, VEGETATION, WATER_NODES, SPAWN } from './config.js?v=20261228-15';
-import { regionAt, roadDistance, waterNearby, surfaceLayers } from './biomes.js?v=20261228-15';
-import { hash2, valueNoise, smoothstep } from './noise.js?v=20261228-15';
-import { sampleTerrainHeight } from './height.js?v=20261228-15';
-import { rootPlane } from './wheat.js?v=20261228-15';
-import { meadowGeometry } from './woodland-geometry.js?v=20261228-15';
-import { woodlandMaterials } from './woodland-material.js?v=20261228-15';
+import { CHUNK_SIZE, HALF_WORLD, GRID_SIZE, LANDMARKS, VEGETATION, WATER_NODES, SPAWN } from './config.js?v=20261228-16';
+import { regionAt, roadDistance, waterNearby, surfaceLayers } from './biomes.js?v=20261228-16';
+import { hash2, valueNoise, smoothstep } from './noise.js?v=20261228-16';
+import { lakeMargin } from './hydrology.js?v=20261228-16';
+import { sampleTerrainHeight } from './height.js?v=20261228-16';
+import { rootPlane } from './wheat.js?v=20261228-16';
+import { meadowGeometry } from './woodland-geometry.js?v=20261228-16';
+import { woodlandMaterials } from './woodland-material.js?v=20261228-16';
 
-import { clearFoot, rockGeometry, rockMaterial, rockSeeds } from './rocks.js?v=20261228-15';
-import { treeMaterial, canopyTint, prepareBroadleaf } from './tree-assets.js?v=20261228-15';
-import { treePlacement, rootSink, trunkCircles, slide } from './tree-placement.js?v=20261228-15';
+import { clearFoot, rockGeometry, rockMaterial, rockSeeds } from './rocks.js?v=20261228-16';
+import { treeMaterial, canopyTint, prepareBroadleaf } from './tree-assets.js?v=20261228-16';
+import { treePlacement, rootSink, trunkCircles, slide } from './tree-placement.js?v=20261228-16';
 
 // Reserve a window around each spreading tree, even across tile boundaries.
 // The bridge approach is measured from the crossing.
@@ -273,6 +274,16 @@ export class Woodland {
         if (entry) modelBatch(entry,d<6?0:d<15?1:2,
           floorMatrix(x,z,6.283*hash2(z,x),.83+.39*hash2(x,z),1,.025));
       },state,33);
+    }
+    // Short, flowerless grass on dry shingle between the water and the trees.
+    if (!overview && range<104 && Math.abs(lakeMargin(state.x,state.z))<38) {
+      scatter(tile,115,(x,z,rank)=>{
+        if (rank>preset.density*.62 || Math.hypot(x-state.x,z-state.z)>24) return;
+        const margin=lakeMargin(x,z);
+        if (margin> -1.8 || margin< -10 || roadDistance(x,z)<2 || waterNearby(x,z,.45)) return;
+        rootPlane(tile,x,z,plane);
+        if (Math.hypot(plane.x,plane.z)<.55) tuft(x,z,0,false,.35+.35*hash2(x,z));
+      },state,24);
     }
     if (!overview && tile.hasMeadow && range < preset.mid*.65+74) {
       for (const lod of [0,1]) {

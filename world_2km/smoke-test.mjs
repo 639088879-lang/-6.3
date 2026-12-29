@@ -1,4 +1,4 @@
-import { bridgeLocal, BRIDGE_ROAD, opening } from './src/hydrology.js?v=20261228-15';
+import { bridgeLocal, BRIDGE_ROAD, opening } from './src/hydrology.js?v=20261228-16';
 import './travel-test.mjs';
 import './water-test.mjs';
 import assert from 'node:assert/strict';
@@ -11,10 +11,10 @@ import { bands } from './src/wheat.js';
 import { slide, treePlacement, rootSink, trunkCircles } from './src/tree-placement.js';
 import * as T from '../staging_inspect/assets/three-DXfBzlfD.js';
 import { CHUNK_COUNT, CHUNK_SIZE, EYE_HEIGHT, GRID_SIZE, HALF_WORLD, LANDMARKS, QUALITY_PRESETS, PEAK, SPAWN, TERRAIN_LOD, VEGETATION, WATER_NODES, WATER_PATH, WHEAT } from './src/config.js';
-import { sampleTerrainHeight, TerrainSampler } from './src/terrain.js?v=20261228-15';
+import { sampleTerrainHeight, TerrainSampler } from './src/terrain.js?v=20261228-16';
 import { ChunkScheduler, LocalAssetStreamer } from './src/streaming.js';
 import { SeasonState } from './src/season.js';
-import { regionAt, surfaceLayers, coverageSummary, roads, roadDistance, PATH_RADIUS, waterInfo, waterNearby, wheatWeight } from './src/biomes.js?v=20261228-15';
+import { regionAt, surfaceLayers, coverageSummary, roads, roadDistance, PATH_RADIUS, waterInfo, waterNearby, wheatWeight } from './src/biomes.js?v=20261228-16';
 
 const scene = new T.a();
 const sampler = new TerrainSampler();
@@ -33,9 +33,13 @@ const scheduler = new ChunkScheduler({ scene, sampler, season, quality: QUALITY_
 
 const spawnHeight = sampleTerrainHeight(SPAWN.x, SPAWN.z);
 assert.equal(spawnHeight,220);
-assert.ok(sampleTerrainHeight(...PEAK)>=350 && sampleTerrainHeight(...PEAK)<=450);
+assert.ok(sampleTerrainHeight(...PEAK)>=220 && sampleTerrainHeight(...PEAK)<=280);
+let peak=0;
+for (let z=550;z<=950;z+=5) for (let x=100;x<=800;x+=5) peak=Math.max(peak,sampleTerrainHeight(x,z));
+assert.ok(peak>=220 && peak<=280);
+console.log('NE peak',peak);
 for (let a=-1000;a<=1000;a+=5) for (const b of [-1000,-988,988,1000])
-  for (const y of [sampleTerrainHeight(a,b),sampleTerrainHeight(b,a)]) assert.ok(y>=240 && y<=380);
+  for (const y of [sampleTerrainHeight(a,b),sampleTerrainHeight(b,a)]) assert.ok(y>=120 && y<=205);
 assert.equal(sampleTerrainHeight(SPAWN.x + 20, SPAWN.z - 20), spawnHeight);
 assert.equal(regionAt(-400, 300), 'wheat');
 for (const point of Object.values(WATER_NODES)) assert.equal(regionAt(...point), 'waterbed');
@@ -277,7 +281,7 @@ assert.ok(waterInfo(...WATER_NODES.lake).depth>12);
 assert.equal(waterInfo(...WATER_NODES.cave).kind,'cave');
 const coverage = coverageSummary(5);
 console.log('5 m regional coverage (%)', coverage);
-assert.ok(coverage.conifer>32 && coverage.deciduous>18 && coverage.waterbed>2 && coverage.waterbed<3);
+assert.ok(coverage.conifer>30 && coverage.conifer<42 && coverage.deciduous>25 && coverage.deciduous<36 && coverage.waterbed>2 && coverage.waterbed<3);
 assert.ok(Math.abs(coverage.wheat-9.93)<.35);
 assert.ok(coverage.meadow>15 && coverage.mountain<9);
 let shoreLength=0;
@@ -331,7 +335,9 @@ for (const route of roads) for (let i = 1; i < route.length; i++) {
     }
   }
 }
-assert.ok(sampleTerrainHeight(755,-210) - sampleTerrainHeight(735,-210) > 23);
+const shoulder=sampleTerrainHeight(755,-210)-sampleTerrainHeight(705,-210);
+console.log('Road shoulder relief over 50 m',shoulder);
+assert.ok(shoulder>12 && shoulder<50);
 
 // Disc sweeps include the longest frame at Shift+20x. Test an oblique
 // impact, a stationary landing, a chunk boundary and the creative bypass.
@@ -431,7 +437,7 @@ for (const name of ['spring','summer','winter','autumn']) {
 // current view. Interpolation at each centroid must match the rendered face.
 function verifyCollisionGrid() {
   const step = CHUNK_SIZE / TERRAIN_LOD[0].subdivisions;
-  let faces = 0;
+  let faces = 0, maxGrade=0;
   for (let z = -HALF_WORLD; z < HALF_WORLD; z += step) for (let x = -HALF_WORLD; x < HALF_WORLD; x += step) {
     const a = sampleTerrainHeight(x, z), b = sampleTerrainHeight(x + step, z);
     const c = sampleTerrainHeight(x, z + step), d = sampleTerrainHeight(x + step, z + step);
@@ -439,17 +445,22 @@ function verifyCollisionGrid() {
     const second = sampleTerrainHeight(x + 2 * step / 3, z + 2 * step / 3);
     assert.ok(Math.abs(first - (a + b + c) / 3) < 1e-7);
     assert.ok(Math.abs(second - (b + c + d) / 3) < 1e-7);
+    assert.ok(Math.max(a,b,c,d)<=280);
+    maxGrade=Math.max(maxGrade,Math.hypot(b-a,c-a)/step,Math.hypot(d-b,d-c)/step);
     faces += 2;
   }
+  console.log('Height field maximum angle',Math.atan(maxGrade)*180/Math.PI);
+  assert.ok(maxGrade<=Math.tan(50*Math.PI/180));
   return faces;
 }
 
 // Every internal edge must have two oppositely wound triangles, including
 // the seams between meshes and the outer ridge. Only the far fog ring is open.
 function verifySurface() {
+  assert.ok(scheduler.tiles.every(tile=>Math.max(...tile.ratios)<=4));
   const edges = new Map();
   const vertices = new Map();
-  let triangles = 0;
+  let triangles = 0, maxGrade=0, steepest;
   for (const mesh of scene.children) {
     const { position: p, normal } = mesh.geometry.attributes;
     const indices = mesh.geometry.index.array;
@@ -477,6 +488,10 @@ function verifySurface() {
       const a = indices[i], b = indices[i + 1], c = indices[i + 2];
       const up = (p.getZ(b) - p.getZ(a)) * (p.getX(c) - p.getX(a)) - (p.getX(b) - p.getX(a)) * (p.getZ(c) - p.getZ(a));
       assert.ok(up > 0, 'inverted or degenerate triangle on ' + mesh.name);
+      const dx=p.getX(b)-p.getX(a),dz=p.getZ(b)-p.getZ(a),dy=p.getY(b)-p.getY(a);
+      const ex=p.getX(c)-p.getX(a),ez=p.getZ(c)-p.getZ(a),ey=p.getY(c)-p.getY(a);
+      const grade=Math.hypot(dy*ez-ey*dz,dx*ey-ex*dy)/up;
+      if (grade>maxGrade) { maxGrade=grade; steepest=[mesh.name,p.getX(a),p.getZ(a)]; }
       triangles++;
       for (const [from, to] of [[a, b], [b, c], [c, a]]) {
         const u = ids[from], v = ids[to];
@@ -504,6 +519,8 @@ function verifySurface() {
     assert.ok(cut,'unexpected open edge at '+key);
   }
   assert.equal(scene.children.length, CHUNK_COUNT + 1);
+  console.log('Drawn terrain maximum angle',Math.atan(maxGrade)*180/Math.PI,steepest);
+  assert.ok(maxGrade<=Math.tan(50*Math.PI/180));
   return triangles;
 }
 
@@ -580,8 +597,8 @@ for (const [model,{tile,x,z}] of samples) {
     assert.ok(levels.at(-1).some(p=>p.geometry===mesh.geometry));
   }
 }
-const litterTile=scheduler.tiles[10*GRID_SIZE+16];
-const forestView={x:636,z:81,playerY:sampleTerrainHeight(636,81)+EYE_HEIGHT};
+const litterTile=scheduler.tiles[10*GRID_SIZE+14];
+const forestView={x:475,z:70,playerY:sampleTerrainHeight(475,70)+EYE_HEIGHT};
 testGrove.build(litterTile,forestView,VEGETATION.high,false);
 const litterVisible=()=>testGrove.patches.get(litterTile).meshes.some(mesh=>mesh.userData.entry?.key==='litter');
 assert.ok(litterVisible());

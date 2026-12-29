@@ -1,6 +1,6 @@
-import { WATER_NODES } from './config.js?v=20261228-15';
-import { cavePoint, DOCK, POOL } from './hydrology.js?v=20261228-15';
-import { waterLanding } from './water-contact.js?v=20261228-15';
+import { WATER_NODES } from './config.js?v=20261228-16';
+import { cavePoint, POOL } from './hydrology.js?v=20261228-16';
+import { waterLanding } from './water-contact.js?v=20261228-16';
 
 // Only named developer views can override the spawn. The last coordinate
 // selects the underground layer when dropping onto a passage floor.
@@ -11,7 +11,7 @@ const views=new Map([
   ['grotto',[...cavePoint(65),Math.PI-.2,-.25,POOL+2]],
   ['wheat',[100,-155,Math.PI/2,-.15]],
   ['bridge',[...WATER_NODES.bridge,Math.PI-.284,-.22]],
-  ['pier',[DOCK.x,DOCK.z,0,-.23]],
+  ['shore',[-520,-404,0,-.23]],
   ['forest',[453,904,.75,.025]],
 ]);
 

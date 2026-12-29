@@ -1,34 +1,34 @@
-# 青野·漫游 2 km 交接 · 20261228-15
+# 青野·漫游 2 km 交接 · 20261228-16
 
 ## 1. 当前总目标与验收标准
 
-保持北峰林山、52 米单股直瀑、75 米内嵌天然岩洞、10～14 米浅溪、无栏青石桥、250～350 米山谷湖、双视角和齐胸麦田，通过网格、通行和渲染回归并推送 main，设备目标为 iPad Pro 2025 横屏 Safari 60 fps 和入门电脑低档至少 30 fps。
+完成缓坡山体、27 米瀑布与内嵌洞道、自然湖岸、第三人称首帧可见和四项设置，保留写实麦田与现有水面着色器，通过自动回归并同步到 origin/main，设备性能目标为 iPad Pro 2025 横屏 Safari 60 fps 和入门电脑低档至少 30 fps。
 
 ## 2. 已完成改动清单
 
-接手时本地 main、origin/main 及远端 main 均为 `ce1e93d`，旧版 `20261228-14` 的基线测试通过。此前的山体、水系和植被改动见根目录 `PROGRESS.md`。本轮更新 `index.html`、`PROGRESS.md`、`HANDOFF.md`，以下路径相对 `world_2km/`。
+本版基于 `60c4eca`。接手时工作区已有未提交的实现，已逐项复核、修正并更新验证。根目录 `index.html`、`world_2km/index.html` 和模块查询串统一为 `20261228-16`。`PROGRESS.md` 顶部记录本轮结果。以下路径相对 `world_2km/`。
 
-- `src/karst.js` 的 rimDivisions、rim、interior、escarpment 与 `src/terrain.js` 的 TerrainChunk.update 统一地表切口、崖脚、洞口、三处天窗的分段、坐标精度和三角形绕序。
-- `src/water-contact.js` 的 blocked、waterLanding 保护角色与相机的完整半径，并按飞行高度选取真实落点。修复贴侧壁抬升和关闭飞行卡在已删坡面的问题。`src/watershed.js` 的 reflectorHeight 分开瀑顶和深潭镜面。
-- 新增 `src/inspection.js` 的 inspectionStart、FrameMeter，`src/main.js` 仅在指定测试地址开启八个起点及帧率读数。入口在 `README.md` 的「真机复核」一节，常规出生点、操作和界面不变。
-- `water-test.mjs` 的 verifyKarst、落地、近裁剪面、镜面和计时回归，`smoke-test.mjs` 的 verifySurface，新增 `water-browser-test.mjs` 的双视角步行、跳跃与八机位 WebGL 回归。
-- `index.html` 和模块查询串更新为 `20261228-15`。只更新版本参数的文件位于 `src/`，包括 bank-life.js、biomes.js、brush-contact.js、controls.js、follow-camera.js、ground-material.js、height.js、hydrology.js、model-loader.js、riparian-mesh.js、river-landmarks.js、rocks.js、streaming.js、traveler.js、tree-assets.js、tree-placement.js、water-surface.js、waterfall.js、wheat-material.js、wheat.js、woodland-material.js、woodland.js。
+- `src/height.js` 的 terrainNode、gradeGrid、sampleTerrainHeight、surfaceHeight 展宽山脚、限制高度梯度并区分基础地形与上游岩台。`src/streaming.js` 的 ChunkScheduler.update 将细粗网格步长比限制在 1:4。`src/terrain.js` 和 `src/ground-material.js` 保持开孔与接缝、补入陡坡面法线和三平面裸岩覆盖。`src/biomes.js` 重新匹配林区与裸岩分布。
+- `src/hydrology.js`、`src/karst.js`、`src/rocks.js`、`src/river-landmarks.js`、`src/riparian-mesh.js`、`src/waterfall.js` 共用瀑顶与岩层边界。rockShelf、escarpment、outcrops 承托上游、缝合洞口和三处天窗、合批堆叠 21 块现有岩石。收窄瀑顶位移以免岩面越过河床边界。
+- `src/water-contact.js`、`src/water-surface.js`、`src/watershed.js`、`src/bank-life.js`、`src/woodland.js`、`src/inspection.js` 使用分层落脚、水深与镜头碰撞，移除木码头几何、材质分支、专用岸坡和碰撞，保留青石桥和自然湖岸。北岸测试入口改为 `?test=shore`。
+- `src/main.js`、`src/controls.js`、`src/follow-camera.js`、`src/traveler.js` 修正切换、兼容点击、首帧取景、仰视、斜坡抖动与飞行显隐。FollowCamera.update 先求安全角度再做阻尼，cameraFloor 按镜头高度处理岩台上空。
+- `index.html`、`styles.css`、新增 `src/settings.js`、`src/config.js`、`src/wheat.js` 和 `src/main.js` 实现画质、帧率上限及读数、视角、灵敏度和 localStorage 持久化。未手选时保留自动分档，手选后固定。根入口无参数启动，带参数测试直接打开 `world_2km/`。
+- `src/brush-contact.js`、`src/model-loader.js`、`src/tree-assets.js`、`src/tree-placement.js`、`src/wheat-material.js`、`src/woodland-material.js` 同步依赖版本。`README.md`、`assets/SOURCES.md`、`smoke-test.mjs`、`travel-test.mjs`、`water-test.mjs`、`water-browser-test.mjs` 已同步文档与测试。
 
 ## 3. 已运行验证与真实结果
 
-- `find world_2km -type f \( -name '*.js' -o -name '*.mjs' \) -print0 | xargs -0 -n1 node --check` 共 48 个脚本通过。`git diff --check` 通过。临时工具 `node /tmp/check-water.mjs` 和 `python3 /tmp/world-link.py` 编译链接 105 组程序通过，工具未提交。
-- `npm run smoke` 通过。新增验证在旧网格上首先报 `unmatched edges at cliff, passage or skylights`，`1104 !== 0`。修复后 293,860 条洞区内部边全部反向配对，8,030 个相机近裁剪面角点、78 次崖口上方落地、6,677 个水路网格采样通过。400 区块、819,200 个基础碰撞面通过。溪宽 10.5～13.4 米，湖径 24 条合格，桥面最大纵坡 7.56%，麦田分区 9.91%。
-- 运行过 `npm run dev`。桌面 WebKit 低档 `node world_2km/water-browser-test.mjs --webkit --low`、Chromium 高档 `node world_2km/water-browser-test.mjs` 均通过。每档双视角沿洞道行进，各两次跳跃落地，八处固定机位 WebGL 渲染和镜面状态通过，无截图。当前自动化验证无已知失败。
-- 尚无实体平板、入门电脑的帧率及画质结论。浏览器脚本手动调度，不能用于性能验收。冷杉林机位低档约 145 万面、高档约 287 万面，均为主画面统计。
+- `find world_2km -type f \( -name '*.js' -o -name '*.mjs' \) -print0 | xargs -0 -n1 node --check` 和 `git diff --check` 通过。共 49 个 JS/MJS。水面着色器自 ripples 起与基线逐字节一致。
+- `npm run smoke` 通过。出生点 220 米，东北主峰约 248.1 米。819,200 个基础三角面实测最大 46.13°，三组渲染布局实测最大 46.47°。岩台 2,872 面最大 45.12°，洞区 231,712 条内部边配对，8,016 个近裁剪角点、6,677 个河道采样、75 米洞道双向通行、桥面与自然岸滩均通过。麦穗高 1.15～1.35 米，临溪田边距水 2.3～3.2 米。
+- 接手初版的 `node world_2km/water-browser-test.mjs` 在 Chromium 高档通过。补充修复后，`node world_2km/water-browser-test.mjs --webkit --low` 和 `node world_2km/water-browser-test.mjs --webkit` 均通过。首帧地面脚底 220 米、飞行脚底 272 米，主相机各一次实际绘制，遮挡查询通过，顶点无裁切。验证三入口同步、设置持久化、镜头越过岩台与天窗、两种视角各两次跳跃、八机位渲染与反射。未发现未解决的自动回归失败。
 
 ## 4. 未完成事项与下一步第一条指令
 
-1. `git status --short --branch && git log -1 --format='%h %s'` 核对 main 和 `20261228-15`。有目标设备后查看 `world_2km/README.md` 的「真机复核」。电脑可运行 `npm run dev`，平板须使用设备可达的部署地址。
-2. 从 `world_2km/?test=waterfall&quality=high` 开始，在 (390, 498) 向东穿水帘并朝 Z 增大方向走至地下潭边。环绕外崖观察接缝，复核天窗、双视角贴墙跳跃、麦田、桥和码头的实机观感。另测 forest、pier、crest，分别记录设备、档位、镜面状态、静止和移动的平均 FPS、P95。入门电脑指定 `quality=low`。
-3. 第四阶段自行车接入后再验证盘山路实际骑行时间和上桥手感。当前 2,176 米除以 13 米每秒约为 167 秒，仅为估算。
+1. 代码与无截图自动回归已完成。接手先运行 `git status --short --branch && git log -1 --oneline` 确认当前版本，避免按旧需求重复开发。
+2. 有实体设备后按 `world_2km/README.md` 的「真机复核」打开瀑顶、洞口、湖岸和密林等机位，记录画质、镜面、平均 FPS 和 P95，检查旅人背影、岩层过渡、转向及洞内外通行。性能测试选 60 fps 或不限，避免 30 fps 上限干扰。
+3. 仅在真机复核得到可复现问题后针对性调整。当前桌面浏览器使用手动帧调度，无法验证设备帧率和最终外观。
 
 ## 5. 关键约束与已排雷结论
 
-- X 正向为东，Z 正向为北。保留真实开口和地表下的洞道。碰撞必须传脚底高程，不能直接将完整高度场当作洞内或已挖空区域的地面。天窗与洞壁依赖同一细分格，修改需重跑配对测试。
-- 保留麦田与旅人主体及单季色调，不恢复独立洞壳、砖拱门、假芦苇、低模怪花或旧稻穗，不添加道具。镜面仍使用邻近水平面，无法准确表示所有倾斜河段。
-- 不读取或输出环境变量、凭据或密钥。跳过 headless 截图。沙箱限制本机监听和浏览器进程时，使用经批准的本机执行权限。自动化结果和真机验收分开记录。
+- 保持纯写实 PBR、现有水面着色器、平地麦田与相邻浅溪。未获新要求前不新增地标、替代码头、季节或时间 UI。按要求跳过截图，不运行会截图的 test:browser、test:field、visual-check.mjs。
+- X 正向为东，Z 正向为北。基础高度场限制坡度，独立岩台在洞道上方。通行和相机检查要区分脚底、镜头与岩台高度，保留洞口及天窗真实开孔。不能用强制 visible 绕过取景或防穿模。
+- 本地监听在沙箱内曾报 `listen EPERM: operation not permitted 127.0.0.1`，按客户端授权在沙箱外运行后通过。保护凭据和个人资料，不输出环境变量或远程地址。

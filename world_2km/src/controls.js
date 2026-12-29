@@ -1,4 +1,4 @@
-import { clamp } from './noise.js?v=20261228-15';
+import { clamp } from './noise.js?v=20261228-16';
 
 const DEG = Math.PI / 180;
 const FRAME_LIMIT = 14 * DEG;
@@ -77,8 +77,9 @@ export function installControls(canvas, state, actions) {
     if (event.pointerId !== look.pointerId) return;
     // CSS pixels only. Half a screen is 75 degrees at any pixel ratio.
     const touch = look.type !== 'mouse';
-    const dx = (event.clientX - look.x) * (touch ? 150 * DEG / innerWidth : .003);
-    const dy = (event.clientY - look.y) * (touch ? 90 * DEG / innerHeight : .0025);
+    const sensitivity=state.sensitivity??1;
+    const dx = sensitivity * (event.clientX - look.x) * (touch ? 150 * DEG / innerWidth : .003);
+    const dy = sensitivity * (event.clientY - look.y) * (touch ? 90 * DEG / innerHeight : .0025);
     look.x = event.clientX;
     look.y = event.clientY;
     yawDelta = clamp(yawDelta - clamp(dx, -12 * DEG, 12 * DEG), -FRAME_LIMIT, FRAME_LIMIT);
@@ -108,6 +109,8 @@ export function installControls(canvas, state, actions) {
   document.addEventListener('visibilitychange', reset);
 
   window.addEventListener('keydown', event => {
+    if (event.code!=='KeyV' && (event.target.closest?.('#settings-panel') ||
+        (event.code==='Space' && event.target.tagName==='BUTTON'))) return;
     if (event.code === 'Space' || event.code.startsWith('Arrow')) event.preventDefault();
     state.keys.add(event.code);
     if (event.repeat) return;
@@ -125,14 +128,27 @@ export function installControls(canvas, state, actions) {
     if (action==='perspective') {
       // A non-primary finger on Safari need not generate a click. Pointer
       // activation must not cancel another finger steering the character.
+      let pointer=null, clickedAt=-Infinity;
       button.addEventListener('pointerdown',event=>{
         if (event.button!==0) return;
         event.preventDefault();
+        pointer=event.pointerId;
+        clickedAt=event.timeStamp;
         actions.perspective();
       });
+      window.addEventListener('pointerup',event=>{
+        if (pointer===event.pointerId) clickedAt=event.timeStamp;
+      },true);
+      button.addEventListener('keydown',()=>{ pointer=null; });
+      button.addEventListener('pointercancel',()=>{ pointer=null; });
       button.addEventListener('click',event=>{
         event.preventDefault();
-        if (event.detail===0) actions.perspective();
+        // WebKit can report detail=0 for a compatibility click. Consume
+        // just the matching activation, leaving keyboard/AT clicks intact.
+        // A touch and its synthetic mouse click can use different IDs.
+        const paired=pointer!==null && event.timeStamp-clickedAt<450;
+        pointer=null;
+        if (!paired) actions.perspective();
       });
       continue;
     }
@@ -146,6 +162,7 @@ export function installControls(canvas, state, actions) {
     });
     button.addEventListener('click', event => {
       event.preventDefault();
+      if (event.detail>0) button.blur();
       // Keyboard and accessibility activation still works without pointerdown.
       if (role && event.detail !== 0) return;
       actions[action]?.();

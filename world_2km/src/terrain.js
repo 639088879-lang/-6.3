@@ -1,9 +1,9 @@
-import { opening, waterLevel } from './hydrology.js?v=20261228-15';
-import { rimDivisions } from './karst.js?v=20261228-15';
+import { opening, waterLevel } from './hydrology.js?v=20261228-16';
+import { rimDivisions } from './karst.js?v=20261228-16';
 import * as T from '../../staging_inspect/assets/three-DXfBzlfD.js';
-import { CHUNK_SIZE, GRID_SIZE, HALF_WORLD, TERRAIN_LOD } from './config.js?v=20261228-15';
-import { surfaceColor, roadDistance } from './biomes.js?v=20261228-15';
-import { sampleTerrainHeight } from './height.js?v=20261228-15';
+import { CHUNK_SIZE, GRID_SIZE, HALF_WORLD, TERRAIN_LOD } from './config.js?v=20261228-16';
+import { surfaceColor, roadDistance } from './biomes.js?v=20261228-16';
+import { sampleTerrainHeight } from './height.js?v=20261228-16';
 export { sampleTerrainHeight };
 
 const FINE = TERRAIN_LOD[0].subdivisions;
@@ -77,7 +77,7 @@ export class TerrainChunk {
   }
 
   // Split only the coarse side of a shared edge. A fan also handles corners
-  // with two finer neighbours and temporary 1:8 ratios during streaming.
+  // with two finer neighbours and temporary 1:4 ratios during streaming.
   update(lod, neighbours) {
     const n = TERRAIN_LOD[lod].subdivisions;
     const ratios = neighbours.map(level => Math.max(1, TERRAIN_LOD[level].subdivisions / n));

@@ -1,8 +1,8 @@
 // A single skinned draw, in metres. Local forward is -Z. Cross sections
 // describe the cut of the clothes and blend across elbows, knees and ankles.
 import * as T from '../../staging_inspect/assets/three-DXfBzlfD.js';
-import { sceneLighting } from './atmosphere.js?v=20261228-15';
-import { clamp, smoothstep } from './noise.js?v=20261228-15';
+import { sceneLighting } from './atmosphere.js?v=20261228-16';
+import { smoothstep } from './noise.js?v=20261228-16';
 
 export const STATURE=1.72;
 const coat=0x555840, canvas=0x707052, cuff=0x383c32, boot=0x4a3328, sole=0x271f1b;
@@ -122,7 +122,7 @@ export class Traveler {
 
   update(state,dt,distance,footY) {
     this.fade.value=smoothstep(.46,1.16,distance);
-    this.mesh.visible=this.fade.value>0 && !state.overview;
+    this.mesh.visible=state.thirdPerson && !state.overview && this.fade.value>0;
     if (!this.mesh.visible) return;
     this.mesh.position.set(state.x,footY,state.z);
     this.mesh.rotation.y=state.yaw;

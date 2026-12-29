@@ -1,11 +1,11 @@
-import { intersectsChannel } from './hydrology.js?v=20261228-15';
+import { intersectsChannel } from './hydrology.js?v=20261228-16';
 import * as T from '../../staging_inspect/assets/three-DXfBzlfD.js';
-import { CHUNK_SIZE, GRID_SIZE, HALF_WORLD, TERRAIN_LOD } from './config.js?v=20261228-15';
-export { LocalAssetStreamer } from './model-loader.js?v=20261228-15';
-import { TerrainChunk, buildHorizon } from './terrain.js?v=20261228-15';
-import { Woodland } from './woodland.js?v=20261228-15';
-import { WheatField } from './wheat.js?v=20261228-15';
-import { terrainMaterial } from './ground-material.js?v=20261228-15';
+import { CHUNK_SIZE, GRID_SIZE, HALF_WORLD, TERRAIN_LOD } from './config.js?v=20261228-16';
+export { LocalAssetStreamer } from './model-loader.js?v=20261228-16';
+import { TerrainChunk, buildHorizon } from './terrain.js?v=20261228-16';
+import { Woodland } from './woodland.js?v=20261228-16';
+import { WheatField } from './wheat.js?v=20261228-16';
+import { terrainMaterial } from './ground-material.js?v=20261228-16';
 
 function chunkKey(cx, cz) { return `${cx},${cz}`; }
 function chunkCenter(cx, cz) { return { x: -HALF_WORLD + (cx + .5) * CHUNK_SIZE, z: -HALF_WORLD + (cz + .5) * CHUNK_SIZE }; }
@@ -91,6 +91,12 @@ export class ChunkScheduler {
     // neither a missing frame nor two overlapping surfaces can be rendered.
     for (const {cx,cz} of this.channelTiles) levels[cz*GRID_SIZE+cx]=0;
     const level = (x, z) => x < 0 || x >= GRID_SIZE || z < 0 || z >= GRID_SIZE ? 0 : levels[z * GRID_SIZE + x];
+    // A 1:8 fan can tilt more steeply than either source lattice. Add
+    // a 1:4 transition beside the fine banks, moving tiles and outer rim.
+    for (const {cx,cz} of this.tiles) {
+      if (level(cx,cz)===3 && Math.min(level(cx-1,cz),level(cx+1,cz),level(cx,cz-1),level(cx,cz+1))===0)
+        levels[cz*GRID_SIZE+cx]=2;
+    }
     for (const tile of this.tiles) {
       const { cx, cz } = tile;
       const lod = level(cx, cz);

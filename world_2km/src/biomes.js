@@ -1,8 +1,7 @@
-import { lakeMargin, bridgeLocal } from './hydrology.js?v=20261228-15';
-import { BRIDGE_ROAD } from './hydrology.js?v=20261228-15';
-import { LANDMARKS, MAIN_ROAD, MOUNTAIN_ROAD, REGION_DEFINITIONS, REGION_PALETTE, SPAWN, WATER_PATH } from './config.js?v=20261228-15';
-import { clamp, distanceToPolyline, fbm, smoothstep } from './noise.js?v=20261228-15';
-import { sampleTerrainHeight, waterInfo, waterNearby } from './height.js?v=20261228-15';
+import { ledge as outcrop, lakeMargin, bridgeLocal, BRIDGE_ROAD } from './hydrology.js?v=20261228-16';
+import { LANDMARKS, MAIN_ROAD, MOUNTAIN_ROAD, REGION_DEFINITIONS, REGION_PALETTE, SPAWN, WATER_PATH } from './config.js?v=20261228-16';
+import { clamp, distanceToPolyline, fbm, smoothstep } from './noise.js?v=20261228-16';
+import { sampleTerrainHeight, waterInfo, waterNearby } from './height.js?v=20261228-16';
 export { waterInfo, waterNearby };
 
 // The western trail branches from MAIN_ROAD[4] and reaches both large fields.
@@ -88,9 +87,9 @@ export function surfaceLayers(x, z) {
   const bridge=bridgeLocal(x,z);
   const grove=Math.max(1-smoothstep(37,95,Math.hypot(bridge.s,bridge.u)),
     1-smoothstep(24,104,Math.abs(lakeMargin(x,z))));
-  const cliff=Math.abs(x-400)<38 && Math.abs(z-501)<6;
+  const cliff=x>outcrop.left-3 && x<outcrop.right+3 && z>489 && z<outcrop.back+2;
   const exposed=x<730+(-80-z)*(32/166) && x>674+(-80-z)*(32/166) && z< -115 && z> -246;
-  const room=(1-ancient-wheat)*(cliff || exposed?0:1-smoothstep(1.52,2.7,ledge));
+  const room=(1-ancient-wheat)*(cliff || exposed?0:1-smoothstep(.77,1.06,ledge));
   const fringe=fbm(.026*x-9,.028*z+47,3)-.5;
   const upland=smoothstep(79,167,height+52*(stand-.5)+fringe*47);
   const density=Math.max(grove,shade,smoothstep(49,79,height+19*(stand-.5))*(.37+.63*smoothstep(.17,.335,stand)));

@@ -1,8 +1,8 @@
 import * as T from '../../staging_inspect/assets/three-DXfBzlfD.js';
-import { CHUNK_SIZE, HALF_WORLD, EYE_HEIGHT, QUALITY_PRESETS, TERRAIN_LOD, VEGETATION, WHEAT } from './config.js?v=20261228-15';
-import { PATH_RADIUS, roadDistance, waterNearby, wheatWeight } from './biomes.js?v=20261228-15';
-import { hash2, smoothstep } from './noise.js?v=20261228-15';
-import { wheatMaterial } from './wheat-material.js?v=20261228-15';
+import { CHUNK_SIZE, HALF_WORLD, EYE_HEIGHT, QUALITY_PRESETS, TERRAIN_LOD, VEGETATION, WHEAT } from './config.js?v=20261228-16';
+import { PATH_RADIUS, roadDistance, waterNearby, wheatWeight } from './biomes.js?v=20261228-16';
+import { hash2, smoothstep } from './noise.js?v=20261228-16';
+import { wheatMaterial } from './wheat-material.js?v=20261228-16';
 
 // The two outer belts share the four-triangle GLB cross. The last belt
 // batches a whole terrain chunk and repeats the original ears across its width.
@@ -121,12 +121,12 @@ export class WheatField {
 
   // Explicit quality selections stay fixed. In automatic mode use a longer
   // recovery window than the step-down window to avoid oscillation.
-  adapt(elapsed) {
+  adapt(elapsed,limit=60) {
     if (elapsed <= 0 || elapsed > .5) return;
     this.seconds += elapsed;
     this.frames++;
     if (this.seconds < 2) return;
-    const fps = this.frames / this.seconds;
+    const fps = this.frames / this.seconds * (limit===30?2:1);
     this.fastWindows = fps >= 59 ? this.fastWindows + 1 : 0;
     if (fps < 52 && this.tier > 0) this.tier--;
     if (this.fastWindows >= 5 && this.tier < 2) {

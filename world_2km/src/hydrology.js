@@ -1,9 +1,25 @@
 // Shared world-space profiles for the river bed, free surface, cavern and crossings.
-import { WATER_NODES, WATER_PATH } from './config.js?v=20261228-15';
-import { clamp, fbm, lerp, smoothstep, distanceToSegment } from './noise.js?v=20261228-15';
+import { WATER_NODES } from './config.js?v=20261228-16';
+import { fbm, lerp, smoothstep, distanceToSegment } from './noise.js?v=20261228-16';
 
-export const LAKE=28.4, POOL=112, LIP=164;
+export const LAKE=28.4, POOL=112, LIP=139, SPRING=193;
 export const [fallX,fallZ]=WATER_NODES.waterfall;
+export const caveLength=75;
+export const ledge={left:356.25,right:443.75,crest:fallZ+3.125,back:fallZ+caveLength};
+// Bounds of the overlapping outcrops, from the banks towards the lip.
+// Every block ends in the underlying rock, clear of the lower passage.
+export const fallBlocks=[
+  // centre X, half width, front Z, bottom, top
+  [367,8,494,121,135], [376,6.5,495,114,128], [384,4.2,499.6,110,121],
+  [392,3.6,499.6,111,123], [408,3.5,499.6,111,121], [416,6,499.6,112,126],
+  [425,7,492,115,133], [433,7,496,122,137],
+  [371,6.5,497,129,141], [380,8,496,123,138], [389,5,497,120,131],
+  [411,7,496,118,133], [422,7.5,497,128,139], [429,5,498,131,142],
+  [382,7,498,132,143], [391,5.7,499,128,140], [409,5.3,498,130,140],
+  [416,5,499,132,142],
+  [399,6.8,499.5,118.9,126], [401,5.4,501,123,132], [399,5,502.1,130,137],
+].map(([x,r,front,bottom,top])=>({x,r,front,back:ledge.crest-.025,bottom,top}));
+
 const [bx,bz]=WATER_NODES.bridge;
 const cos=.96, sin=.28;
 export function bridgePoint(s,u=0) { return [bx-s*sin+u*cos,bz+s*cos+u*sin]; }
@@ -18,7 +34,6 @@ export function bridgeDeck(s) {
 export const soffit=s=>29.32+2.14*Math.sqrt(Math.max(0,1-(s/7.65)**2));
 export const BRIDGE_ROAD=[[-530,-325],[-388,-294],[-215,-305],[-150,-328],
   bridgePoint(32),bridgePoint(-32),[-75,-452],[-38,-485]];
-export const DOCK={x:-520,z:-411,y:29.06,length:11,width:2.5};
 export function lakeMargin(x,z) {
   const [lx,lz]=WATER_NODES.lake;
   const m=148-Math.hypot(x-lx,z-lz);
@@ -27,8 +42,7 @@ export function lakeMargin(x,z) {
 }
 
 // Station is measured along +Z. The centre line bends around bedding faults.
-// The stream and its floor run ABOVE this passage, on the uncut height field.
-export const caveLength=75;
+// The stream and its bed run above this passage on the rock shelf.
 export const caveCenter=s=>400+2.85*Math.sin(s*.107)-2.15*Math.sin(s*.19);
 export const caveWidth=s=>3.125+smoothstep(0,5,s)*(.72+.46*Math.sin(.34*s)+1.75*smoothstep(60,69,s));
 export const caveHeight=s=>5.34+.74*Math.sin(.247*s)+1.83*smoothstep(58,72,s);
@@ -59,11 +73,9 @@ export function caveFloor(x,z) {
   return lerp(POOL-.24,y,smoothstep(0,5,s));
 }
 
-// The exposed rock face and vertical skylights replace these exact cells.
+// The rock shelf replaces this entire patch. Its own grid cuts the skylights.
 export function opening(x,z) {
-  if (x<378 || x>422 || z<500 || z>575) return false;
-  if (z===500 && x>=381.25 && x<418.75) return true;
-  return fissures.some(f=>x===f.x && z>=f.z && z<f.z+f.span);
+  return z>=fallZ && z<ledge.back && x>=ledge.left && x<ledge.right;
 }
 
 // Round the corners without moving the narrow cereal-field reach or bridge.
@@ -86,8 +98,8 @@ function reaches(points) {
       left:Math.min(a,x)-24,right:Math.max(a,x)+24,top:Math.min(b,z)-24,bottom:Math.max(b,z)+24};
   });
 }
-const upper=reaches([[544,639,208],[503,609,201],[448,569,183],[423,540,171],
-  [420,523,165],[400,511,LIP],[400,503.125,LIP]]);
+const upper=reaches([[544,639,SPRING],[503,609,181],[448,569,159],[423,540,146],
+  [420,523,141],[400,511,LIP],[400,ledge.crest,LIP]]);
 const lower=reaches([[400,489,POOL],[398,472,POOL],[372,420,102],[310,343,89],
   [314,262,75],[235,180,59],[196,121,49],[150,48,37],[170,-40,34.53],
   [102,-144,34.17],[80,-230,33.37],[24,-268,32.69],[-30,-351,30.72],
@@ -120,10 +132,6 @@ export function basinHeight(x,z,h,margin) {
     const bed=Math.max(13.4+noise*4,beach-4*smoothstep(9,78,margin));
     h=lerp(h,bed,smoothstep(-96,-9,margin));
   }
-  if (Math.abs(x-DOCK.x)<7 && Math.abs(z-DOCK.z)<16) {
-    const w=(1-smoothstep(2.5,7,Math.abs(x-DOCK.x)))*(1-smoothstep(9,16,Math.abs(z-DOCK.z)));
-    h=lerp(h,DOCK.y-.04+(z-DOCK.z)*.31,w);
-  }
   const r=riverAt(x,z);
   if (r) {
     const grit=fbm(.32*x,.28*z,2)-.5;
@@ -138,7 +146,7 @@ export function basinHeight(x,z,h,margin) {
     h=lerp(valley,h,smoothstep(-5,5,margin));
     if (high) {
       const spring=Math.hypot(x-544,z-639);
-      h=lerp(h,Math.min(h,207.1+1.62*smoothstep(2,7,spring)+grit*.19),1-smoothstep(5,10,spring));
+      h=lerp(h,Math.min(h,SPRING-.9+1.62*smoothstep(2,7,spring)+grit*.19),1-smoothstep(5,10,spring));
     }
   }
   if (Math.abs(x-bx)<24 && Math.abs(z-bz)<29) {
@@ -148,21 +156,18 @@ export function basinHeight(x,z,h,margin) {
   }
   const pool=poolRadius(x,z);
   if (pool<29 && z<=500) {
-    const bowl=POOL-5.8+6.47*smoothstep(1.4,15,pool);
+    const bowl=POOL-5.26+5.93*smoothstep(1.4,15,pool);
     const lip=POOL-.24+.023*Math.sin(x);
     const base=lerp(bowl,lip,smoothstep(492,496.88,z));
     const outlet=smoothstep(7,13,pool)*(1-smoothstep(475,482,z));
     h=lerp(h,base,(1-smoothstep(14,29,pool))*(1-outlet));
   }
-  if (Math.abs(x-400)<66 && Math.abs(z-500)<48) {
-    const a=Math.abs(x-400);
-    const rock=fbm(x*.073,z*.13,4)-.5;
-    const foot=POOL-.24+smoothstep(8,30,a)*(5+7*rock);
-    const crest=LIP-.4+smoothstep(1.1,6,a)*1.56+smoothstep(6,32,a)*(6+11*rock);
-    const wall=z>500?crest:foot;
-    const blend=(1-smoothstep(22,66,a))*(1-smoothstep(2,19,Math.abs(z-501.5)));
-    if (z===500 || z===503.125) h=lerp(h,wall,blend);
-    else if (z<=500 && a>14) h=lerp(h,Math.max(foot,h-19),blend*smoothstep(14,28,a));
+  // A shallow approach to the water curtain, merging into the flanks.
+  // The projecting rock above it is an independent walkable layer.
+  if (z<=500 && z>488 && Math.abs(x-400)<34) {
+    const width=Math.abs(x-400);
+    const weight=(1-smoothstep(13,34,width))*smoothstep(492,497,z);
+    h=lerp(h,POOL-.24+.025*Math.sin(x)*smoothstep(4,7,width)+.22*Math.max(0,width-9),weight);
   }
   return h;
 }
@@ -170,7 +175,7 @@ export function basinHeight(x,z,h,margin) {
 export function waterLevel(x,z,river=riverAt(x,z)) {
   if (lakeMargin(x,z)>-10 && (!river || river.d>=11)) return LAKE;
   if (z<=500 && z>=478 && poolRadius(x,z)<20) return POOL;
-  if (z>=638 && Math.hypot(x-544,z-639)<8) return 208;
+  if (z>=638 && Math.hypot(x-544,z-639)<8) return SPRING;
   if (river && river.d<11) return river.y;
   return -Infinity;
 }

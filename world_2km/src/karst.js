@@ -1,27 +1,27 @@
-import { relief } from '../assets/karst-relief.js?v=20261228-15';
-import { POOL, cavePoint, caveLength, caveWidth, caveHeight, caveFloor, fissures, opening } from './hydrology.js?v=20261228-15';
-import { sampleTerrainHeight as ground } from './height.js?v=20261228-15';
-import { lerp, smoothstep } from './noise.js?v=20261228-15';
-import { Surface } from './riparian-mesh.js?v=20261228-15';
+import { relief } from '../assets/karst-relief.js?v=20261228-16';
+import { fallZ, ledge, POOL, cavePoint, caveLength, caveWidth, caveHeight, caveFloor, fissures, opening } from './hydrology.js?v=20261228-16';
+import { surfaceHeight as ground } from './height.js?v=20261228-16';
+import { lerp, smoothstep } from './noise.js?v=20261228-16';
+import { Surface } from './riparian-mesh.js?v=20261228-16';
 
-const cell=3.125, passage=56, wallRows=26, cliffRows=148, flank=20;
+const cell=3.125, passage=56, wallRows=26, cliffRows=72, flank=7;
 const slotWidth=6, slotLength=10;
 // Split the terrain triangles on the same lattice as the replacement rock.
 // The order follows TerrainChunk's west, +Z, east, -Z edge traversal.
 export function rimDivisions(x,z) {
-  if (x<375 || x>425 || z<500-cell || z>575) return null;
-  const across=row=>row===500 ? (Math.abs(x+cell/2-400)<cell ? passage/2 : flank) : slotWidth;
-  const along=z===500 ? wallRows+cliffRows : slotLength;
+  if (x<ledge.left-cell || x>ledge.right || z<fallZ-cell || z>ledge.back) return null;
+  const across=Math.abs(x+cell/2-400)<cell ? passage/2 : flank;
+  const along=z===fallZ ? wallRows+cliffRows : 1;
   return [
     opening(x-cell,z) ? along : 1,
-    opening(x,z+cell) ? across(z+cell) : 1,
+    z+cell===fallZ && opening(x,z+cell) ? across : 1,
     opening(x+cell,z) ? along : 1,
-    opening(x,z-cell) ? across(z-cell) : 1,
+    1,
   ];
 }
 
 // The terrain height must be sampled at the same float32 coordinates as
-// the adjoining mesh, particularly on the nearly vertical cliff edges.
+// the adjoining mesh, including the joints around the cave entrance.
 function rim(x,z) {
   x=Math.fround(x);
   z=Math.fround(z);
@@ -81,7 +81,7 @@ export function interior() {
       const across=face<2?face:u, along=face<2?u:face-2;
       const s=f.s+along*f.span;
       const [a,h,b]=ceiling(s,2*(start+slotWidth*across)/passage-1);
-      const [x,top,z]=rim(f.x+cell*across,500+s);
+      const [x,top,z]=rim(f.x+cell*across,fallZ+s);
       const q=Math.sin(Math.PI*t);
       const neck=(.5-across)*f.width+.35*fracture(3*t,along*6);
       return [lerp(a,x,t)+q*neck,lerp(h,top,t),lerp(b,z,t)+q*.31*fracture(across*4,t*9),
@@ -91,29 +91,57 @@ export function interior() {
   return g.geometry();
 }
 
+// The projecting rock carries the upstream bed above the lower grade.
+// Only the lip and light wells need finer edge splits than the mountain.
+function rockShelf(g) {
+  const point=(x,z)=>{
+    const [a,h,b]=rim(x,z);
+    const id=g.p.length/3;
+    g.p.push(a,h,b);
+    g.uv.push(a*.23,b*.23);
+    g.color.push(.81,.89,.84);
+    return id;
+  };
+  const hole=(x,z)=>fissures.some(f=>x===f.x && z>=f.z && z<f.z+f.span);
+  for (let z=ledge.crest;z<ledge.back;z+=cell) for (let x=ledge.left;x<ledge.right;x+=cell) {
+    if (hole(x,z)) continue;
+    const lip=Math.abs(x+cell/2-400)<cell ? passage/2 : flank;
+    const center=point(x+cell/2,z+cell/2),ring=[];
+    function edge(a,b,dx,dz,count) {
+      for (let i=0;i<count;i++) ring.push(point(a+dx*i/count,b+dz*i/count));
+    }
+    edge(x,z,0,cell,hole(x-cell,z)?slotLength:1);
+    edge(x,z+cell,cell,0,hole(x,z+cell)?slotWidth:1);
+    edge(x+cell,z+cell,0,-cell,hole(x+cell,z)?slotLength:1);
+    edge(x+cell,z,-cell,0,z===ledge.crest?lip:hole(x,z-cell)?slotWidth:1);
+    for (let i=0;i<ring.length;i++) g.indices.push(center,ring[i],ring[(i+1)%ring.length]);
+  }
+}
+
 // Span the cut terrain strip. Its foot and crest share the exact terrain
 // vertices. The two jambs follow the displaced stone at the first station.
 export function escarpment() {
   const g=new Surface();
+  rockShelf(g);
   for (let section=-1;section<=1;section++) {
-    const start=[381.25,396.875,403.125][section+1],span=section?15.625:6.25;
+    const start=[ledge.left,400-cell,400+cell][section+1],span=section?ledge.right-400-cell:2*cell;
     const columns=section ? span/cell*flank : passage;
     const profiles=Array.from({length:columns+1},(_,i)=>{
       const u=i/columns,x=Math.fround(start+span*u);
-      const foot=ground(x,500),crest=ground(x,500+cell);
+      const foot=ground(x,fallZ),crest=ground(x,ledge.crest);
       const blend=section ? (section<0?u:1-u)**3 : 0;
-      const fade=smoothstep(0,3,18.75-Math.abs(x-400));
+      const fade=smoothstep(0,9,ledge.right-400-Math.abs(x-400));
       // Meet the uncut slope at both ends, then ease into the vertical
       // jambs. Both grids share the entire joint, including its depth.
       const t=(1-fade)*wallRows/(wallRows+cliffRows);
-      const head=section ? lerp(lerp(POOL+5.13,ceiling(0,section)[1],blend),
+      const head=section ? lerp(lerp(foot+Math.min(5.37,(crest-foot)*.4),ceiling(0,section)[1],blend),
         lerp(foot,crest,wallRows/(wallRows+cliffRows)),1-fade) : ceiling(0,2*u-1)[1];
-      return {x,foot,crest,head,blend,fade,z:500+cell*t};
+      return {x,foot,crest,head,blend,fade,z:fallZ+cell*t};
     });
     if (section) g.grid(columns,wallRows,(u,v,i)=>{
       const {x,foot,head,blend,fade,z}=profiles[i];
       const [jamb,jambY]=wall(0,section,v);
-      const y=blend===1 ? jambY : lerp(foot,head,v),depth=lerp(500,z,v);
+      const y=blend===1 ? jambY : lerp(foot,head,v),depth=lerp(fallZ,z,v);
       const point=fade ? [x+(jamb-400-cell*section)*blend,y,depth] : rim(x,depth);
       return [...point,x*.25,y*.26,[.68,.76,.71]];
     },null,true);
@@ -121,7 +149,11 @@ export function escarpment() {
       const {x,head,crest,fade,z}=profiles[i];
       const y=lerp(head,crest,t);
       const shift=fade*Math.sin(t*Math.PI)*(.63+fracture(x,y)*1.25);
-      const depth=lerp(z,500+cell,t)+shift;
+      const base=lerp(z,ledge.crest,t);
+      // Taper inward displacement as the rock joins the stream bed.
+      // Otherwise the last fractured rows fold behind the walkable rim.
+      const room=ledge.crest-base;
+      const depth=base+(shift>0 ? shift*room/Math.hypot(shift,room) : shift);
       const point=fade ? [x,y,depth] : rim(x,depth);
       return [...point,x*.227,y*.23,[.84,.91,.89]];
     },null,true);

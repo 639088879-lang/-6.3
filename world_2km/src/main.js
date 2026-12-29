@@ -1,23 +1,23 @@
-import { Watershed } from './watershed.js?v=20261228-15';
-import { constrainWalk, waterDepth, floorHeight, cameraFloor, ceilingHeight, waterLanding } from './water-contact.js?v=20261228-15';
+import { loadSettings, installSettings, FramePacer } from './settings.js?v=20261228-16';
+import { Watershed } from './watershed.js?v=20261228-16';
+import { constrainWalk, waterDepth, floorHeight, cameraFloor, ceilingHeight, waterLanding } from './water-contact.js?v=20261228-16';
 import * as T from '../../staging_inspect/assets/three-DXfBzlfD.js';
-import { CHUNK_COUNT, EYE_HEIGHT, HALF_WORLD, QUALITY_PRESETS, SHOW_DEV_CONTROLS, SPAWN, VEGETATION } from './config.js?v=20261228-15';
-import { coverageSummary, regionAt } from './biomes.js?v=20261228-15';
-import { daylight, applyLighting, CascadedShadows } from './atmosphere.js?v=20261228-15';
-import { SeasonState } from './season.js?v=20261228-15';
-import { sampleTerrainHeight, TerrainSampler } from './terrain.js?v=20261228-15';
-import { ChunkScheduler, LocalAssetStreamer } from './streaming.js?v=20261228-15';
-import { FollowCamera } from './follow-camera.js?v=20261228-15';
-import { Traveler } from './traveler.js?v=20261228-15';
-import { installControls } from './controls.js?v=20261228-15';
-import { FrameMeter, inspectionStart } from './inspection.js?v=20261228-15';
-import { clamp } from './noise.js?v=20261228-15';
+import { CHUNK_COUNT, EYE_HEIGHT, HALF_WORLD, QUALITY_PRESETS, SHOW_DEV_CONTROLS, SPAWN, VEGETATION } from './config.js?v=20261228-16';
+import { coverageSummary, regionAt } from './biomes.js?v=20261228-16';
+import { daylight, applyLighting, CascadedShadows } from './atmosphere.js?v=20261228-16';
+import { SeasonState } from './season.js?v=20261228-16';
+import { sampleTerrainHeight, TerrainSampler } from './terrain.js?v=20261228-16';
+import { ChunkScheduler, LocalAssetStreamer } from './streaming.js?v=20261228-16';
+import { FollowCamera } from './follow-camera.js?v=20261228-16';
+import { Traveler } from './traveler.js?v=20261228-16';
+import { installControls } from './controls.js?v=20261228-16';
+import { FrameMeter, inspectionStart } from './inspection.js?v=20261228-16';
+import { clamp } from './noise.js?v=20261228-16';
 
 const canvas = document.querySelector('#world-canvas');
 const statusElement = document.querySelector('#world-status');
 const chunkElement = document.querySelector('#chunk-stat');
 const lodElement = document.querySelector('#lod-stat');
-const seasonElement = document.querySelector('#season-stat');
 const creativeButton = document.querySelector('[data-action="creative"]');
 const speedButton = document.querySelector('[data-action="speed"]');
 const viewButton = document.querySelector('[data-action="perspective"]');
@@ -75,8 +75,11 @@ worldRoot.name = 'QingyeWorld2km';
 scene.add(worldRoot,traveler.mesh);
 const sampler = new TerrainSampler();
 const season = new SeasonState('autumn');
-const fixedQuality = QUALITY_PRESETS[params.get('quality')];
-const quality = fixedQuality || QUALITY_PRESETS.high;
+const preferences=loadSettings();
+const override=params.get('quality');
+let fixedQuality=Object.hasOwn(QUALITY_PRESETS,override) ? QUALITY_PRESETS[override] : QUALITY_PRESETS[preferences.quality];
+let quality=fixedQuality || QUALITY_PRESETS.high;
+const pacer=new FramePacer();
 const assetStreamer = new LocalAssetStreamer();
 const scheduler = new ChunkScheduler({ scene: worldRoot, sampler, season, quality, assetStreamer });
 
@@ -111,7 +114,8 @@ const state = {
   grounded: true,
   overview: overviewOnStart,
   creative: false,
-  thirdPerson: false,
+  thirdPerson: preferences.thirdPerson,
+  sensitivity: preferences.sensitivity,
   speed: 1,
   vertical: 0,
   keys: new Set(),
@@ -154,7 +158,7 @@ function move(delta) {
   // deflection a touch player can run without a separate modifier.
   const running=shift || Math.hypot(state.moveInput.x,state.moveInput.y)>.88;
   const gait=(running?4.35:1.65)*state.speed;
-  const travelSpeed=state.creative ? speed : speed+(gait-speed)*follow.mix;
+  const travelSpeed=state.creative || !state.thirdPerson ? speed : gait;
   const wet=state.creative ? 0 : waterDepth(state.x,state.z,state.groundY);
   const distance = travelSpeed * (1-Math.min(.55,wet*.68)) * delta / Math.max(1, Math.hypot(forward, strafe));
   const sin = Math.sin(state.yaw), cos = Math.cos(state.yaw);
@@ -171,6 +175,8 @@ function move(delta) {
   if (state.creative) {
     const vertical = state.vertical + held('Space') - Math.max(shift, held('KeyC'));
     state.playerY += clamp(vertical, -1, 1) * speed * delta;
+    // Flight may cross a ridge or a tree. Keep the body above the local floor.
+    state.playerY=Math.max(state.playerY,state.groundY+EYE_HEIGHT);
     return;
   }
 
@@ -206,13 +212,39 @@ function setCameraFromState() {
 }
 
 function perspective() {
-  if (state.overview) setOverview(false);
-  state.thirdPerson=!state.thirdPerson;
+  changeSetting('thirdPerson',!state.thirdPerson);
+}
+
+function syncSettings() {
+  settings.sync(scheduler.wheat.effectiveQuality(quality).id);
   viewButton.setAttribute('aria-pressed',String(state.thirdPerson));
   viewButton.textContent=state.thirdPerson ? '切到第一人称' : '切到第三人称';
 }
 
+function changeSetting(name,value) {
+  preferences[name]=value;
+  if (name==='thirdPerson') {
+    if (state.overview) setOverview(false);
+    if (state.thirdPerson!==value) follow.reset();
+    state.thirdPerson=value;
+  } else if (name==='quality') {
+    quality=fixedQuality=QUALITY_PRESETS[value];
+    scheduler.wheat.tier=2;
+    onResize();
+  } else if (name==='sensitivity') {
+    state.sensitivity=value;
+  } else {
+    fpsStart=performance.now();
+    fpsFrames=0;
+    settings.fps.textContent='— FPS';
+    meter?.reset();
+  }
+  syncSettings();
+  settings.save();
+}
+
 function setOverview(enabled) {
+  follow.reset();
   controls.reset();
   meter?.reset();
   state.overview = enabled;
@@ -257,14 +289,15 @@ const controls = installControls(canvas, state, {
   creative: toggleCreative, speed: nextSpeed,
   season: name => season.setSeason(name),
 });
-document.querySelector('.dev-controls').hidden = !SHOW_DEV_CONTROLS;
+creativeButton.hidden=speedButton.hidden=!SHOW_DEV_CONTROLS;
+const settings=installSettings(preferences,changeSetting,controls.reset);
+syncSettings();
 
 function updateHud() {
   if (meter) readings.textContent = meter.quality ? meter.label(water.uniforms.useMirror.value) : '';
   const stats = scheduler.stats;
   chunkElement.textContent = `活跃区块 ${stats.loaded} / ${CHUNK_COUNT}`;
   lodElement.textContent = `LOD ${stats.lodCounts.join(' · ')}`;
-  seasonElement.textContent = ({ spring:'春季', summer:'夏季', autumn:'秋季', winter:'冬季' })[season.season];
   const region=regionAt(state.x,state.z);
   const place=region==='waterbed' ? '山泉与湖溪' : region;
   statusElement.textContent = state.overview ? '2×2km 俯瞰布局 · 20×20 分块' :
@@ -273,10 +306,10 @@ function updateHud() {
 
 function onResize() {
   meter?.reset();
-  const cap=scheduler.wheat.effectiveQuality(quality).pixelRatioCap;
+  const {pixelRatioCap,renderScale}=scheduler.wheat.effectiveQuality(quality);
   // Bound fill cost on dense tablet displays, including the shadow march.
   const tabletCap=touchDevice ? Math.sqrt(2_100_000/(innerWidth*Math.max(1,innerHeight))) : Infinity;
-  renderer.setPixelRatio(Math.min(devicePixelRatio || 1, cap, tabletCap));
+  renderer.setPixelRatio(Math.min((devicePixelRatio || 1)*renderScale, pixelRatioCap, tabletCap*renderScale));
   renderer.setSize(innerWidth, innerHeight, false);
   camera.aspect = innerWidth / Math.max(1, innerHeight);
   camera.updateProjectionMatrix();
@@ -300,6 +333,7 @@ window.__QINGYE_WORLD_DEBUG__ = () => ({
   lodCounts: [...scheduler.stats.lodCounts],
   assetStreamer: { ...assetStreamer.stats },
   wheat: scheduler.wheat.stats(),
+  quality:scheduler.quality.id, pixelRatio:renderer.getPixelRatio(), limit:preferences.limit,
   water: {depth:waterDepth(state.x,state.z,state.groundY), reflection:!!water.uniforms.useMirror.value,
     pebbles:water.ecology.pebbles.count},
   vegetation: { pending: scheduler.woodland.queue.length + scheduler.woodland.assets.pending, errors:scheduler.woodland.assets.errors, shadowRadius: shadows.radius, cascades: shadows.lights.filter(light=>light.castShadow).length },
@@ -316,12 +350,16 @@ window.__QINGYE_WORLD_DEBUG__ = () => ({
 });
 
 let lastFrame = performance.now();
+let fpsStart=lastFrame, fpsFrames=0;
 let lastHud = 0;
 let lastUpdate;
 function frame(now) {
+  requestAnimationFrame(frame);
+  if (!pacer.due(now,preferences.limit)) return;
   const elapsed = (now - lastFrame) / 1000;
   const delta = Math.min(.05, Math.max(0, elapsed));
-  if (!fixedQuality) scheduler.wheat.adapt(elapsed);
+  if (!fixedQuality) scheduler.wheat.adapt(elapsed,preferences.limit);
+  if (scheduler.quality!==scheduler.wheat.effectiveQuality(quality)) syncSettings();
   const effective = scheduler.wheat.effectiveQuality(quality);
   lastFrame = now;
   state.delta = delta;
@@ -349,6 +387,11 @@ function frame(now) {
     updateHud();
     lastHud = now;
   }
-  requestAnimationFrame(frame);
+  if (preferences.showFps) fpsFrames++;
+  if (preferences.showFps && now-fpsStart>=500) {
+    settings.fps.textContent=Math.round(fpsFrames*1000/(now-fpsStart))+' FPS';
+    fpsFrames=0;
+    fpsStart=now;
+  }
 }
 requestAnimationFrame(frame);

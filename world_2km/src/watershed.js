@@ -1,10 +1,10 @@
 import * as T from '../../staging_inspect/assets/three-DXfBzlfD.js';
-import { LAKE, POOL, lakeMargin, riverAt } from './hydrology.js?v=20261228-15';
-import { waterDepth } from './water-contact.js?v=20261228-15';
-import { waterMaterial, waterSheets } from './water-surface.js?v=20261228-15';
-import { landmarks } from './river-landmarks.js?v=20261228-15';
-import { BankLife } from './bank-life.js?v=20261228-15';
-import { cascade } from './waterfall.js?v=20261228-15';
+import { LAKE, POOL, lakeMargin, riverAt } from './hydrology.js?v=20261228-16';
+import { waterDepth } from './water-contact.js?v=20261228-16';
+import { waterMaterial, waterSheets } from './water-surface.js?v=20261228-16';
+import { landmarks } from './river-landmarks.js?v=20261228-16';
+import { BankLife } from './bank-life.js?v=20261228-16';
+import { cascade } from './waterfall.js?v=20261228-16';
 
 function reflectorHeight({x,z}) {
   // The upper stream and plunge pool are only a few metres apart in XZ.
@@ -117,7 +117,7 @@ export class Watershed {
     const range=quality.id==='low'?174:358;
     for (const mesh of this.details) {
       const c=mesh.geometry.boundingSphere.center;
-      mesh.visible=overview || Math.hypot(x-c.x,z-c.z)<range || mesh.name==='WaterfallCliff';
+      mesh.visible=overview || Math.hypot(x-c.x,z-c.z)<range || mesh.name.startsWith('Waterfall');
     }
     const strength=state.creative || !state.grounded ? 0 :
       Math.min(1,waterDepth(x,z,groundY)*7)*Math.min(1,Math.hypot(state.forwardSpeed||0,state.strafeSpeed||0)*.46);

@@ -1,8 +1,8 @@
 import * as T from '../../staging_inspect/assets/three-DXfBzlfD.js';
-import { POOL, LIP, cavePoint, caveHeight, fissures } from './hydrology.js?v=20261228-15';
-import { hash2 } from './noise.js?v=20261228-15';
-import { Surface, addMesh } from './riparian-mesh.js?v=20261228-15';
-import { ripples } from './water-surface.js?v=20261228-15';
+import { POOL, LIP, ledge, cavePoint, caveHeight, fissures } from './hydrology.js?v=20261228-16';
+import { hash2 } from './noise.js?v=20261228-16';
+import { Surface, addMesh } from './riparian-mesh.js?v=20261228-16';
+import { ripples } from './water-surface.js?v=20261228-16';
 
 const output=`
   #include <tonemapping_fragment>
@@ -23,7 +23,7 @@ function waterfall(group,uniforms) {
   sheet.grid(44,126,(u,t)=>{
     const edge=.18*Math.sin(t*9+u*16)+.086*Math.sin(39*u-t*11);
     const x=400+(u-.5)*(5.28-.93*t+.36*t*t)+t*edge;
-    const z=503.125-5.53*t+.24*t*Math.sin(u*14+t*3);
+    const z=ledge.crest-5.53*t+.24*t*Math.sin(u*14+t*3);
     return [x,LIP-(LIP-POOL+.18)*t*t,z,u,t,[1,1,1]];
   });
   const material=new T.d({
