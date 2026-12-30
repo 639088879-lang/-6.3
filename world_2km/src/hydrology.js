@@ -1,15 +1,25 @@
 // Shared world-space profiles for the river bed, free surface, cavern and crossings.
-import { WATER_NODES } from './config.js?v=20261228-16';
-import { fbm, lerp, smoothstep, distanceToSegment } from './noise.js?v=20261228-16';
+import { WATER_NODES } from './config.js?v=20261230-17';
+import { fbm, lerp, smoothstep, distanceToSegment } from './noise.js?v=20261230-17';
 
 export const LAKE=28.4, POOL=112, LIP=139, SPRING=193;
 export const [fallX,fallZ]=WATER_NODES.waterfall;
 export const caveLength=75;
 export const ledge={left:356.25,right:443.75,crest:fallZ+3.125,back:fallZ+caveLength};
+// Carry the outcrop past the mesh boundary, including the feet of the
+// projecting blocks. Only the outer scree belt can support vegetation.
+export function bedrockWeight(x,z) {
+  const dx=Math.max(ledge.left-x,0,x-ledge.right);
+  const dz=Math.max(fallZ-8-z,0,z-ledge.back);
+  if (dx>26 || dz>26) return 0;
+  const extent=20+4*Math.sin(x*.13+z*.09)+2*Math.cos(z*.24-x*.08);
+  return 1-smoothstep(5,extent,Math.hypot(dx,dz));
+}
+
 // Bounds of the overlapping outcrops, from the banks towards the lip.
 // Every block ends in the underlying rock, clear of the lower passage.
 export const fallBlocks=[
-  // centre X, half width, front Z, bottom, top
+  // centre X, half width, front Z, bottom, top, optional rear Z
   [367,8,494,121,135], [376,6.5,495,114,128], [384,4.2,499.6,110,121],
   [392,3.6,499.6,111,123], [408,3.5,499.6,111,121], [416,6,499.6,112,126],
   [425,7,492,115,133], [433,7,496,122,137],
@@ -18,7 +28,11 @@ export const fallBlocks=[
   [382,7,498,132,143], [391,5.7,499,128,140], [409,5.3,498,130,140],
   [416,5,499,132,142],
   [399,6.8,499.5,118.9,126], [401,5.4,501,123,132], [399,5,502.1,130,137],
-].map(([x,r,front,bottom,top])=>({x,r,front,back:ledge.crest-.025,bottom,top}));
+  // These caps straddle the crest and sink into both shoulders. Keep
+  // the full width of the stream clear between the two innermost stones.
+  [379.5,6.3,499,134,148.6,509.3], [393,3.8,499.8,134,144.8,508],
+  [407.5,4,500.5,134,145.4,509], [422,7.4,497.8,134,147.9,511],
+].map(([x,r,front,bottom,top,back=ledge.crest-.025])=>({x,r,front,back,bottom,top}));
 
 const [bx,bz]=WATER_NODES.bridge;
 const cos=.96, sin=.28;

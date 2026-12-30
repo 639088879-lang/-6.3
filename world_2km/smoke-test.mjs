@@ -1,4 +1,4 @@
-import { bridgeLocal, BRIDGE_ROAD, opening } from './src/hydrology.js?v=20261228-16';
+import { bridgeLocal, BRIDGE_ROAD, opening } from './src/hydrology.js?v=20261230-17';
 import './travel-test.mjs';
 import './water-test.mjs';
 import assert from 'node:assert/strict';
@@ -11,10 +11,17 @@ import { bands } from './src/wheat.js';
 import { slide, treePlacement, rootSink, trunkCircles } from './src/tree-placement.js';
 import * as T from '../staging_inspect/assets/three-DXfBzlfD.js';
 import { CHUNK_COUNT, CHUNK_SIZE, EYE_HEIGHT, GRID_SIZE, HALF_WORLD, LANDMARKS, QUALITY_PRESETS, PEAK, SPAWN, TERRAIN_LOD, VEGETATION, WATER_NODES, WATER_PATH, WHEAT } from './src/config.js';
-import { sampleTerrainHeight, TerrainSampler } from './src/terrain.js?v=20261228-16';
+import { sampleTerrainHeight, TerrainSampler } from './src/terrain.js?v=20261230-17';
 import { ChunkScheduler, LocalAssetStreamer } from './src/streaming.js';
 import { SeasonState } from './src/season.js';
-import { regionAt, surfaceLayers, coverageSummary, roads, roadDistance, PATH_RADIUS, waterInfo, waterNearby, wheatWeight } from './src/biomes.js?v=20261228-16';
+import { regionAt, surfaceLayers, coverageSummary, roads, roadDistance, PATH_RADIUS, waterInfo, waterNearby, wheatWeight } from './src/biomes.js?v=20261230-17';
+
+const page=await readFile(new URL('./index.html',import.meta.url),'utf8');
+const hud=page.match(/<main class="hud"[^>]*>([\s\S]*?)<\/main>/)?.[1] ?? '';
+assert.match(hud,/id="world-status"/);
+assert.match(hud,/id="lod-stat"[^<]*<\/span>\s*<\/div>\s*<\/div>\s*<div class="help">/);
+assert.match(page,/id="settings-open"[^>]*aria-controls="settings-panel"/);
+assert.match(page,/<dialog id="settings-panel"/);
 
 const scene = new T.a();
 const sampler = new TerrainSampler();
@@ -141,6 +148,9 @@ function checkShader(material,depth=false) {
     assert.match(shader.fragmentShader,/wheatColor\(wheatEar\*light/);
     assert.match(shader.fragmentShader,/waveSlope/);
     assert.match(shader.fragmentShader,/textureGrad\(cliffNormal/);
+    assert.match(shader.fragmentShader,/max\(bare,vBank.y\)/);
+    assert.ok(shader.fragmentShader.indexOf('mix(diffuseColor.rgb,stone,cliff)')>
+      shader.fragmentShader.indexOf('sand*(1.-wet'),'sediment overrides exposed rock');
     assert.match(shader.fragmentShader,/earLight\(p,gust\)/);
   }
   if (material.userData.depth) checkShader(material.userData.depth,true);

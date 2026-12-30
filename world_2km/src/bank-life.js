@@ -1,8 +1,8 @@
 import * as T from '../../staging_inspect/assets/three-DXfBzlfD.js';
-import { hash2, valueNoise } from './noise.js?v=20261228-16';
-import { LAKE, lakeMargin, riverAt, waterLevel, intersectsChannel } from './hydrology.js?v=20261228-16';
-import { surfaceHeight } from './height.js?v=20261228-16';
-import { mineralMaterial } from './river-landmarks.js?v=20261228-16';
+import { hash2, valueNoise } from './noise.js?v=20261230-17';
+import { LAKE, lakeMargin, riverAt, waterLevel, intersectsChannel } from './hydrology.js?v=20261230-17';
+import { surfaceHeight } from './height.js?v=20261230-17';
+import { mineralMaterial } from './river-landmarks.js?v=20261230-17';
 function instance(mesh,x,y,z,w,h,d,angle,tint) {
   if (mesh.count>=mesh.instanceMatrix.count) return;
   const a=Math.cos(angle),b=Math.sin(angle);

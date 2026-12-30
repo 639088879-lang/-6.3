@@ -1,10 +1,11 @@
 import * as T from '../../staging_inspect/assets/three-DXfBzlfD.js';
-import { rockGeometry } from './rocks.js?v=20261228-16';
-import { fallBlocks, bridgePoint, bridgeDeck, soffit } from './hydrology.js?v=20261228-16';
-import { interior, escarpment, fracture } from './karst.js?v=20261228-16';
-import { hash2, lerp, smoothstep } from './noise.js?v=20261228-16';
-import { sceneLighting } from './atmosphere.js?v=20261228-16';
-import { Surface, addMesh } from './riparian-mesh.js?v=20261228-16';
+import { rockGeometry } from './rocks.js?v=20261230-17';
+import { waterfallRockMaterial } from './ground-material.js?v=20261230-17';
+import { fallBlocks, bridgePoint, bridgeDeck, soffit } from './hydrology.js?v=20261230-17';
+import { interior, escarpment, fracture } from './karst.js?v=20261230-17';
+import { hash2, lerp, smoothstep } from './noise.js?v=20261230-17';
+import { sceneLighting } from './atmosphere.js?v=20261230-17';
+import { Surface, addMesh } from './riparian-mesh.js?v=20261230-17';
 
 // Dark wet seams contrast with the paler worn tops. Reuse the terrain's
 // packed roughness maps.
@@ -104,7 +105,7 @@ function outcrops() {
         batch.indices.push(batch.p.length/3);
         batch.p.push(v.x,v.y,v.z);
         batch.uv.push((!up && Math.abs(n.x)>Math.abs(n.z)?v.z:v.x)*.24,(up?v.z:v.y)*.24);
-        batch.color.push(.87*tint,.95*tint,.9*tint);
+        batch.color.push(tint,tint,tint);
       }
     }
     source.dispose();
@@ -116,6 +117,7 @@ export function landmarks(group,maps,season) {
   const stone=mineralMaterial(maps,season);
   addMesh(group,'BluestoneArch',bridge(),stone);
   addMesh(group,'BedrockInterior',interior(),stone);
-  addMesh(group,'WaterfallBoulders',outcrops(),stone);
-  addMesh(group,'WaterfallCliff',escarpment(),stone);
+  const bedrock=waterfallRockMaterial(maps);
+  addMesh(group,'WaterfallBoulders',outcrops(),bedrock);
+  addMesh(group,'WaterfallCliff',escarpment(),bedrock);
 }

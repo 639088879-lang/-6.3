@@ -1,4 +1,4 @@
-import { QUALITY_PRESETS } from './config.js?v=20261228-16';
+import { QUALITY_PRESETS } from './config.js?v=20261230-17';
 
 const storageKey='qingye.settings.v1';
 const validQuality=id=>typeof id==='string' && Object.hasOwn(QUALITY_PRESETS,id);

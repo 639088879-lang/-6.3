@@ -1,8 +1,9 @@
-import { relief } from '../assets/karst-relief.js?v=20261228-16';
-import { fallZ, ledge, POOL, cavePoint, caveLength, caveWidth, caveHeight, caveFloor, fissures, opening } from './hydrology.js?v=20261228-16';
-import { surfaceHeight as ground } from './height.js?v=20261228-16';
-import { lerp, smoothstep } from './noise.js?v=20261228-16';
-import { Surface } from './riparian-mesh.js?v=20261228-16';
+import { relief } from '../assets/karst-relief.js?v=20261230-17';
+import { fallZ, ledge, POOL, cavePoint, caveLength, caveWidth, caveHeight, caveFloor, fissures, opening } from './hydrology.js?v=20261230-17';
+import { surfaceHeight as ground } from './height.js?v=20261230-17';
+import { lerp, smoothstep } from './noise.js?v=20261230-17';
+import { Surface } from './riparian-mesh.js?v=20261230-17';
+import * as T from '../../staging_inspect/assets/three-DXfBzlfD.js';
 
 const cell=3.125, passage=56, wallRows=26, cliffRows=72, flank=7;
 const slotWidth=6, slotLength=10;
@@ -26,6 +27,15 @@ function rim(x,z) {
   x=Math.fround(x);
   z=Math.fround(z);
   return [x,ground(x,z),z];
+}
+
+// On the two side seams follow the lower slope up to the crest. Avoid
+// sampling the plunge pool when estimating a slope on the upper layer.
+export function rimNormal(x,z,target) {
+  const near=z<ledge.crest ? z-cell : Math.max(ledge.crest,z-cell);
+  const dx=(ground(x-cell,z)-ground(x+cell,z))/(2*cell);
+  const dz=(ground(x,near)-ground(x,z+cell))/(z+cell-near);
+  return target.set(dx,1,dz).normalize();
 }
 
 // A signed scan, sampled in rock metres at two scales. Use the same joints
@@ -99,7 +109,7 @@ function rockShelf(g) {
     const id=g.p.length/3;
     g.p.push(a,h,b);
     g.uv.push(a*.23,b*.23);
-    g.color.push(.81,.89,.84);
+    g.color.push(1,1,1);
     return id;
   };
   const hole=(x,z)=>fissures.some(f=>x===f.x && z>=f.z && z<f.z+f.span);
@@ -123,6 +133,7 @@ function rockShelf(g) {
 export function escarpment() {
   const g=new Surface();
   rockShelf(g);
+  const shelfCount=g.p.length/3;
   for (let section=-1;section<=1;section++) {
     const start=[ledge.left,400-cell,400+cell][section+1],span=section?ledge.right-400-cell:2*cell;
     const columns=section ? span/cell*flank : passage;
@@ -143,20 +154,36 @@ export function escarpment() {
       const [jamb,jambY]=wall(0,section,v);
       const y=blend===1 ? jambY : lerp(foot,head,v),depth=lerp(fallZ,z,v);
       const point=fade ? [x+(jamb-400-cell*section)*blend,y,depth] : rim(x,depth);
-      return [...point,x*.25,y*.26,[.68,.76,.71]];
+      const light=1-.16*fade;
+      return [...point,x*.25,y*.26,[light,light,light]];
     },null,true);
     g.grid(columns,cliffRows,(u,t,i)=>{
       const {x,head,crest,fade,z}=profiles[i];
-      const y=lerp(head,crest,t);
-      const shift=fade*Math.sin(t*Math.PI)*(.63+fracture(x,y)*1.25);
+      // Round the upper beds into the shelf and project broad buttresses
+      // towards the pool on either side of the recessed watercourse.
+      const round=fade*smoothstep(.71,1,t);
+      const y=lerp(head,crest,t+.88*(1-t)*round);
+      const buttress=smoothstep(3,12,Math.abs(x-400))*(1.24+.67*Math.sin(x*.37));
+      const shift=fade*Math.sin(t*Math.PI)*(.63-buttress+fracture(x,y)*1.25);
       const base=lerp(z,ledge.crest,t);
       // Taper inward displacement as the rock joins the stream bed.
       // Otherwise the last fractured rows fold behind the walkable rim.
       const room=ledge.crest-base;
       const depth=base+(shift>0 ? shift*room/Math.hypot(shift,room) : shift);
       const point=fade ? [x,y,depth] : rim(x,depth);
-      return [...point,x*.227,y*.23,[.84,.91,.89]];
+      const light=1-.16*fade*(1-round);
+      return [...point,x*.227,y*.23,[light,light,light]];
     },null,true);
   }
-  return g.geometry();
+  const geometry=g.geometry();
+  const {position,normal}=geometry.attributes,n=new T.V();
+  // The triangulated shelf has duplicated UV vertices at each fan.
+  // Match them, the upper lip and the mountain along the three shared sides.
+  for (let i=0;i<position.count;i++) {
+    const x=position.getX(i),z=position.getZ(i);
+    if (i>=shelfCount && z!==ledge.crest && x!==ledge.left && x!==ledge.right) continue;
+    rimNormal(x,z,n);
+    normal.setXYZ(i,n.x,n.y,n.z);
+  }
+  return geometry;
 }

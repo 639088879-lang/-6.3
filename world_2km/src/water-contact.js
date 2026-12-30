@@ -1,7 +1,7 @@
-import { surfaceHeight as terrain } from './height.js?v=20261228-16';
-import { EYE_HEIGHT } from './config.js?v=20261228-16';
-import { fallBlocks, fallZ, ledge, bridgeDeck, bridgeLocal, caveAt, caveLength, caveFloor, fissures, grotto, POOL, soffit, waterLevel, puddles } from './hydrology.js?v=20261228-16';
-import { ceiling } from './karst.js?v=20261228-16';
+import { surfaceHeight as terrain } from './height.js?v=20261230-17';
+import { EYE_HEIGHT } from './config.js?v=20261230-17';
+import { fallBlocks, fallZ, ledge, bridgeDeck, bridgeLocal, caveAt, caveLength, caveFloor, fissures, grotto, POOL, soffit, waterLevel, puddles } from './hydrology.js?v=20261230-17';
+import { ceiling } from './karst.js?v=20261230-17';
 
 export const WADE_LIMIT=.92;
 const nearBridge=(x,z)=>Math.abs(x+110)<14 && Math.abs(z+390)<15;
@@ -39,8 +39,10 @@ export function ceilingHeight(x,z,feet) {
   return Infinity;
 }
 
+const rockFront=Math.min(...fallBlocks.map(b=>b.front));
+const rockBack=Math.max(...fallBlocks.map(b=>b.back));
 function overlapRock(x,z,bottom,top,radius) {
-  if (z<491 || z>504 || x<355 || x>445) return false;
+  if (z<rockFront-radius || z>rockBack+radius || x<ledge.left-radius || x>ledge.right+radius) return false;
   return fallBlocks.some(b=>Math.abs(x-b.x)<b.r+radius && z>b.front-radius &&
     z<b.back+radius && top>b.bottom && bottom<b.top);
 }

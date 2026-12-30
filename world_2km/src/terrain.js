@@ -1,9 +1,9 @@
-import { opening, waterLevel } from './hydrology.js?v=20261228-16';
-import { rimDivisions } from './karst.js?v=20261228-16';
+import { bedrockWeight, fallZ, ledge, opening, waterLevel } from './hydrology.js?v=20261230-17';
+import { rimDivisions, rimNormal } from './karst.js?v=20261230-17';
 import * as T from '../../staging_inspect/assets/three-DXfBzlfD.js';
-import { CHUNK_SIZE, GRID_SIZE, HALF_WORLD, TERRAIN_LOD } from './config.js?v=20261228-16';
-import { surfaceColor, roadDistance } from './biomes.js?v=20261228-16';
-import { sampleTerrainHeight } from './height.js?v=20261228-16';
+import { CHUNK_SIZE, GRID_SIZE, HALF_WORLD, TERRAIN_LOD } from './config.js?v=20261230-17';
+import { surfaceColor, roadDistance } from './biomes.js?v=20261230-17';
+import { sampleTerrainHeight } from './height.js?v=20261230-17';
 export { sampleTerrainHeight };
 
 const FINE = TERRAIN_LOD[0].subdivisions;
@@ -13,6 +13,9 @@ export class TerrainSampler {
   heightAt(x, z) { return sampleTerrainHeight(x, z); }
 
   normalAt(x, z, target) {
+    if (x>=ledge.left && x<=ledge.right && z>=fallZ && z<=ledge.back &&
+        (z>=ledge.crest || x===ledge.left || x===ledge.right))
+      return rimNormal(x,z,target);
     const dx = this.heightAt(x - STEP, z) - this.heightAt(x + STEP, z);
     const dz = this.heightAt(x, z - STEP) - this.heightAt(x, z + STEP);
     return target.set(dx, 2 * STEP, dz).normalize();
@@ -28,7 +31,7 @@ class TerrainGeometry {
     this.meadow = [];
     this.bank = [];
     this.understory = [];
-    this.normals = [];
+    this.seamNormals = [];
     this.uvs = [];
     this.indices = [];
     this.normal = new T.V();
@@ -39,13 +42,16 @@ class TerrainGeometry {
     const index = this.positions.length / 3;
     this.positions.push(x, this.sampler.heightAt(x, z), z);
     const normal = this.sampler.normalAt(x, z, this.normal);
-    this.normals.push(normal.x, normal.y, normal.z);
+    // A tile only owns half the triangles along a shared edge. Use the
+    // same two-sided height samples on both tiles, even at different LODs.
+    if (x%CHUNK_SIZE===0 || z%CHUNK_SIZE===0 ||
+        (x>=ledge.left && x<=ledge.right && z>=fallZ && z<=ledge.back))
+      this.seamNormals.push(index,normal.x,normal.y,normal.z);
     const { color, water, wheat, meadow, shade, conifer } = surfaceColor(x, z);
     this.surface.push(water, wheat, Math.max(0, 1 - roadDistance(x, z, 40) / 40));
     this.meadow.push(meadow);
     const depth=water ? waterLevel(x,z)-this.positions.at(-2) : -5;
-    const cover=0;
-    this.bank.push(Math.max(-5,Math.min(depth,12)),cover);
+    this.bank.push(Math.max(-5,Math.min(depth,12)),bedrockWeight(x,z));
     this.understory.push(shade,conifer);
     if (meadow > .15) this.hasMeadow = true;
     if (wheat > 0) this.hasWheat = true;
@@ -58,10 +64,14 @@ class TerrainGeometry {
 
   finish() {
     const geometry = new T.k();
-    for (const [key, values, size] of [['position', this.positions, 3], ['normal', this.normals, 3], ['color', this.colors, 3], ['uv', this.uvs, 2], ['surface', this.surface, 3], ['meadow', this.meadow, 1], ['understory', this.understory, 2], ['bank', this.bank, 2]]) {
+    for (const [key, values, size] of [['position', this.positions, 3], ['color', this.colors, 3], ['uv', this.uvs, 2], ['surface', this.surface, 3], ['meadow', this.meadow, 1], ['understory', this.understory, 2], ['bank', this.bank, 2]]) {
       geometry.setAttribute(key, new T.w(new Float32Array(values), size));
     }
     geometry.setIndex(this.indices);
+    geometry.computeVertexNormals();
+    const {normal}=geometry.attributes, seams=this.seamNormals;
+    for (let i=0;i<seams.length;i+=4)
+      normal.setXYZ(seams[i],seams[i+1],seams[i+2],seams[i+3]);
     geometry.computeBoundingSphere();
     return geometry;
   }

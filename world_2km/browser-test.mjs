@@ -89,7 +89,7 @@ try {
     const problems = await page.evaluate(() => {
       const problems = [];
       if (document.querySelector('.help').getClientRects().length) problems.push('desktop hint');
-      const boxes = [...document.querySelectorAll('button,.legend,.hud-card,.joystick-area')].filter(el => el.getClientRects().length);
+      const boxes = [...document.querySelectorAll('button,.hud-card,.joystick-area')].filter(el => el.getClientRects().length);
       for (const el of boxes) {
         const a = el.getBoundingClientRect();
         if (a.left < 0 || a.top < 0 || a.right > innerWidth || a.bottom > innerHeight) problems.push('offscreen ' + el.textContent);

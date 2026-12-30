@@ -1,7 +1,7 @@
 // Height, grading and drainage are upstream of all habitat decisions.
-import { CHUNK_SIZE, GRID_SIZE, HALF_WORLD, MAIN_ROAD, MOUNTAIN_ROAD, SPAWN, TERRAIN_LOD, PEAK } from './config.js?v=20261228-16';
-import { distanceToPolyline, fbm, lerp, smoothstep } from './noise.js?v=20261228-16';
-import { ledge, fallZ, SPRING, LIP, POOL, basinHeight, lakeMargin, riverAt, poolRadius, caveAt } from './hydrology.js?v=20261228-16';
+import { CHUNK_SIZE, GRID_SIZE, HALF_WORLD, MAIN_ROAD, MOUNTAIN_ROAD, SPAWN, TERRAIN_LOD, PEAK } from './config.js?v=20261230-17';
+import { distanceToPolyline, fbm, lerp, smoothstep } from './noise.js?v=20261230-17';
+import { ledge, fallZ, SPRING, LIP, POOL, basinHeight, lakeMargin, riverAt, poolRadius, caveAt } from './hydrology.js?v=20261230-17';
 
 // Keep the established grading corridor independent of the visible footpath.
 export function roadGrading(x, z) {
@@ -45,8 +45,9 @@ function terrainNode(x, z) {
   const edge = Math.max(Math.abs(x), Math.abs(z));
   // Continue the enclosing ridge beyond the walkable square, out into the fog.
   const broad=fbm(x*.0034+12,z*.0034-5,4);
-  const detail=fbm(x*.012-7,z*.012+9,4)-.5;
-  const crags=1-Math.abs(2*fbm(x*.0063,z*.0081,4)-1);
+  const detail=.8*(fbm(x*.0095-7,z*.0095+9,3)-.5);
+  const ridge=2*fbm(x*.0063,z*.0081,4)-1;
+  const crags=1-Math.hypot(ridge,.055);
   const rimHeight=119+67*broad+19*crags+11*detail;
   if (edge>=1000) return rimHeight;
   const rim=smoothstep(536+105*(broad-.5),995,edge);
@@ -112,6 +113,33 @@ function gradeGrid(grid,width,depth) {
   for (let i=width*(depth-1)-1;i>=0;i--) grid[i]=Math.min(grid[i],grid[i+width]+rise);
 }
 
+// Jacobi passes on the shared height field, before collision queries or LOD
+// cuts. Fixed banks, boundaries and the clearing taper into the filtered slope.
+function smoothSlopes(grid,width,depth,x0,z0) {
+  const weights=new Float32Array(grid.length);
+  const upper=grid===shelf;
+  for (let j=upper?0:1;j<depth-1;j++) for (let i=1;i<width-1;i++) {
+    const k=j*width+i, x=x0+i*STEP, z=z0+j*STEP;
+    if (grid[k]<=66) continue;
+    const river=riverAt(x,z);
+    const channel=river ? smoothstep(z>fallZ?5:10,20,river.d) : 1;
+    const margin=Math.min(i,width-1-i,depth-1-j,upper?Infinity:j);
+    weights[k]=.62*smoothstep(0,5,margin)*smoothstep(66,100,grid[k])*channel
+      *smoothstep(38,60,Math.hypot(x-SPAWN.x,z-SPAWN.z))
+      *(upper?1:smoothstep(16,28,poolRadius(x,z)));
+  }
+  const prev=new Float32Array(grid.length);
+  for (let pass=0;pass<5;pass++) {
+    prev.set(grid);
+    for (let k=0;k<grid.length-width;k++) {
+      if (!weights[k]) continue;
+      // At the lip the fourth neighbour would be in mid-air.
+      const mean=(prev[k-1]+prev[k+1]+(k<width?prev[k]:prev[k-width])+prev[k+width])*.25;
+      grid[k]=lerp(prev[k],mean,weights[k]);
+    }
+  }
+}
+
 function buildHeights() {
   for (let j=0;j<SIDE;j++) for (let i=0;i<SIDE;i++)
     heights[j*SIDE+i]=terrainNode(i*STEP-HALF_WORLD,j*STEP-HALF_WORLD);
@@ -125,15 +153,26 @@ function buildHeights() {
     const dx=i*STEP-HALF_WORLD-SPAWN.x,dz=j*STEP-HALF_WORLD-SPAWN.z;
     if (Math.abs(dx)>455 || Math.abs(dz)>228) continue;
     const r=Math.max(0,Math.hypot(dx*.5,dz)-26);
-    const grade=220-1.04*(r<10?r*r/20:r-5);
+    const grade=220-.99*(r<16?r*r/32:r-8);
     heights[j*SIDE+i]=Math.max(heights[j*SIDE+i],grade);
   }
-  // Expose the spring bed on top of the outcrop. Pin three edges to
-  // the mountain, leaving the fourth free to overhang the cave mouth.
+  smoothSlopes(heights,SIDE,SIDE,-HALF_WORLD,-HALF_WORLD);
+  // Ease the upstream shelf into the three adjoining slopes. Leave the
+  // centreline submerged and raise two uneven rock shoulders at the outlet.
   for (let j=0;j<shelfDepth;j++) for (let i=0;i<shelfWidth;i++) {
-    if (!i || i===shelfWidth-1 || j===shelfDepth-1) shelf[j*shelfWidth+i]=heights[start+j*SIDE+i];
+    const x=ledge.left+i*STEP,z=ledge.crest+j*STEP;
+    const k=j*shelfWidth+i,base=heights[start+j*SIDE+i];
+    const edge=Math.min(x-ledge.left,ledge.right-x,ledge.back-z);
+    const river=riverAt(x,z);
+    if (river && z<ledge.crest+22) {
+      const shoulder=smoothstep(3.2,9,river.d)*(1-smoothstep(10,21,river.d));
+      const height=3.6+1.3*Math.sin(.29*x+.15*z);
+      shelf[k]+=height*shoulder*(1-smoothstep(2,22,z-ledge.crest));
+    }
+    shelf[k]=lerp(base,shelf[k],smoothstep(0,18,edge));
   }
   gradeGrid(shelf,shelfWidth,shelfDepth);
+  smoothSlopes(shelf,shelfWidth,shelfDepth,ledge.left,ledge.crest);
 }
 
 function interpolate(grid,width,gx,gz) {

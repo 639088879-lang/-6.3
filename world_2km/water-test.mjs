@@ -9,7 +9,7 @@ import { terrainMaterial } from './src/ground-material.js';
 import { Watershed, mirrorView } from './src/watershed.js';
 import { FollowCamera } from './src/follow-camera.js';
 import { FrameMeter, inspectionStart } from './src/inspection.js';
-import { waterLevel, riverSegments, bridgePoint, grotto, cavePoint, caveFloor, caveLength, fissures, ledge, LIP, POOL, LAKE } from './src/hydrology.js';
+import { waterLevel, riverSegments, bridgePoint, grotto, cavePoint, caveFloor, caveLength, fissures, fallZ, ledge, LIP, POOL, LAKE } from './src/hydrology.js';
 import { constrainWalk, floorHeight, waterDepth, waterLanding, cameraFloor, ceilingHeight, WADE_LIMIT } from './src/water-contact.js';
 
 // Measure the wet cross-sections normal to flow, excluding the source,
@@ -52,6 +52,15 @@ console.log('Wet cross sections',widths.length,Math.min(...widths).toFixed(1),Ma
 
 const root=new T.G(),season=new SeasonState(),ground=terrainMaterial(season);
 const basin=new Watershed(root,ground.userData,season);
+// Check the actual bindings on both draws, including the nearly horizontal lip.
+const cliff=root.getObjectByName('WaterfallCliff');
+assert.equal(cliff.material,root.getObjectByName('WaterfallBoulders').material);
+assert.equal(cliff.material.map,ground.userData.maps.mountain_rock.map);
+assert.equal(cliff.material.normalMap,ground.userData.maps.mountain_rock.normalMap);
+const rockShader={uniforms:{},vertexShader:T.f.meshphysical_vert,fragmentShader:T.f.meshphysical_frag};
+cliff.material.onBeforeCompile(rockShader);
+assert.match(rockShader.fragmentShader,/projectRock\(map,normalMap/);
+assert.doesNotMatch(rockShader.fragmentShader,/mossMap|soilMap|dryMap|leafMap/);
 // Weld by the exact float positions sent to the GPU. The passage, three
 // skylights and cliff replace holes in the four adjoining terrain chunks.
 // Only the outer perimeter of this 200 m square may have unmatched edges.
@@ -63,12 +72,23 @@ function verifyKarst() {
     tiles.push(tile);
   }
   const vertices=new Map(),edges=new Map();
+  const normals=new Map();
   let reversed=0;
   for (const mesh of [...scene.children,root.getObjectByName('BedrockInterior'),root.getObjectByName('WaterfallCliff')]) {
-    const {index,attributes:{position:p}}=mesh.geometry;
+    const {index,attributes:{position:p,normal,bank}}=mesh.geometry;
     const ids=[];
     for (let i=0;i<p.count;i++) {
       const key=[p.getX(i),p.getY(i),p.getZ(i)].join();
+      const x=p.getX(i),z=p.getZ(i);
+      if (x>=ledge.left && x<=ledge.right && z>=fallZ-8 && z<=ledge.back) {
+        if (bank) assert.equal(bank.getY(i),1,'uncovered rock at '+key);
+        if (z>=fallZ && mesh.name!=='BedrockInterior' &&
+            (z===ledge.back || x===ledge.left || x===ledge.right || z===ledge.crest)) {
+          const n=[normal.getX(i),normal.getY(i),normal.getZ(i)];
+          if (normals.has(key)) assert.deepEqual(n,normals.get(key),'broken rim normal at '+key);
+          normals.set(key,n);
+        }
+      }
       if (!vertices.has(key)) vertices.set(key,vertices.size);
       ids.push(vertices.get(key));
     }
@@ -159,6 +179,24 @@ assert.ok(waterDepth(100,-155)>.1);
 const fall=root.getObjectByName('FallingWater').geometry;
 fall.computeBoundingBox();
 assert.ok(fall.boundingBox.min.y<=POOL && fall.boundingBox.max.y===LIP && LIP-POOL>=25 && LIP-POOL<=35);
+// The complete first row of falling water must clear the lip, between
+// two raised banks. Compare against the actual rock triangles.
+const lip=fall.attributes.position;
+let lipSamples=0;
+for (let i=0;i<lip.count;i++) if (lip.getY(i)===LIP) {
+  const x=lip.getX(i),z=lip.getZ(i);
+  const bed=hits(x,z).filter(hit=>hit.name==='WaterfallCliff');
+  assert.ok(bed.length && bed.every(hit=>hit.y<LIP),'blocked outlet at '+x);
+  lipSamples++;
+}
+assert.ok(lipSamples>1);
+console.log('Waterfall drop',LIP-POOL,'m, clear lip samples',lipSamples);
+for (const x of [393,407.5]) {
+  const z=ledge.crest+.5, bank=floorHeight(x,z);
+  assert.ok(bank>LIP+1,'missing rock shoulder');
+  const caps=hits(x,z).filter(hit=>hit.name==='WaterfallBoulders');
+  assert.ok(caps.some(hit=>hit.y<bank) && caps.some(hit=>hit.y>bank),'unseated crest rock at '+x);
+}
 // Vertical rays through the two flanks and the space behind the curtain
 // intersect multiple stones, with a clear entrance below the centre stack.
 for (const [x,z] of [[380,500],[400,502.6],[421,500]]) {

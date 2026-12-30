@@ -1,10 +1,10 @@
 import * as T from '../../staging_inspect/assets/three-DXfBzlfD.js';
-import { LAKE, POOL, lakeMargin, riverAt } from './hydrology.js?v=20261228-16';
-import { waterDepth } from './water-contact.js?v=20261228-16';
-import { waterMaterial, waterSheets } from './water-surface.js?v=20261228-16';
-import { landmarks } from './river-landmarks.js?v=20261228-16';
-import { BankLife } from './bank-life.js?v=20261228-16';
-import { cascade } from './waterfall.js?v=20261228-16';
+import { LAKE, POOL, lakeMargin, riverAt } from './hydrology.js?v=20261230-17';
+import { waterDepth } from './water-contact.js?v=20261230-17';
+import { waterMaterial, waterSheets } from './water-surface.js?v=20261230-17';
+import { landmarks } from './river-landmarks.js?v=20261230-17';
+import { BankLife } from './bank-life.js?v=20261230-17';
+import { cascade } from './waterfall.js?v=20261230-17';
 
 function reflectorHeight({x,z}) {
   // The upper stream and plunge pool are only a few metres apart in XZ.

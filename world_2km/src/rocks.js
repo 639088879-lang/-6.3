@@ -1,10 +1,10 @@
 import * as T from '../../staging_inspect/assets/three-DXfBzlfD.js';
-import { CHUNK_SIZE, HALF_WORLD, LANDMARKS, SPAWN } from './config.js?v=20261228-16';
-import { roadDistance, waterInfo, wheatWeight } from './biomes.js?v=20261228-16';
-import { sampleTerrainHeight, streamBank } from './height.js?v=20261228-16';
-import { hash2, valueNoise } from './noise.js?v=20261228-16';
-import { lakeMargin, ledge } from './hydrology.js?v=20261228-16';
-import { sceneLighting } from './atmosphere.js?v=20261228-16';
+import { CHUNK_SIZE, HALF_WORLD, LANDMARKS, SPAWN } from './config.js?v=20261230-17';
+import { roadDistance, waterInfo, wheatWeight } from './biomes.js?v=20261230-17';
+import { sampleTerrainHeight, streamBank } from './height.js?v=20261230-17';
+import { hash2, valueNoise } from './noise.js?v=20261230-17';
+import { bedrockWeight, lakeMargin } from './hydrology.js?v=20261230-17';
+import { sceneLighting } from './atmosphere.js?v=20261230-17';
 
 // Jointed blocks with a buried foot, independent fracture planes and a
 // sloping cap. Project the scan separately onto the dominant axis of each face.
@@ -78,7 +78,7 @@ export function rockSeeds({cx,cz}) {
   const x0=cx*CHUNK_SIZE-HALF_WORLD,z0=cz*CHUNK_SIZE-HALF_WORLD;
   for (let i=0;i<55;i++) {
     const x=x0+hash2(i+z0,x0+1)*CHUNK_SIZE,z=z0+hash2(x0+i,z0+33)*CHUNK_SIZE;
-    if (lakeMargin(x,z)>-12 || (x>ledge.left-2 && x<ledge.right+2 && z>489 && z<ledge.back+2)) continue;
+    if (lakeMargin(x,z)>-12 || bedrockWeight(x,z)>.5) continue;
     const bank=streamBank(x,z,9);
     const road=roadDistance(x,z,8);
     const verge=road>4.8 && road<8;

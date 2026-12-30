@@ -1,8 +1,8 @@
 import * as T from '../../staging_inspect/assets/three-DXfBzlfD.js';
-import { POOL, LIP, ledge, cavePoint, caveHeight, fissures } from './hydrology.js?v=20261228-16';
-import { hash2 } from './noise.js?v=20261228-16';
-import { Surface, addMesh } from './riparian-mesh.js?v=20261228-16';
-import { ripples } from './water-surface.js?v=20261228-16';
+import { POOL, LIP, ledge, cavePoint, caveHeight, fissures } from './hydrology.js?v=20261230-17';
+import { hash2 } from './noise.js?v=20261230-17';
+import { Surface, addMesh } from './riparian-mesh.js?v=20261230-17';
+import { ripples } from './water-surface.js?v=20261230-17';
 
 const output=`
   #include <tonemapping_fragment>
