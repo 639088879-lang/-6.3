@@ -1,5 +1,5 @@
 export class SeasonState {
-  constructor(initial = 'autumn') {
+  constructor(initial = 'summer') {
     this.supported = ['spring', 'summer', 'autumn', 'winter'];
     if (!this.supported.includes(initial)) throw new RangeError('Unknown season');
     this.season = initial;

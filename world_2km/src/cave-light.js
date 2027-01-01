@@ -1,7 +1,7 @@
 import * as T from '../../staging_inspect/assets/three-DXfBzlfD.js';
-import { POOL, cavePoint, caveHeight, fissures } from './hydrology.js?v=20270101-20';
-import { addMesh } from './riparian-mesh.js?v=20270101-20';
-import { ripples } from './water-surface.js?v=20270101-20';
+import { POOL, cavePoint, caveHeight, fissures } from './hydrology.js?v=20270102-21';
+import { addMesh } from './riparian-mesh.js?v=20270102-21';
+import { ripples } from './water-surface.js?v=20270102-21';
 
 // Integrate aerosol density inside each skylight's slanted volume. The
 // bounded ray segment also works when the camera walks through the beam.

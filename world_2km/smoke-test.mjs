@@ -1,6 +1,8 @@
-import { bridgeLocal, BRIDGE_ROAD, opening, clearOutlet } from './src/hydrology.js?v=20270101-20';
+import { bridgeLocal, BRIDGE_ROAD, opening, clearOutlet } from './src/hydrology.js?v=20270102-21';
 import './travel-test.mjs';
 import './water-test.mjs';
+import { verifyBiomes } from './biome-test.mjs';
+import { onPlanks } from './src/irrigation.js';
 import assert from 'node:assert/strict';
 import { readFile, readdir } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
@@ -13,10 +15,10 @@ import { bands, rootPlane } from './src/wheat.js';
 import { slide, treePlacement, rootSink, trunkCircles } from './src/tree-placement.js';
 import * as T from '../staging_inspect/assets/three-DXfBzlfD.js';
 import { CHUNK_COUNT, CHUNK_SIZE, WORLD_SIZE, WALK_LIMIT, VIEW, DISTANT, EYE_HEIGHT, GRID_SIZE, HALF_WORLD, LANDMARKS, QUALITY_PRESETS, PEAK, SPAWN, TERRAIN_LOD, VEGETATION, WATER_NODES, WATER_PATH, WHEAT } from './src/config.js';
-import { sampleTerrainHeight, TerrainSampler } from './src/terrain.js?v=20270101-20';
+import { sampleTerrainHeight, TerrainSampler } from './src/terrain.js?v=20270102-21';
 import { ChunkScheduler, LocalAssetStreamer } from './src/streaming.js';
 import { SeasonState } from './src/season.js';
-import { regionAt, surfaceLayers, coverageSummary, roads, roadDistance, PATH_RADIUS, waterInfo, waterNearby, wheatWeight } from './src/biomes.js?v=20270101-20';
+import { regionAt, surfaceLayers, coverageSummary, roads, roadDistance, FIELD_ROAD, PATH_RADIUS, waterInfo, waterNearby, wheatWeight } from './src/biomes.js?v=20270102-21';
 
 // Exercise the same path resolution as npm run dev without opening a port.
 const page=await readFile(new URL('./index.html',import.meta.url),'utf8');
@@ -48,7 +50,8 @@ assert.match(page,/<dialog id="settings-panel"/);
 
 const scene = new T.a();
 const sampler = new TerrainSampler();
-const season = new SeasonState('autumn');
+const season = new SeasonState();
+assert.equal(season.season,'summer');
 // Use the shipped decoder WASM with its Node wrapper. Decode the same
 // WebP bytes that the browser passes to TextureLoader, without a DOM.
 const streamer = new LocalAssetStreamer({
@@ -159,7 +162,13 @@ function checkShader(material,depth=false) {
       if (!depth) assert.match(shader.fragmentShader,/foliage\(diffuseColor.rgb,vColor.rgb,facing\)/);
     }
   }
-  if (material===scheduler.woodland.surface.material || /^(natural|twig-depth)-(leaf|limb)-/.test(key)) {
+  if (material===scheduler.woodland.surface.foxtail) {
+    assert.match(shader.vertexShader,/vPlume=plume/);
+    assert.match(shader.fragmentShader,/roughnessFactor=texture2D\(normalMap,vNormalMapUv\).a/);
+    assert.equal(shader.uniforms.seasonIndex,season.seasonIndex);
+  }
+  if (material===scheduler.woodland.surface.material || material===scheduler.woodland.surface.foxtail ||
+      /^(natural|twig-depth)-(leaf|limb)-/.test(key)) {
     assert.match(shader.vertexShader,/transformed=brushAside/);
     assert.equal(shader.uniforms.trail,scheduler.wheat.wind.trail);
     assert.equal(shader.uniforms.player,scheduler.wheat.wind.player);
@@ -187,6 +196,7 @@ function checkShader(material,depth=false) {
 }
 checkShader(scheduler.material);
 checkShader(scheduler.woodland.surface.material);
+checkShader(scheduler.woodland.surface.foxtail);
 checkShader(scheduler.cover.material);
 assert.ok(DISTANT.grassFull<DISTANT.tuftEnd && DISTANT.treeFull+CHUNK_SIZE/Math.SQRT2<DISTANT.treeEnd);
 assert.ok(VIEW.fogNear>DISTANT.treeEnd && VIEW.fogFar<VIEW.horizon && VIEW.far>WORLD_SIZE+VIEW.horizon);
@@ -337,7 +347,7 @@ const hectares=percent=>percent*WORLD_SIZE**2/1e6;
 assert.ok(coverage.conifer>30 && coverage.conifer<58 && coverage.deciduous>18 && coverage.deciduous<42);
 assert.ok(hectares(coverage.waterbed)>10 && hectares(coverage.waterbed)<13);
 assert.ok(Math.abs(hectares(coverage.wheat)-39.72)<1.4);
-assert.ok(coverage.meadow>15 && coverage.mountain<9);
+assert.ok(coverage.meadow>=35 && coverage.meadow<=40 && coverage.mountain<9);
 let shoreLength=0;
 for (let z=-230;z<=-55;z+=2) {
   let x=-100;
@@ -383,7 +393,10 @@ for (const route of roads) for (let i = 1; i < route.length; i++) {
   for (let j = 0; j <= length; j += .5) {
     const x = ax + (bx-ax)*j/length, z = az + (bz-az)*j/length;
     assert.ok(roadDistance(x,z) < 1e-6);
-    if (waterInfo(x,z)) {
+    const water=waterInfo(x,z);
+    if (water?.kind==='irrigation') {
+      assert.ok(route===FIELD_ROAD && onPlanks(x,z),'field path leaves plank bridge');
+    } else if (water) {
       const {s,u}=bridgeLocal(x,z);
       assert.ok(route===BRIDGE_ROAD && Math.abs(s)<11 && Math.abs(u)<.001);
     }
@@ -701,6 +714,7 @@ function verifyCover() {
 }
 scheduler.update(SPAWN.x, SPAWN.z);
 const permanent=verifyCover();
+verifyBiomes(roots,blocks,scheduler);
 assert.ok(edgeLandings>0 && !edgeFailures,'unsafe landing against the world boundary');
 const fallback=TERRAIN_LOD.map(({id})=>scheduler.background.filter(level=>level===id).length);
 console.log('Permanent terrain LOD counts',fallback);

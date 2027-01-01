@@ -1,4 +1,4 @@
-import { clamp } from './noise.js?v=20270101-20';
+import { clamp } from './noise.js?v=20270102-21';
 
 const DEG = Math.PI / 180;
 const FRAME_LIMIT = 14 * DEG;
@@ -17,8 +17,7 @@ export function installControls(canvas, state, actions) {
     state.vertical = Number(buttons.rise.pointerId !== null) - Number(buttons.descend.pointerId !== null);
   }
   const settings = document.querySelector('#settings-panel');
-  let mouse = null;
-  let yawDelta = 0, pitchDelta = 0;
+  let yawDelta = 0, pitchDelta = 0, mouseMoved = false;
 
   function clear(role) {
     const id = role.pointerId;
@@ -34,9 +33,9 @@ export function installControls(canvas, state, actions) {
   }
 
   function reset() {
-    mouse = null;
     roles.forEach(clear);
     state.keys.clear();
+    mouseMoved = state.directLook = false;
     yawDelta = pitchDelta = 0;
   }
 
@@ -70,40 +69,37 @@ export function installControls(canvas, state, actions) {
     if (!state.overview && claim(stick, event)) moveStick(event);
   });
   canvas.addEventListener('pointerdown', event => {
-    if (event.pointerType === 'mouse' || state.overview || (event.pointerType === 'touch' && event.clientX < innerWidth * .45)) return;
+    if (state.overview || settings.open || document.hidden) return;
+    if (event.pointerType === 'mouse' && event.button !== 0 && event.button !== 2) return;
+    if (event.pointerType === 'touch' && event.clientX < innerWidth * .45) return;
     if (!claim(look, event)) return;
     look.x = event.clientX;
     look.y = event.clientY;
   });
-  // Hovering over the scene turns the camera. Never capture the mouse:
-  // users must be able to reach the settings and switch tabs freely.
-  canvas.addEventListener('pointerenter', event => {
-    if (event.pointerType === 'mouse') mouse = { x: event.clientX, y: event.clientY };
-  });
-  for (const type of ['pointerleave','pointercancel']) canvas.addEventListener(type, event => {
-    if (event.pointerType === 'mouse') mouse = null;
-  });
-  function turn(event, cursor, touch) {
-    const sensitivity=state.sensitivity??1;
-    const dx = sensitivity * (event.clientX - cursor.x) * (touch ? 150 * DEG / innerWidth : .003);
-    const dy = sensitivity * (event.clientY - cursor.y) * (touch ? 90 * DEG / innerHeight : .0025);
-    cursor.x = event.clientX;
-    cursor.y = event.clientY;
-    yawDelta = clamp(yawDelta - clamp(dx, -12 * DEG, 12 * DEG), -FRAME_LIMIT, FRAME_LIMIT);
-    pitchDelta = clamp(pitchDelta - clamp(dy, -10 * DEG, 10 * DEG), -FRAME_LIMIT, FRAME_LIMIT);
-  }
-  canvas.addEventListener('pointermove', event => {
-    if (event.pointerType !== 'mouse') return;
-    if (state.overview || settings.open || document.hidden || look.pointerId !== null) {
-      mouse = null;
-      return;
-    }
-    mouse ??= { x: event.clientX, y: event.clientY };
-    turn(event, mouse, false);
-  });
+  // Capture belongs only to a drag that started on the canvas. A mouse
+  // returning with no buttons held must never resume a previous drag.
+  canvas.addEventListener('contextmenu', event => event.preventDefault());
+  window.addEventListener('lostpointercapture', event => {
+    if (look.type === 'mouse' && event.pointerId === look.pointerId) clear(look);
+  }, true);
   window.addEventListener('pointermove', event => {
     if (event.pointerId === stick.pointerId) moveStick(event);
-    if (event.pointerId === look.pointerId) turn(event, look, true);
+    if (event.pointerId !== look.pointerId) return;
+    const touch = look.type !== 'mouse';
+    if (state.overview || settings.open || document.hidden || (!touch && !(event.buttons & 3))) {
+      clear(look);
+      return;
+    }
+    const sensitivity=state.sensitivity??1;
+    const dx = sensitivity * (event.clientX - look.x) * (touch ? 150 * DEG / innerWidth : .003);
+    const dy = sensitivity * (event.clientY - look.y) * (touch ? 90 * DEG / innerHeight : .0025);
+    look.x = event.clientX;
+    look.y = event.clientY;
+    // A touch can claim the canvas after mouseup but before the next frame.
+    // Keep the input source with the pending movement, not the new pointer.
+    if (!touch && (dx || dy)) mouseMoved = true;
+    yawDelta = clamp(yawDelta - clamp(dx, -12 * DEG, 12 * DEG), -FRAME_LIMIT, FRAME_LIMIT);
+    pitchDelta = clamp(pitchDelta - clamp(dy, -10 * DEG, 10 * DEG), -FRAME_LIMIT, FRAME_LIMIT);
   }, true);
   for (const type of ['pointerup', 'pointercancel']) {
     window.addEventListener(type, event => {
@@ -125,21 +121,19 @@ export function installControls(canvas, state, actions) {
     }, { capture: true, passive: true });
   }
   window.addEventListener('blur', reset);
-  window.addEventListener('contextmenu', event => event.preventDefault());
   document.addEventListener('visibilitychange', reset);
 
   window.addEventListener('keydown', event => {
-    if (event.code!=='KeyV' && (event.target.closest?.('#settings-panel') ||
+    const perspective = event.code === 'KeyV' || event.code === 'KeyE';
+    if (!perspective && (settings.open || event.target.closest?.('#settings-panel') ||
         (event.code==='Space' && event.target.tagName==='BUTTON'))) return;
     if (event.code === 'Space' || event.code.startsWith('Arrow')) event.preventDefault();
     state.keys.add(event.code);
     if (event.repeat) return;
     if (event.code === 'Space') actions.jump();
-    if (event.code === 'KeyV') actions.perspective();
+    if (perspective) actions.perspective();
     if (event.code === 'KeyO') actions.overview();
     if (event.code === 'KeyR') actions.reset();
-    const season = {Digit1:'autumn', Digit2:'winter', Digit3:'spring', Digit4:'summer'}[event.code];
-    if (season) actions.season(season);
   });
   window.addEventListener('keyup', event => state.keys.delete(event.code));
 
@@ -193,6 +187,8 @@ export function installControls(canvas, state, actions) {
     reset,
     releaseButtons() { Object.values(buttons).forEach(clear); },
     applyLook() {
+      state.directLook = mouseMoved && (yawDelta !== 0 || pitchDelta !== 0);
+      mouseMoved = false;
       state.yaw += yawDelta;
       state.pitch = clamp(state.pitch + pitchDelta, -65 * DEG, 75 * DEG);
       yawDelta = pitchDelta = 0;

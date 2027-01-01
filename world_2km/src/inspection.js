@@ -1,11 +1,16 @@
-import { WATER_NODES } from './config.js?v=20270101-20';
-import { cavePoint, POOL, mouthX, mouthZ, lakeX, lakeZ } from './hydrology.js?v=20270101-20';
-import { waterLanding } from './water-contact.js?v=20270101-20';
+import { MOUNTAIN_ROAD, WATER_NODES } from './config.js?v=20270102-21';
+import { cavePoint, POOL, mouthX, mouthZ, lakeX, lakeZ } from './hydrology.js?v=20270102-21';
+import { waterLanding } from './water-contact.js?v=20270102-21';
 
 // Only named developer views can override the spawn. The last coordinate
 // selects the underground layer when dropping onto a passage floor.
+const bend=MOUNTAIN_ROAD.at(-2).map((v,i)=>(v+MOUNTAIN_ROAD.at(-1)[i])/2);
 const views=new Map([
+  ['meadow',[-325,85,Math.PI,-.07]],
+  ['switchback',[...bend,Math.PI/2,-.22]],
   ['pool',[mouthX-10,mouthZ-2,-Math.PI/2,.15]],
+  ['waterfall',[mouthX-3,mouthZ-27,Math.PI+.19,.11]],
+  ['planks',[-459,374,-Math.PI/2,-.18]],
   ['hillside',[mouthX,mouthZ+10,0,-.48]],
   ['cave',[...cavePoint(18),Math.PI,.35,POOL+2]],
   ['grotto',[...cavePoint(65),Math.PI-.2,-.25,POOL+2]],
@@ -17,7 +22,7 @@ const views=new Map([
 
 export function inspectionStart(name) {
   // Retain bookmarks from the earlier landscape.
-  const view=views.get(name==='waterfall'?'pool':name==='crest'?'hillside':name);
+  const view=views.get(name==='crest'?'hillside':name);
   if (!view) return null;
   const [x,z,yaw,pitch,playerY=Infinity]=view;
   return {...waterLanding({x,z,playerY}),yaw,pitch};

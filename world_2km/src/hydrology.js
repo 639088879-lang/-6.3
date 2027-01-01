@@ -1,17 +1,21 @@
 // Shared world-space profiles for the river bed, free surface, cavern and crossings.
-import { WATER_NODES, WATER_PATH } from './config.js?v=20270101-20';
-import { fbm, lerp, smoothstep, distanceToSegment } from './noise.js?v=20270101-20';
+import { WATER_NODES, WATER_PATH } from './config.js?v=20270102-21';
+import { irrigationLevel, intersectsIrrigation } from './irrigation.js?v=20270102-21';
+import { fbm, lerp, smoothstep, distanceToSegment } from './noise.js?v=20270102-21';
 
 export const LAKE=28.4, POOL=112, SPRING=193;
 export const [mouthX,mouthZ]=WATER_NODES.mouth;
 export const [lakeX,lakeZ]=WATER_NODES.lake;
 export const [springX,springZ]=WATER_NODES.spring;
 export const poolZ=mouthZ-11;
+// A perched spring emerges through a joint in the existing arch. Its
+// splash line lies in the wadeable apron, separate from the eastern inlet.
+export const plungeZ=mouthZ-2.65;
 const [inletX,inletZ]=WATER_PATH[4];
 const outletX=mouthX-2,outletZ=mouthZ-28;
 
 // Keep the whole footprint of loose gravel and outcrops clear of the
-// spring, former waterfall lip and the pool's inlet and outlet.
+// spring, cascade and the pool's inlet and outlet.
 export function clearOutlet(x,z,radius=0) {
   return Math.hypot(x-mouthX,z-mouthZ)>18+radius &&
     Math.hypot(x-inletX,z-inletZ)>10+radius &&
@@ -222,6 +226,8 @@ export function basinHeight(x,z,h,margin) {
 }
 
 export function waterLevel(x,z,river=riverAt(x,z)) {
+  const ditch=irrigationLevel(x,z);
+  if (Number.isFinite(ditch)) return ditch;
   if (lakeMargin(x,z)>-10 && (!river || river.d>=11)) return LAKE;
   if (z<=mouthZ && z>=mouthZ-22 && poolRadius(x,z)<20 && (!river || river.y<=POOL)) return POOL;
   if (aboveCave(x,z)) return -Infinity;
@@ -231,6 +237,7 @@ export function waterLevel(x,z,river=riverAt(x,z)) {
 }
 
 export function intersectsChannel(x,z,half=50) {
+  if (intersectsIrrigation(x,z,half)) return true;
   return riverSegments.some(r=>x+half>=r.left && x-half<=r.right && z+half>=r.top && z-half<=r.bottom)
     || (Math.abs(x-mouthX)<half+32 && Math.abs(z-mouthZ-42)<half+46)
     || Math.abs(Math.hypot(x-lakeX,z-lakeZ)-148)<half*1.45+14;

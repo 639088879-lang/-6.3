@@ -217,7 +217,8 @@ try {
     assert.equal(result.visible,third);
     console.log(third?'Third person':'First person',result);
   }
-  for (const name of ['pool','hillside','cave','grotto','wheat','bridge','shore','forest']) {
+  const mirrored=new Set(['pool','waterfall','wheat','bridge','shore']);
+  for (const name of [...mirrored,'meadow','switchback','planks','hillside','cave','grotto','forest']) {
     await page.evaluate(view=>window.visit(view),name);
     await page.waitForFunction(()=>window.ready(),null,{timeout:90000,polling:20});
     const stats=await page.evaluate(()=>window.draw());
@@ -225,7 +226,7 @@ try {
     assert.deepEqual(errors,[]);
     assert.equal(stats.error,0);
     assert.ok(stats.gpu.triangles>0 && Number.isFinite(stats.groundY));
-    assert.equal(stats.water.reflection,quality==='high' && !['hillside','cave','grotto','forest'].includes(name));
+    assert.equal(stats.water.reflection,quality==='high' && mirrored.has(name));
   }
 } finally {
   server.close();

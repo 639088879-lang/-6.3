@@ -1,8 +1,8 @@
-import { relief } from '../assets/karst-relief.js?v=20270101-20';
-import { mouthX, mouthZ, portal, POOL, cavePoint, caveLength, caveWidth, caveHeight, caveFloor, fissures, opening } from './hydrology.js?v=20270101-20';
-import { sampleTerrainHeight as ground } from './height.js?v=20270101-20';
-import { lerp, smoothstep } from './noise.js?v=20270101-20';
-import { Surface } from './riparian-mesh.js?v=20270101-20';
+import { relief } from '../assets/karst-relief.js?v=20270102-21';
+import { mouthX, mouthZ, portal, POOL, cavePoint, caveLength, caveWidth, caveHeight, caveFloor, fissures, opening } from './hydrology.js?v=20270102-21';
+import { sampleTerrainHeight as ground } from './height.js?v=20270102-21';
+import { lerp, smoothstep } from './noise.js?v=20270102-21';
+import { Surface } from './riparian-mesh.js?v=20270102-21';
 
 const cell=3.125, passage=56, wallRows=26, archRows=12, flank=5;
 const slotWidth=6, slotLength=10;

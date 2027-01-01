@@ -1,4 +1,4 @@
-import { clamp } from './noise.js?v=20270101-20';
+import { clamp } from './noise.js?v=20270102-21';
 
 const BOOM=3.55;
 const damp=(current,target,rate,dt)=>target+(current-target)*Math.exp(-rate*dt);
@@ -62,7 +62,9 @@ export class FollowCamera {
     // Start behind the shoulders even on a zero-delta first frame. Aim
     // below eye height so both boots stay in view while looking uphill.
     const entering=this.yaw===undefined;
-    const yaw=this.yaw=damp(this.yaw??state.yaw,state.yaw,17,dt);
+    // Apply the mouse drag in its own frame, so no turn is left to play
+    // after release. Touch smoothing and the obstacle sweep stay independent.
+    const yaw=this.yaw=state.directLook ? state.yaw : damp(this.yaw??state.yaw,state.yaw,17,dt);
     const target=clamp(state.pitch-.077,-1.14,.19);
     this.height=clamp(damp(this.height??state.playerY,state.playerY,17,dt),state.playerY-.16,state.playerY+.20);
     const pivot={x:state.x,y:this.height-.51,z:state.z};
@@ -87,7 +89,7 @@ export class FollowCamera {
         break;
       }
     }
-    const eased=damp(this.pitch??pitch,pitch,14,dt);
+    const eased=state.directLook ? pitch : damp(this.pitch??pitch,pitch,14,dt);
     if (Math.abs(eased-pitch)>.0001) {
       const candidate=direction(eased);
       const space=safeDistance(pivot,candidate,BOOM,terrain,obstacles);

@@ -42,9 +42,8 @@ try {
     await route.fulfill({response,body:source+`
       window.prepare=(name,x,z,yaw,pitch)=>{
         const overview=name==='overview';
-        season.setSeason(season.supported.includes(name) ? name : 'autumn');
-        // Lighting probes are injected only here. No time-of-day UI or
-        // scripted lighting changes are shipped with the world.
+        season.setSeason(season.supported.includes(name) ? name : 'summer');
+        // Keep fixed-angle probes independent of the launch URL.
         const probes={
           dusk:{direction:[-260,112,485],color:0xffa15c,intensity:2.1,sky:0xffd3ac,fill:1.14,haze:0xe7b791},
           moon:{color:0xb3d0ff,intensity:.17,sky:0xadcbff,bounce:0x7891b9,fill:.57,ambientPower:.17,haze:0x536681},

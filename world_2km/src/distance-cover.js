@@ -1,9 +1,11 @@
 import * as T from '../../staging_inspect/assets/three-DXfBzlfD.js';
-import { CHUNK_SIZE, DISTANT, HALF_WORLD, SPAWN, VIEW, WHEAT } from './config.js?v=20270101-20';
-import { canPlantGrove, roadDistance, surfaceLayers, waterNearby } from './biomes.js?v=20270101-20';
-import { hash2, smoothstep } from './noise.js?v=20270101-20';
-import { sceneLighting } from './atmosphere.js?v=20270101-20';
-import { rootPlane } from './wheat.js?v=20270101-20';
+import { CHUNK_SIZE, DISTANT, HALF_WORLD, SPAWN, VIEW, WHEAT } from './config.js?v=20270102-21';
+import { canPlantGrove, groveDensity, roadDistance, surfaceLayers, waterNearby } from './biomes.js?v=20270102-21';
+import { lakeMargin, lakeZ } from './hydrology.js?v=20270102-21';
+import { onPlanks } from './irrigation.js?v=20270102-21';
+import { hash2, smoothstep } from './noise.js?v=20270102-21';
+import { sceneLighting } from './atmosphere.js?v=20270102-21';
+import { rootPlane } from './wheat.js?v=20270102-21';
 
 // Two intersecting silhouettes and a sloping top for flight/overview.
 // Slots 0, 3, 6 and 9 each have two elevations and a plan in skyline.webp.
@@ -87,7 +89,8 @@ function standMaterial(uniforms) {
         : seasonIndex<2.5 ? vec3(1.28,.92,.38) : vec3(.81,.75,.60);
       if (stand.x>14.5) tint=vec3(1.51,1.04,.39);
       if (stand.x<13.5) {
-        if (abs(stand.y)<1.5) tint=vec3(.46,.65,.35);
+        if (abs(stand.y)<1.5) tint=seasonIndex==1. ? vec3(.33,.67,.36) : vec3(.46,.65,.35);
+        else if (seasonIndex==1.) tint=vec3(.37,.94,.39);
         else if (seasonIndex==2.) tint=vec3(1.13,.78,.31);
       }
       diffuseColor.rgb=mix(tint*lum,diffuseColor.rgb,.14)*stand.z;
@@ -163,7 +166,11 @@ export class DistanceCover {
       const mesh=this.batch(key,points.length);
       for (const [x,y,z,spacing] of points) {
         const seed=hash2(x,z);
-        place(mesh,x,y-1.2,z,(.72+.6*seed)*Math.min(spacing,32),12+12*seed,0,evergreen,seed);
+        // Broadleaf pockets follow saddles in the actual outer mesh.
+        // Keep the taller, pointed fir silhouette over the skyline.
+        const fir=hash2(x-6,z+21)<.46+.52*smoothstep(127,171,y);
+        place(mesh,x,y-1.2,z,(.72+.6*seed)*Math.min(spacing,32),(fir?12:9)+12*seed,
+          fir?0:seed<.5?3:9,fir?evergreen:broadleaf,seed);
       }
       mesh.computeBoundingSphere();
     }
@@ -181,12 +188,24 @@ export class DistanceCover {
       const layers=surfaceLayers(x,z);
       const {wheat,deciduous,conifer}=layers;
       const seed=hash2(b-7,a),size=.82+.4*seed;
-      if (wheat>.45) place(mesh,x,0,z,11*size,1.38*size,15,field,seed);
-      else if (hash2(a,b+9)<conifer+deciduous && canPlantGrove(x,z,layers)) {
+      if (wheat>.45) {
+        // Allow for rotation of the top-down quad. Its corners must clear
+        // the actual water, even in aerial views without detailed stalks.
+        let width=11*size;
+        for (let n=0;n<4;n++) {
+          const radius=width*Math.SQRT1_2;
+          if (!waterNearby(x,z,radius) && !onPlanks(x,z,radius)) break;
+          width*=.74;
+        }
+        place(mesh,x,0,z,width,1.38*size,15,field,seed);
+      } else if (hash2(a,b+9)<groveDensity(layers) && canPlantGrove(x,z,layers)) {
         const fir=hash2(a+1,b-23)*(conifer+deciduous)<conifer;
         place(mesh,x,0,z,(fir?7.8:12)*size,(fir?21:16)*size,
           fir?0:seed<.5?3:9,fir?evergreen:broadleaf,seed);
-      } else place(mesh,x,0,z,12*size,(.82+.43*hash2(x,z))*size,14,broadleaf,seed);
+      } else {
+        const shingle=z>lakeZ && lakeMargin(x,z)>-11;
+        place(mesh,x,0,z,(shingle?5:12)*size,(shingle?.31:.82+.43*hash2(x,z))*size,14,broadleaf,seed);
+      }
     }
     const range={mesh,start,end:mesh.count};
     this.ranges.set(tile,range);

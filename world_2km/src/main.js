@@ -1,18 +1,18 @@
-import { loadSettings, installSettings, FramePacer } from './settings.js?v=20270101-20';
-import { Watershed } from './watershed.js?v=20270101-20';
-import { constrainWalk, waterDepth, floorHeight, cameraFloor, ceilingHeight, waterLanding } from './water-contact.js?v=20270101-20';
+import { loadSettings, installSettings, FramePacer } from './settings.js?v=20270102-21';
+import { Watershed } from './watershed.js?v=20270102-21';
+import { constrainWalk, waterDepth, floorHeight, cameraFloor, ceilingHeight, waterLanding } from './water-contact.js?v=20270102-21';
 import * as T from '../../staging_inspect/assets/three-DXfBzlfD.js';
-import { CHUNK_COUNT, GRID_SIZE, WORLD_SIZE, EYE_HEIGHT, HALF_WORLD, WALK_LIMIT, VIEW, QUALITY_PRESETS, SHOW_DEV_CONTROLS, SPAWN, VEGETATION } from './config.js?v=20270101-20';
-import { coverageSummary, regionAt } from './biomes.js?v=20270101-20';
-import { daylight, applyLighting, CascadedShadows } from './atmosphere.js?v=20270101-20';
-import { SeasonState } from './season.js?v=20270101-20';
-import { sampleTerrainHeight, TerrainSampler } from './terrain.js?v=20270101-20';
-import { ChunkScheduler, LocalAssetStreamer } from './streaming.js?v=20270101-20';
-import { FollowCamera } from './follow-camera.js?v=20270101-20';
-import { Traveler } from './traveler.js?v=20270101-20';
-import { installControls } from './controls.js?v=20270101-20';
-import { FrameMeter, inspectionStart } from './inspection.js?v=20270101-20';
-import { clamp } from './noise.js?v=20270101-20';
+import { CHUNK_COUNT, GRID_SIZE, WORLD_SIZE, EYE_HEIGHT, HALF_WORLD, WALK_LIMIT, VIEW, QUALITY_PRESETS, SHOW_DEV_CONTROLS, SPAWN, VEGETATION } from './config.js?v=20270102-21';
+import { coverageSummary, regionAt } from './biomes.js?v=20270102-21';
+import { daylight, applyLighting, CascadedShadows } from './atmosphere.js?v=20270102-21';
+import { SeasonState } from './season.js?v=20270102-21';
+import { sampleTerrainHeight, TerrainSampler } from './terrain.js?v=20270102-21';
+import { ChunkScheduler, LocalAssetStreamer } from './streaming.js?v=20270102-21';
+import { FollowCamera } from './follow-camera.js?v=20270102-21';
+import { Traveler } from './traveler.js?v=20270102-21';
+import { installControls } from './controls.js?v=20270102-21';
+import { FrameMeter, inspectionStart } from './inspection.js?v=20270102-21';
+import { clamp } from './noise.js?v=20270102-21';
 
 const canvas = document.querySelector('#world-canvas');
 const statusElement = document.querySelector('#world-status');
@@ -68,13 +68,20 @@ const sunOffset = new T.V();
 const lighting = {renderer,scene,sun,sunOffset,hemi,ambient};
 applyLighting(lighting);
 scene.add(hemi, ambient, sun, sun.target, daylight(sun));
+// Keep daylight as the sky's reference exposure even in the moonlit view.
+if (params.get('time') === 'night') {
+  applyLighting(lighting, {
+    color:0xb3d0ff, intensity:.17, sky:0xadcbff, bounce:0x7891b9,
+    fill:.57, ambientPower:.17, haze:0x536681,
+  });
+}
 const shadows = new CascadedShadows(lighting);
 
 const worldRoot = new T.G();
 worldRoot.name = 'QingyeWorld4km';
 scene.add(worldRoot,traveler.mesh);
 const sampler = new TerrainSampler();
-const season = new SeasonState('autumn');
+const season = new SeasonState();
 const preferences=loadSettings();
 const override=params.get('quality');
 let fixedQuality=Object.hasOwn(QUALITY_PRESETS,override) ? QUALITY_PRESETS[override] : QUALITY_PRESETS[preferences.quality];
@@ -299,7 +306,6 @@ function nextSpeed() {
 const controls = installControls(canvas, state, {
   jump, perspective, overview: () => setOverview(!state.overview), reset: resetToSpawn,
   creative: toggleCreative, speed: nextSpeed,
-  season: name => season.setSeason(name),
 });
 creativeButton.hidden=speedButton.hidden=!SHOW_DEV_CONTROLS;
 const settings=installSettings(preferences,changeSetting,controls.reset);
@@ -378,11 +384,11 @@ function frame(now) {
   controls.applyLook();
   if (!state.overview) move(delta);
   // Even at 20×, replace coarse ground well before the camera reaches it.
-  if (!lastUpdate || scheduler.stats.pending || scheduler.quality !== effective || lastUpdate.season !== season.season ||
+  if (!lastUpdate || scheduler.stats.pending || scheduler.quality !== effective ||
     state.overview !== lastUpdate.overview || Math.hypot(state.x - lastUpdate.x, state.z - lastUpdate.z) >= 15) {
     scheduler.setQuality(effective);
     scheduler.update(state.x, state.z);
-    lastUpdate = { x: state.x, z: state.z, season: season.season, overview: state.overview };
+    lastUpdate = { x: state.x, z: state.z, overview: state.overview };
   }
   scheduler.animate(state, delta);
   updateShadows();

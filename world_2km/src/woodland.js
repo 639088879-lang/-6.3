@@ -1,16 +1,17 @@
 import * as T from '../../staging_inspect/assets/three-DXfBzlfD.js';
-import { CHUNK_SIZE, HALF_WORLD, GRID_SIZE, DISTANT, LANDMARKS, VEGETATION, SPAWN } from './config.js?v=20270101-20';
-import { regionAt, roadDistance, waterNearby, surfaceLayers, canPlantGrove, SOLITARY_TREES } from './biomes.js?v=20270101-20';
-import { hash2, valueNoise, smoothstep } from './noise.js?v=20270101-20';
-import { lakeMargin } from './hydrology.js?v=20270101-20';
-import { sampleTerrainHeight } from './height.js?v=20270101-20';
-import { rootPlane } from './wheat.js?v=20270101-20';
-import { meadowGeometry } from './woodland-geometry.js?v=20270101-20';
-import { woodlandMaterials } from './woodland-material.js?v=20270101-20';
+import { CHUNK_SIZE, HALF_WORLD, GRID_SIZE, DISTANT, LANDMARKS, VEGETATION, SPAWN } from './config.js?v=20270102-21';
+import { regionAt, roadDistance, waterNearby, surfaceLayers, canPlantGrove, groveDensity, SOLITARY_TREES } from './biomes.js?v=20270102-21';
+import { hash2, valueNoise, smoothstep } from './noise.js?v=20270102-21';
+import { clearOutlet, intersectsChannel, lakeMargin, riverAt } from './hydrology.js?v=20270102-21';
+import { sampleTerrainHeight } from './height.js?v=20270102-21';
+import { onPlanks } from './irrigation.js?v=20270102-21';
+import { rootPlane } from './wheat.js?v=20270102-21';
+import { meadowGeometry, foxtailGeometry } from './woodland-geometry.js?v=20270102-21';
+import { woodlandMaterials } from './woodland-material.js?v=20270102-21';
 
-import { clearFoot, rockGeometry, rockMaterial, rockSeeds } from './rocks.js?v=20270101-20';
-import { treeMaterial, canopyTint, prepareBroadleaf } from './tree-assets.js?v=20270101-20';
-import { treePlacement, rootSink, trunkCircles, slide } from './tree-placement.js?v=20270101-20';
+import { clearFoot, rockGeometry, rockMaterial, rockSeeds } from './rocks.js?v=20270102-21';
+import { treeMaterial, canopyTint, prepareBroadleaf } from './tree-assets.js?v=20270102-21';
+import { treePlacement, rootSink, trunkCircles, slide } from './tree-placement.js?v=20270102-21';
 
 const seedSide=17;
 
@@ -56,7 +57,7 @@ function seeds(tile) {
     const fir=hash2(u+49,v-7)*canopy<layers.conifer;
     const kind=fir?'conifer':'deciduous';
     const clump=.7*valueNoise(x*.027,z*.027)+.3*valueNoise(x*.071,z*.071);
-    const chance=(fir?.99:.94)*(.65+.35*smoothstep(.16,.57,clump))*smoothstep(.05,.9,canopy);
+    const chance=(fir?.99:.94)*(.65+.35*smoothstep(.16,.57,clump))*smoothstep(.05,.9,groveDensity(layers));
     if (pick>=chance || crowded(u,v,x,z,pick,fir?2.95:4.25)) return;
     if (roadDistance(x,z,6)<3.5 || waterNearby(x,z,1.5)) return;
     const grade=Math.hypot(sampleTerrainHeight(x+2,z)-sampleTerrainHeight(x-2,z),
@@ -82,7 +83,7 @@ function drop(meshes) {
 
 export class Woodland {
   constructor(breeze,assets,maps,season) {
-    this.surface = woodlandMaterials(breeze,season);
+    this.surface = woodlandMaterials(breeze,season,maps.leafy_grass);
     this.surface.uniforms.crownView={value:new T.z()};
     this.stone=[maps.mountain_rock,maps.mossy_rock].map(pair=>rockMaterial(pair,this.surface.uniforms));
     this.blocks=new WeakMap();
@@ -269,14 +270,41 @@ export class Woodland {
           floorMatrix(x,z,6.283*hash2(z,x),.83+.39*hash2(x,z),1,.025));
       },state,33);
     }
-    // Short, flowerless grass on dry shingle between the water and the trees.
-    if (!overview && range<104 && Math.abs(lakeMargin(state.x,state.z))<38) {
+    // Small, discontinuous patches on the shoulders of the dirt tracks,
+    // including wooded tiles where the meadow pass never runs.
+    const vergeRange=preset.near*.8;
+    if (!overview && range<vergeRange+72 && roadDistance(state.x,state.z,vergeRange+4)<vergeRange+4) {
+      scatter(tile,78,(x,z,rank)=>{
+        if (rank>preset.density*.64 || Math.hypot(x-state.x,z-state.z)>vergeRange) return;
+        const d=roadDistance(x,z,3.4);
+        if (d<1.68 || d>3.4 || valueNoise(x*.19,z*.19)<.42 ||
+            waterNearby(x,z,2) || onPlanks(x,z,.45) || lakeMargin(x,z)>-10 || regionAt(x,z)==='wheat') return;
+        rootPlane(tile,x,z,plane);
+        if (Math.hypot(plane.x,plane.z)>.54 || distance(x,z)>vergeRange) return;
+        if (!this.templates.has('foxtail')) this.templates.set('foxtail',foxtailGeometry());
+        const size=.73+.4*hash2(x,z),light=.79+.46*hash2(z,x);
+        const matrix=floorMatrix(x,z,6.283*hash2(x+29,z),size,size,-.025);
+        batch('foxtail',{geometry:this.templates.get('foxtail'),material:this.surface.foxtail,lod:0},
+          matrix,[light,light,light]);
+      },state,vergeRange);
+    }
+    // Short, flowerless grass on dry shingle. Follow the actual stream
+    // level, including the slopes of the bridge abutments.
+    if (!overview && range<104 && intersectsChannel(state.x,state.z,28)) {
       scatter(tile,115,(x,z,rank)=>{
         if (rank>preset.density*.62 || Math.hypot(x-state.x,z-state.z)>24) return;
         const margin=lakeMargin(x,z);
-        if (margin> -1.8 || margin< -10 || roadDistance(x,z)<2 || waterNearby(x,z,.45)) return;
+        if (margin>=-10) {
+          if (margin> -1.8 || waterNearby(x,z,.45)) return;
+        } else {
+          const river=riverAt(x,z);
+          if (!river || river.d>8.6 || !clearOutlet(x,z,.4)) return;
+          const bank=sampleTerrainHeight(x,z)-river.y;
+          if (bank<.04 || bank>.41) return;
+        }
+        if (roadDistance(x,z)<2.45) return;
         rootPlane(tile,x,z,plane);
-        if (Math.hypot(plane.x,plane.z)<.55) tuft(x,z,0,false,.35+.35*hash2(x,z));
+        if (Math.hypot(plane.x,plane.z)<.55 && distance(x,z)<24) tuft(x,z,0,false,.35+.35*hash2(x,z));
       },state,24);
     }
     if (!overview && tile.hasMeadow && range < DISTANT.tuftEnd+74) {
@@ -292,7 +320,10 @@ export class Woodland {
           const region=regionAt(x,z);
           const clearing=region==='cabin' && Math.hypot(x-SPAWN.x,z-SPAWN.z)>4;
           if ((!clearing && region!=='meadow') || roadDistance(x,z)<[1.62,2.4,3.9][lod]) return;
-          const hue=hash2(x+31,z+89), flower=!lod && hue<.23 && !waterNearby(x,z,13);
+          const buffer=[1.55,2,3.6][lod];
+          if (lakeMargin(x,z)>-10 || waterNearby(x,z,buffer) || onPlanks(x,z,buffer)) return;
+          const flower=!lod && !waterNearby(x,z,13) &&
+            hash2(x+31,z+89)<.04+.25*smoothstep(.38,.74,valueNoise(.076*x,.08*z));
           tuft(x,z,lod,flower,(clearing?.56:1)*(.79+.42*seed));
         },state,radius);
       }

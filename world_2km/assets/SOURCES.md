@@ -1,4 +1,4 @@
-# 青野 2 km 运行资产与许可
+# 青野 4 km 运行资产与许可
 
 模型以米为单位，Y 轴向上。每个 GLB 的场景依次为 LOD0 到最远一级。表中三角面数按一次实例、全部分件统计。贴图预算按 RGBA8 与完整 mipmap 估算，未计入顶点、索引、解码临时内存和阴影缓冲。
 
@@ -13,6 +13,8 @@
 - 前三套模型的作者为 [PlantCatalog](https://sketchfab.com/PlantCatalog)，Wheat 的作者为 [ljungman](https://sketchfab.com/ljungman)。这四套采用 [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)。转换包括烘焙节点变换、整理材质、树叶图集及独立法线 UV、按分件简化、WebP 和 Draco 压缩。小麦保留原作交叉麦簇和透明遮罩，调整单位与原点，按原始面的子集分三级。运行时另施加季节调色、风和接触形变。
 - 冷杉使用仓库 `staging_inspect/assets/cc0/models/trees/fir_tree_a_lod{0,1}.glb`。运行 `node world_2km/tools/pack-models.mjs fir` 可重新生成。加宽中央树干，中景使用原作者第二组针叶枝，远一级保留连通枝簇及简化木质网格。白桦外观沿用黑杨网格及贴图授权，运行时收窄树冠，保留原作树皮独立 UV 和法线，按树皮亮度估算粗糙度，根颈处加深并强化法线。
 - 两处既有百年树继续共用 [Poly Haven Jacaranda Tree](https://polyhaven.com/a/jacaranda_tree) 的 `grove/elder.glb` 和原有三对颜色、法线图。细节档为 155742 / 21577 面。草甸近景草花使用项目自制 `woodland*.webp`。历史版本的投影和手绘麦穗图集不再加载。
+
+- 田间木板桥复用 [Poly Haven 岛树系列的枝干贴图](grove/SOURCES.md)（CC0）。沿木板和梁的长轴分别展开 `grove/twig.webp` 和 `grove/twig-n.webp`，使用 512 px 色图和法线。路边狗尾巴草与地表共用 Leafy Grass 贴图。
 
 ## 树冠
 

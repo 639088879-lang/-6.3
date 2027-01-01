@@ -1,10 +1,11 @@
 import * as T from '../../staging_inspect/assets/three-DXfBzlfD.js';
-import { CHUNK_SIZE, HALF_WORLD, LANDMARKS, SPAWN } from './config.js?v=20270101-20';
-import { roadDistance, waterInfo, wheatWeight } from './biomes.js?v=20270101-20';
-import { sampleTerrainHeight, streamBank } from './height.js?v=20270101-20';
-import { hash2, valueNoise } from './noise.js?v=20270101-20';
-import { lakeMargin, clearOutlet } from './hydrology.js?v=20270101-20';
-import { sceneLighting } from './atmosphere.js?v=20270101-20';
+import { CHUNK_SIZE, HALF_WORLD, LANDMARKS, SPAWN } from './config.js?v=20270102-21';
+import { openShoulder, roadDistance, waterInfo, wheatWeight } from './biomes.js?v=20270102-21';
+import { sampleTerrainHeight, streamBank } from './height.js?v=20270102-21';
+import { hash2, valueNoise } from './noise.js?v=20270102-21';
+import { bridgePoint, lakeMargin, clearOutlet } from './hydrology.js?v=20270102-21';
+import { sceneLighting } from './atmosphere.js?v=20270102-21';
+import { ditchInfo, onPlanks } from './irrigation.js?v=20270102-21';
 
 // Jointed blocks with a buried foot, independent fracture planes and a
 // sloping cap. Project the scan separately onto the dominant axis of each face.
@@ -66,18 +67,30 @@ export function rockMaterial(maps,uniforms) {
 
 export function clearFoot(x,z,r,atElder=false) {
   return Math.hypot(x-SPAWN.x,z-SPAWN.z)>35+r && roadDistance(x,z,r+3)>1.6+r &&
-    wheatWeight(x,z)<.12 && !waterInfo(x,z) &&
+    !onPlanks(x,z,r) && !ditchInfo(x,z,1.4*r) && wheatWeight(x,z)<.12 && !waterInfo(x,z) &&
     (atElder || LANDMARKS.every(([a,b])=>Math.hypot(x-a,z-b)>r+4));
 }
+
+// Keep a few half-buried mossy stones on both banks, outside the span and
+// its dry approaches. Share the same instancing and collisions as outcrops.
+const bridgeRocks=[[8.55,-6.7,1.25],[-8.2,7.6,1.1],[9.5,13,1.4],[-8.8,-12,1.32]]
+  .map(([s,u,r])=>{
+    const [x,z]=bridgePoint(s,u);
+    return {x,z,r,height:.8*r,yaw:6.283*hash2(x,z),moss:true,habitat:'bank',rank:0};
+  });
 
 // No scatter on ordinary slopes. Look uphill to locate a cliff foot,
 // retaining only solitary, walk-blocking outcrops across all quality levels.
 export function rockSeeds({cx,cz}) {
   const blocks=[];
   const x0=cx*CHUNK_SIZE-HALF_WORLD,z0=cz*CHUNK_SIZE-HALF_WORLD;
+  for (const block of bridgeRocks) {
+    const {x,z,r}=block;
+    if (x>=x0 && x<x0+CHUNK_SIZE && z>=z0 && z<z0+CHUNK_SIZE && clearFoot(x,z,r)) blocks.push(block);
+  }
   for (let i=0;i<55;i++) {
     const x=x0+hash2(i+z0,x0+1)*CHUNK_SIZE,z=z0+hash2(x0+i,z0+33)*CHUNK_SIZE;
-    if (lakeMargin(x,z)>-12) continue;
+    if (lakeMargin(x,z)>-12 || openShoulder(x,z)>.05) continue;
     const bank=streamBank(x,z,9);
     const road=roadDistance(x,z,8);
     const verge=road>4.8 && road<8;

@@ -1,10 +1,12 @@
 import * as T from '../../staging_inspect/assets/three-DXfBzlfD.js';
-import { LAKE, POOL, aboveCave, poolZ, mouthZ, mouthX, lakeMargin, riverAt } from './hydrology.js?v=20270101-20';
-import { waterDepth } from './water-contact.js?v=20270101-20';
-import { waterMaterial, waterSheets } from './water-surface.js?v=20270101-20';
-import { landmarks } from './river-landmarks.js?v=20270101-20';
-import { BankLife } from './bank-life.js?v=20270101-20';
-import { shafts } from './cave-light.js?v=20270101-20';
+import { LAKE, POOL, aboveCave, poolZ, mouthZ, mouthX, lakeMargin, riverAt } from './hydrology.js?v=20270102-21';
+import { waterDepth } from './water-contact.js?v=20270102-21';
+import { waterMaterial, waterSheets } from './water-surface.js?v=20270102-21';
+import { landmarks } from './river-landmarks.js?v=20270102-21';
+import { BankLife } from './bank-life.js?v=20270102-21';
+import { shafts } from './cave-light.js?v=20270102-21';
+import { plankBridge } from './irrigation.js?v=20270102-21';
+import { waterfall } from './waterfall.js?v=20270102-21';
 
 function reflectorHeight({x,z}) {
   if (aboveCave(x,z)) return null;
@@ -51,9 +53,11 @@ export class Watershed {
     const material=waterMaterial(this.uniforms);
     this.sheets=waterSheets(this.group,material);
     landmarks(this.group,maps,season);
+    plankBridge(this.group);
     this.ecology=new BankLife(this.group,maps,season,breeze);
     this.effects=new T.G();
     this.group.add(this.effects);
+    waterfall(this.effects,this.uniforms);
     shafts(this.effects,this.uniforms);
     for (const obj of this.group.children) if (!obj.material?.transparent) obj.layers.enable(1);
     this.details=this.group.children.filter(o=>o.material && !o.material.transparent && !o.isInstancedMesh);

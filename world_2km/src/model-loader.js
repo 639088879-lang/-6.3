@@ -1,6 +1,6 @@
 import * as T from '../../staging_inspect/assets/three-DXfBzlfD.js';
 import DracoDecoderModule from '../vendor/draco/decoder.js';
-import { ASSET_MANIFEST } from './config.js?v=20270101-20';
+import { ASSET_MANIFEST } from './config.js?v=20270102-21';
 
 const attributes = { POSITION:'position', NORMAL:'normal', TEXCOORD_0:'uv', TEXCOORD_1:'uv1' };
 const widths = { SCALAR:1, VEC2:2, VEC3:3 };

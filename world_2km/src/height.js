@@ -1,7 +1,8 @@
 // Height, grading and drainage are upstream of all habitat decisions.
-import { CHUNK_SIZE, GRID_SIZE, HALF_WORLD, MAIN_ROAD, MOUNTAIN_ROAD, SPAWN, TERRAIN_LOD, PEAK } from './config.js?v=20270101-20';
-import { distanceToPolyline, fbm, lerp, smoothstep } from './noise.js?v=20270101-20';
-import { valleyPath, springX, springZ, lakeX, lakeZ, mouthX, mouthZ, portal, POOL, basinHeight, lakeMargin, riverAt, poolRadius, caveAt } from './hydrology.js?v=20270101-20';
+import { CHUNK_SIZE, GRID_SIZE, HALF_WORLD, MAIN_ROAD, MOUNTAIN_ROAD, SPAWN, TERRAIN_LOD, PEAK } from './config.js?v=20270102-21';
+import { distanceToPolyline, fbm, lerp, smoothstep } from './noise.js?v=20270102-21';
+import { ditchInfo, gradeDitch } from './irrigation.js?v=20270102-21';
+import { valleyPath, springX, springZ, lakeX, lakeZ, mouthX, mouthZ, portal, POOL, basinHeight, lakeMargin, riverAt, poolRadius, caveAt } from './hydrology.js?v=20270102-21';
 
 // Keep the established grading corridor independent of the visible footpath.
 export function roadGrading(x, z) {
@@ -12,6 +13,8 @@ export function roadGrading(x, z) {
 
 function drainage(x,z,buffer) {
   const lake=lakeMargin(x,z);
+  const ditch=ditchInfo(x,z,buffer);
+  if (ditch) return {lake,...ditch};
   const river=riverAt(x,z);
   const cave=caveAt(x,z);
   const pool=poolRadius(x,z);
@@ -151,10 +154,11 @@ function buildHeights() {
     heights[j*SIDE+i]=Math.max(heights[j*SIDE+i],grade);
   }
   smoothSlopes(heights,SIDE,SIDE,-HALF_WORLD,-HALF_WORLD);
+  const index=(x,z)=>(z+HALF_WORLD)/STEP*SIDE+(x+HALF_WORLD)/STEP;
+  gradeDitch(heights,index);
   // Leave enough cover above the first few metres of the cave. Only the
   // open portal interrupts the slope. No second terrain mesh is needed.
   const crown=(x,z)=>POOL+8.4+.18*(z-portal.back)-.044*(x-mouthX)**2;
-  const index=(x,z)=>(z+HALF_WORLD)/STEP*SIDE+(x+HALF_WORLD)/STEP;
   for (let z=portal.back;z<=mouthZ+25;z+=STEP) for (let x=portal.left;x<=portal.right;x+=STEP) {
     const k=index(x,z);
     heights[k]=Math.max(heights[k],crown(x,z));

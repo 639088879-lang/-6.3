@@ -283,7 +283,8 @@ try {
   await tap('speed');
   assert.equal((await read()).speed, 20);
   // Keep the camera at its lower stop on both slopes, including LOD changes.
-  await pitchSwipe(6);
+  // Each swipe step is capped at 10 degrees. Start at the current spawn tilt.
+  await pitchSwipe(Math.ceil(((await read()).pitch / DEG + 65) / 10));
   assert.equal((await read()).pitch, -65 * DEG);
   await page.keyboard.down('w');
   await page.waitForFunction(() => window.__QINGYE_WORLD_DEBUG__().z < 415);

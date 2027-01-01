@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { verifyIrrigation } from './irrigation-test.mjs';
 import * as T from '../staging_inspect/assets/three-DXfBzlfD.js';
 import { sampleTerrainHeight as terrain } from './src/height.js';
 import { TerrainChunk, TerrainSampler } from './src/terrain.js';
@@ -9,7 +10,7 @@ import { terrainMaterial } from './src/ground-material.js';
 import { Watershed, mirrorView } from './src/watershed.js';
 import { FollowCamera } from './src/follow-camera.js';
 import { FrameMeter, inspectionStart } from './src/inspection.js';
-import { waterLevel, riverSegments, bridgePoint, grotto, cavePoint, caveFloor, caveLength, fissures, mouthX, mouthZ, lakeX, lakeZ, poolZ, clearOutlet, springX, springZ, portal, opening, POOL, LAKE } from './src/hydrology.js';
+import { waterLevel, riverSegments, bridgePoint, grotto, cavePoint, caveFloor, caveLength, fissures, mouthX, mouthZ, lakeX, lakeZ, poolZ, plungeZ, clearOutlet, springX, springZ, portal, opening, POOL, LAKE } from './src/hydrology.js';
 import { constrainWalk, floorHeight, waterDepth, waterLanding, cameraFloor, ceilingHeight, WADE_LIMIT } from './src/water-contact.js';
 
 // Measure the wet cross-sections normal to flow, excluding the source,
@@ -52,13 +53,14 @@ console.log('Wet cross sections',widths.length,Math.min(...widths).toFixed(1),Ma
 
 const root=new T.G(),season=new SeasonState(),ground=terrainMaterial(season);
 const basin=new Watershed(root,ground.userData,season);
-// No sheet, impact effects, raised shelf or forced rock layer remain.
-for (const name of ['FallingWater','ImpactMist','WaterfallCliff','WaterfallBoulders'])
+// Only the spring curtain is needed. Keep the former shelf and its
+// overhanging boulders out of the playable passage.
+for (const name of ['ImpactMist','WaterfallCliff','WaterfallBoulders'])
   assert.equal(root.getObjectByName(name),undefined,name);
 const shader={uniforms:{},vertexShader:T.f.meshphysical_vert,fragmentShader:T.f.meshphysical_frag};
 basin.sheets[0].material.onBeforeCompile(shader);
 assert.doesNotMatch(shader.fragmentShader,/\bfoam\b|\bimpact\b/);
-assert.deepEqual(inspectionStart('waterfall'),inspectionStart('pool'));
+assert.notDeepEqual(inspectionStart('waterfall'),inspectionStart('pool'));
 assert.deepEqual(inspectionStart('crest'),inspectionStart('hillside'));
 assert.notEqual(regionAt(mouthX,mouthZ+10,terrain(mouthX,mouthZ+10)),'waterbed');
 // Weld by the exact float positions sent to the GPU. The passage, three
@@ -167,6 +169,39 @@ function hits(x,z) {
   }
   return out;
 }
+await verifyIrrigation(basin,hits);
+// Test the rendered curtain against the actual rock triangles and wet
+// surface. The lip must start in rock and the lower edge must enter water.
+const fall=root.getObjectByName('FallingWater');
+{
+  assert.ok(fall?.parent===basin.effects && fall.visible);
+  assert.ok(fall.material.transparent && !fall.material.depthWrite && fall.layers.isEnabled(1));
+  assert.equal(fall.material.side,T.X,'waterfall must be visible on the way out');
+  assert.ok(fall.material.forceSinglePass && basin.sheets.every(s=>s.renderOrder<fall.renderOrder));
+  assert.equal(fall.material.uniforms.seconds,basin.uniforms.seconds);
+  assert.equal(fall.material.uniforms.sunRay,basin.uniforms.sunRay);
+  assert.equal(fall.material.uniforms.irradiance,basin.uniforms.irradiance);
+  const {position,uv}=fall.geometry.attributes;
+  let lips=0,feet=0,maxDepth=0;
+  for (let i=0;i<position.count;i++) {
+    const x=position.getX(i),y=position.getY(i),z=position.getZ(i);
+    if (!uv.getY(i)) {
+      assert.ok(hits(x,z).some(h=>h.name==='CaveMouth' && h.y>=y && h.y-y<.4),
+        'unsupported curtain at '+[x,y,z]);
+      lips++;
+    } else if (uv.getY(i)===1) {
+      assert.ok(hits(x,z).some(h=>h.wet && h.y>y && h.y-y<.21),'dry cascade at '+[x,z]);
+      assert.ok(Math.abs(z-plungeZ)<.25 && y>terrain(x,z),'cascade misses the shallow apron');
+      maxDepth=Math.max(maxDepth,waterDepth(x,z));
+      feet++;
+    } else {
+      assert.ok(y<position.getY(i-lips) && z<position.getZ(i-lips));
+    }
+  }
+  assert.ok(lips>32 && lips===feet);
+  assert.ok(maxDepth<=WADE_LIMIT,'deep cascade at '+maxDepth);
+  console.log('Cascade seated in arch and pool',lips,'columns, max depth',maxDepth.toFixed(3),'m');
+}
 let samples=0,previous;
 for (const {x,z,y,a,b,h} of riverSegments) {
   assert.ok(y<=h);
@@ -240,7 +275,7 @@ assert.ok(waterDepth(100,-155)>.1);
     assert.ok(n>10 && sum/n>.55,'unlit floor under skylight at '+f.s);
   }
 }
-// The former lip and its overhang are now dry, walkable ground.
+// The hill behind the new spring remains dry and walkable.
 for (const z of [mouthZ+5,mouthZ+10,mouthZ+15]) for (let x=mouthX-20;x<=mouthX+20;x+=.5) {
   assert.equal(waterDepth(x,z),0);
   if (Math.abs(x-mouthX)<15) assert.equal(surfaceColor(x,z).water,0);
@@ -344,7 +379,8 @@ for (const [x,z] of [[mouthX,mouthZ+1],[mouthX,portal.back],[mouthX,mouthZ+5],..
   }
 }
 for (const thirdPerson of [false,true]) {
-  const route=[[mouthX-10,mouthZ-2],[mouthX,mouthZ-2],...tunnel];
+  const route=[[mouthX-10,mouthZ-2],[mouthX-5,mouthZ-2],[mouthX,plungeZ-.3],
+    ...Array.from({length:15},(_,i)=>[mouthX,plungeZ-.3+(mouthZ-plungeZ+.3)*(i+1)/16]),...tunnel];
   const checkPassage=(x,z,y,previous)=>{
     const walls=hits(x,z).filter(r=>!r.wet);
     assert.ok(!walls.some(r=>r.y>y+.07 && r.y<y+2),'stone in passage');
@@ -440,7 +476,8 @@ for (const [x,z,r] of zones) for (const quality of Object.values(QUALITY_PRESETS
   }
 }
 // Only the pool, not the dry hill above the cave, needs a mirror.
-for (const [name,level] of [['pool',POOL],['hillside',null],['cave',null],['grotto',null],
+for (const [name,level] of [['pool',POOL],['waterfall',POOL],['planks',null],['meadow',null],['switchback',null],
+  ['hillside',null],['cave',null],['grotto',null],
   ['shore',LAKE],['bridge',29.7],['wheat',waterLevel(100,-155)],['forest',null]]) {
   const view=inspectionStart(name);
   const {x,z,groundY,yaw,pitch}=view;
@@ -451,6 +488,20 @@ for (const [name,level] of [['pool',POOL],['hillside',null],['cave',null],['grot
   basin.update(view,QUALITY_PRESETS.high,{renderer,sun,scene:root},camera);
   assert.equal(basin.uniforms.useMirror.value,Number(level!==null),name);
   if (level!==null) assert.ok(Math.abs(basin.uniforms.mirrorLevel.value-level)<.1,name);
+  if (name==='waterfall') {
+    assert.ok(basin.effects.visible && fall.layers.test(camera.layers));
+    camera.updateMatrixWorld();
+    const p=fall.geometry.attributes.position;
+    for (let i=0;i<p.count;i++) {
+      const point=new T.V().fromBufferAttribute(p,i).project(camera);
+      assert.ok(Math.abs(point.x)<1 && Math.abs(point.y)<1 && Math.abs(point.z)<1,
+        'inspection view crops the waterfall');
+    }
+    basin.update({...view,overview:true},QUALITY_PRESETS.low,{renderer,sun,scene:root},camera);
+    assert.equal(basin.effects.visible,false,'distant overview should omit translucent effects');
+    basin.update(view,QUALITY_PRESETS.low,{renderer,sun,scene:root},camera);
+    assert.ok(basin.effects.visible && !basin.target,'low quality should retain the spring without a mirror');
+  }
 }
 assert.equal(inspectionStart('overview'),null);
 assert.equal(inspectionStart('unknown'),null);
@@ -466,7 +517,11 @@ for (let i=1;i<=540;i++) meter.sample(18000+1000*i/60,'low',true);
 assert.equal(meter.result.fps,54.1); // Include the one-second stall.
 meter.sample(28000,'high',true);
 assert.equal(meter.result,null);
+const released=new Set();
+for (const resource of [fall.geometry,fall.material])
+  resource.addEventListener('dispose',()=>released.add(resource));
 basin.dispose();
+assert.equal(released.size,2,'spring geometry or shader leaked');
 ground.dispose();
 assert.equal(root.children.length,0);
 console.log('Water samples',samples,'max bridge grade',grade.toFixed(4),'cave walk',caveLength.toFixed(1),'m');

@@ -1,9 +1,10 @@
 import * as T from '../../staging_inspect/assets/three-DXfBzlfD.js';
-import { sampleTerrainHeight } from './height.js?v=20270101-20';
-import { HALF_WORLD } from './config.js?v=20270101-20';
-import { LAKE, lakeX, lakeZ, mouthX, mouthZ, grotto, caveFloor, waterLevel, riverAt, intersectsChannel, puddles } from './hydrology.js?v=20270101-20';
-import { sceneLighting, skyLight } from './atmosphere.js?v=20270101-20';
-import { addMesh, Surface } from './riparian-mesh.js?v=20270101-20';
+import { sampleTerrainHeight } from './height.js?v=20270102-21';
+import { HALF_WORLD } from './config.js?v=20270102-21';
+import { LAKE, lakeX, lakeZ, mouthX, mouthZ, plungeZ, grotto, caveFloor, waterLevel, riverAt, intersectsChannel, puddles } from './hydrology.js?v=20270102-21';
+import { sceneLighting, skyLight } from './atmosphere.js?v=20270102-21';
+import { addMesh, Surface } from './riparian-mesh.js?v=20270102-21';
+import { intersectsIrrigation } from './irrigation.js?v=20270102-21';
 
 // Keep wet triangles and one dry edge vertex for sub-cell shorelines.
 // colour stores water column and the signed downstream tangent.
@@ -15,7 +16,8 @@ function sheet(x0,z0,step) {
     const r=riverAt(x,z), y=waterLevel(x,z,r);
     const depth=Number.isFinite(y) ? y-sampleTerrainHeight(x,z) : -Infinity;
     const stream=r && r.d<9 && y>LAKE+.001;
-    vertices.push([x,y,z,x,z,[depth,stream?r.dx:0,stream?r.dz:0]]);
+    const flowZ=stream ? r.dz : intersectsIrrigation(x,z,0) ? -.28 : 0;
+    vertices.push([x,y,z,x,z,[depth,stream?r.dx:0,flowZ]]);
     if (depth>0) wet.add(vertices.length-1);
   }
   if (!wet.size) return null;
@@ -116,6 +118,14 @@ export function waterMaterial(uniforms) {
         vec2 swell=vec2(.032,.021)*cos(a);
         vec2 capillary=vec2(-.023,.019)*cos(b+.65*sin(a));
         vec2 slope=(swell+capillary)*(1.-.76*cave);
+        // Local ripples at the line where the sheet strikes the shallows.
+        // Disturb the existing water surface without a separate decal.
+        vec2 splash=p-vec2(${mouthX.toFixed(1)},${plungeZ});
+        if (dot(splash,splash)<64.) {
+          splash.x-=clamp(splash.x,-2.68,2.68);
+          float d=length(splash);
+          slope+=splash/max(d,.07)*.19*sin(13.*d-8.*seconds)*exp(-.93*d);
+        }
         if (path<126.) {
           slope+=(vec2(turbulence(q*4.1),turbulence(q.yx*6.1))-.5)*.043;
           vec2 wake=p-wader.xy;

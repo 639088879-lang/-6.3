@@ -1,9 +1,9 @@
-import { sceneLighting } from './atmosphere.js?v=20270101-20';
+import { sceneLighting } from './atmosphere.js?v=20270102-21';
 import * as T from '../../staging_inspect/assets/three-DXfBzlfD.js';
-import { SeasonState } from './season.js?v=20270101-20';
-import { WHEAT } from './config.js?v=20270101-20';
-import { wheatWindGLSL, wheatColorGLSL } from './wheat-material.js?v=20270101-20';
-import { PATH_RADIUS, roads } from './biomes.js?v=20270101-20';
+import { SeasonState } from './season.js?v=20270102-21';
+import { WHEAT } from './config.js?v=20270102-21';
+import { wheatWindGLSL, wheatColorGLSL } from './wheat-material.js?v=20270102-21';
+import { PATH_RADIUS, roads } from './biomes.js?v=20270102-21';
 
 // Store both ends of each segment once. The closest point on the segment
 // gives a continuous distance, including at bends, forks and chunk seams.

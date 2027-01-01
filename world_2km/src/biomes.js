@@ -1,7 +1,8 @@
-import { aboveCave, CAVE_LAYER_MAX, lakeMargin, bridgeLocal, BRIDGE_ROAD } from './hydrology.js?v=20270101-20';
-import { HALF_WORLD, LANDMARKS, MAIN_ROAD, MOUNTAIN_ROAD, REGION_DEFINITIONS, REGION_PALETTE, SPAWN, WATER_NODES, WATER_PATH } from './config.js?v=20270101-20';
-import { clamp, distanceToPolyline, fbm, smoothstep } from './noise.js?v=20270101-20';
-import { sampleTerrainHeight, waterInfo, waterNearby } from './height.js?v=20270101-20';
+import { aboveCave, CAVE_LAYER_MAX, lakeMargin, lakeZ, bridgeLocal, BRIDGE_ROAD } from './hydrology.js?v=20270102-21';
+import { HALF_WORLD, LANDMARKS, MAIN_ROAD, MOUNTAIN_ROAD, REGION_DEFINITIONS, REGION_PALETTE, SPAWN, WATER_NODES, WATER_PATH } from './config.js?v=20270102-21';
+import { clamp, distanceToPolyline, fbm, smoothstep } from './noise.js?v=20270102-21';
+import { sampleTerrainHeight, waterInfo, waterNearby } from './height.js?v=20270102-21';
+import { onPlanks } from './irrigation.js?v=20270102-21';
 export { waterInfo, waterNearby };
 
 // The western trail branches from MAIN_ROAD[4] and reaches both large fields.
@@ -18,10 +19,18 @@ export const SOLITARY_TREES=[
   [-10,610],[-37,471],[-69,296],[-222,-18],[-501,-290],
   [168,680],[478,384],[733,-60],[WATER_NODES.bridge[0]-6,WATER_NODES.bridge[1]+16],
 ];
-export function canPlantGrove(x,z,{conifer,deciduous,ancient,wheat}) {
-  return conifer+deciduous>=.07 && ancient<=.08 && wheat<=.15 &&
+export function canPlantGrove(x,z,{conifer,deciduous,ancient,wheat,meadow}) {
+  // A feathered forest-floor texture is not permission to plant into the
+  // adjoining grassland. Even the resident impostors respect the tree line.
+  return Math.max(conifer,deciduous)>meadow && conifer+deciduous>=.07 && ancient<=.08 && wheat<=.15 &&
     Math.hypot(x-SPAWN.x,z-SPAWN.z)>=36 &&
     !SOLITARY_TREES.some(([a,b])=>(x-a)**2+(z-b)**2<15**2);
+}
+
+// Thin the sunlit broadleaf stands along the path without also thinning
+// the ridge behind them. Use the same clump scale at both viewing ranges.
+export function groveDensity({conifer,deciduous}) {
+  return conifer+.82*deciduous;
 }
 
 export function roadDistance(x, z, radius = 4) {
@@ -64,7 +73,9 @@ function fieldSuitability(x,z,point) {
   const bank = x> -90 && z<0 ? distanceToPolyline(x,z,WATER_PATH,210) : null;
   const north = bank && x>=bank.x ? -Infinity : inside(fields[1],point);
   const margin = Math.max(inside(fields[0],point),north) + 14;
-  if (margin<=-15 || waterNearby(x,z,1.4)) return 0;
+  // waterNearby includes the narrow ditch. Keep its longer, dry wooden
+  // approaches out of the shared ground paint and stalk mask as well.
+  if (margin<=-15 || waterNearby(x,z,1.4) || onPlanks(x,z,.2)) return 0;
   return smoothstep(-15,15,margin)*smoothstep(-269,-241,z)*(1-smoothstep(547,567,z))
     * (1-smoothstep(.08,.12,gradeAt(x,z))) * (1-smoothstep(58,66,sampleTerrainHeight(x,z)));
 }
@@ -97,33 +108,55 @@ function lookoutMeadow(x,z) {
   return (1-smoothstep(halfWidth,halfWidth+30,across))*(1-smoothstep(172,305,along));
 }
 
+// The last switchback overlooks the valley to the west. Derive its edge
+// from the road knots, and soften the ends beyond the unobstructed view.
+const [ax,az]=MOUNTAIN_ROAD.at(-2),[bx,bz]=MOUNTAIN_ROAD.at(-1);
+export function openShoulder(x,z) {
+  const t=(z-az)/(bz-az);
+  if (t<-.08 || t>1.12) return 0;
+  const west=ax+t*(bx-ax)-x;
+  return smoothstep(-.08,.12,t)*(1-smoothstep(1,1.12,t))*
+    smoothstep(-8,0,west)*(1-smoothstep(105,161,west));
+}
+
 export function surfaceLayers(x, z) {
   const point=warp(x,z);
   const ancient=landmarkWeight(x,z);
   const wheat=fieldSuitability(x,z,point)*(1-ancient);
   const height=sampleTerrainHeight(x,z);
   const along=distanceToPolyline(x,z,MOUNTAIN_ROAD,132).distance;
-  const shade=1-smoothstep(31,83,along+.26*(point.x-x));
+  const shade=1-smoothstep(18,72,along+.26*(point.x-x));
   const stand=fbm(.0055*point.x,.006*point.z,3);
   const ledge=gradeAt(x,z);
   const bridge=bridgeLocal(x,z);
-  const grove=Math.max(1-smoothstep(37,95,Math.hypot(bridge.s,bridge.u)),
-    1-smoothstep(24,104,Math.abs(lakeMargin(x,z))));
-  const exposed=x<730+(-80-z)*(32/166) && x>674+(-80-z)*(32/166) && z< -115 && z> -246;
-  const lookout=Math.max(lookoutMeadow(x,z),1-smoothstep(35,57,Math.hypot(x-SPAWN.x,z-SPAWN.z)));
-  const room=(1-ancient-wheat)*(1-lookout)*(exposed?0:1-smoothstep(.77,1.06,ledge));
+  // A mixed stand wraps the upstream side of the arch only. The far
+  // lakeshore is wooded down to the water, opposite a dry shingle beach.
+  const grove=(1-smoothstep(38,68,Math.hypot(bridge.s,bridge.u)))*smoothstep(-32,-8,bridge.u);
+  const bank=Math.abs(lakeMargin(x,z));
+  const farShore=smoothstep(-52,45,lakeZ-z);
+  const shore=(1-smoothstep(28,109,bank))*farShore;
+  const beach=(1-smoothstep(16,42,bank))*(1-farShore);
+  const lookout=Math.max(lookoutMeadow(x,z),openShoulder(x,z),beach,
+    1-smoothstep(35,57,Math.hypot(x-SPAWN.x,z-SPAWN.z)));
+  const room=(1-ancient-wheat)*(1-lookout)*(1-smoothstep(.64,.94,ledge));
   const fringe=fbm(.026*x-9,.028*z+47,3)-.5;
-  const upland=smoothstep(79,167,height+52*(stand-.5)+fringe*47);
-  const density=Math.max(grove,shade,smoothstep(49,79,height+19*(stand-.5))*(.37+.63*smoothstep(.17,.335,stand)));
-  const mix=Math.max(grove*.32,upland*(.55+.39*stand)*(1-.81*shade));
+  const belt=height+37*(stand-.5)+fringe*21;
+  // Broadleaf stands occupy the lower shoulders and follow the dirt path.
+  // Firs need real elevation even where noise pushes a patch downhill.
+  const rim=smoothstep(HALF_WORLD-575,HALF_WORLD-240,Math.max(Math.abs(x),Math.abs(z)));
+  const upland=smoothstep(111,138,height)*smoothstep(131-19*rim,171-23*rim,belt);
+  const density=Math.max(grove,shore,.83*shade,.94*upland,
+    smoothstep(83,124,belt)*(.47+.48*smoothstep(.21,.61,stand)));
+  const mix=Math.max(grove*.35,upland*(.89+.11*stand)*(1-.89*shade));
   const conifer=room*density*mix;
   const deciduous=room*density*(1-mix);
   const open=Math.max(0,1-ancient-wheat-conifer-deciduous);
-  const meadow=open*Math.max(lookout,(1-smoothstep(69,121,height+58*(stand-.54)))*(1-smoothstep(.36,.72,ledge)));
+  const meadow=open*Math.max(lookout,(1-smoothstep(108,154,belt))*(1-smoothstep(.36,.72,ledge)));
   return {ancient,wheat,conifer,deciduous,meadow,mountain:open-meadow};
 }
 
 export function regionAt(x, z, groundY) {
+  if (onPlanks(x,z)) return 'road';
   const onHill=groundY>=CAVE_LAYER_MAX && aboveCave(x,z);
   if (!onHill && waterInfo(x, z)) return 'waterbed';
   if (Math.hypot(x - SPAWN.x, z - SPAWN.z) < 34) return 'cabin';

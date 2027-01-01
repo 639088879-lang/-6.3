@@ -1,6 +1,6 @@
-import { sceneLighting } from './atmosphere.js?v=20270101-20';
+import { sceneLighting } from './atmosphere.js?v=20270102-21';
 import * as T from '../../staging_inspect/assets/three-DXfBzlfD.js';
-import { WHEAT } from './config.js?v=20270101-20';
+import { WHEAT } from './config.js?v=20270102-21';
 
 // The same wave phase drives stems, crossed clumps and the distant canopy.
 export const wheatWindGLSL = `
@@ -22,9 +22,9 @@ export const wheatColorGLSL = `
   vec3 wheatColor(vec3 base, float tip, float season, float frost) {
     vec3 pigment = vec3(1.19,1.16,.61);
     vec3 grain = base * pigment * mix(.56,1.15,tip);
-    // Growing wheat has green heads even when the source scan is mature.
-    if (season<1.5) {
-      vec3 green=mix(vec3(.63,1.25,.36),vec3(.96,1.14,.36),season);
+    // Keep the scanned ripe heads in late summer, including the far field.
+    if (season<.5) {
+      vec3 green=vec3(.63,1.25,.36);
       grain=dot(base,vec3(.34,.56,.1))*green*mix(.69,1.15,tip);
     }
     return mix(grain,vec3(.79,.83,.88),.77*frost*tip);

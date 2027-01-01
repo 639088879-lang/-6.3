@@ -1,8 +1,9 @@
 import * as T from '../../staging_inspect/assets/three-DXfBzlfD.js';
-import { CHUNK_SIZE, HALF_WORLD, EYE_HEIGHT, QUALITY_PRESETS, TERRAIN_LOD, VEGETATION, WHEAT } from './config.js?v=20270101-20';
-import { PATH_RADIUS, roadDistance, waterNearby, wheatWeight } from './biomes.js?v=20270101-20';
-import { hash2, smoothstep } from './noise.js?v=20270101-20';
-import { wheatMaterial } from './wheat-material.js?v=20270101-20';
+import { CHUNK_SIZE, HALF_WORLD, EYE_HEIGHT, QUALITY_PRESETS, TERRAIN_LOD, VEGETATION, WHEAT } from './config.js?v=20270102-21';
+import { PATH_RADIUS, roadDistance, waterNearby, wheatWeight } from './biomes.js?v=20270102-21';
+import { onPlanks } from './irrigation.js?v=20270102-21';
+import { hash2, smoothstep } from './noise.js?v=20270102-21';
+import { wheatMaterial } from './wheat-material.js?v=20270102-21';
 
 // The two outer belts share the four-triangle GLB cross. The last belt
 // batches a whole terrain chunk and repeats the original ears across its width.
@@ -75,7 +76,7 @@ function createBatch(field, cell, tile) {
 
     const distance = nearRoad ? roadDistance(px, pz) : Infinity;
     const span = width * (.86 + .25 * random());
-    if (nearWater && waterNearby(px,pz,.54*span)) continue;
+    if (onPlanks(px,pz,.54*span) || (nearWater && waterNearby(px,pz,.54*span))) continue;
     if (distance < PATH_RADIUS + span*.45 + random()*.12) continue;
     const height = WHEAT.minHeight + (WHEAT.maxHeight - WHEAT.minHeight) * Math.sqrt(random());
     const angle = Math.PI * 2 * random(), a = Math.cos(angle), b = Math.sin(angle);
