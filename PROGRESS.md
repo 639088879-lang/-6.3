@@ -6,7 +6,9 @@
 
 `4c30098` 已包含撤掉网页瀑布和岩台的改动，也已跟踪 `src/cave-light.js`。后续 `9d5e398` 将网页扩至 4,000 × 4,000 米，加入远景植被和鼠标移动转向。复核时 GitHub 的 `main` 与该提交相同，[对应 Pages 作业](https://github.com/639088879-lang/-6.3/actions/runs/53150850203) 的构建、部署和状态上报全部成功。
 
-本次网页版本为 `20270101-20`，沿用 `world_2km/` 地址。要核对当前发布，先用 `git rev-parse HEAD` 与 `git ls-remote --heads origin main` 对照提交，再在 [Actions](https://github.com/639088879-lang/-6.3/actions) 核查相同提交的 Pages 作业。用带版本号的请求比对[根入口](https://639088879-lang.github.io/-6.3/?v=20270101-20)、[预览入口](https://639088879-lang.github.io/-6.3/world_2km/?v=20270101-20) 及 `src/main.js`、`src/config.js`、`src/hydrology.js` 和 `src/distance-cover.js`，避免把旧缓存或旧作业当成新版本。
+本机网页修复提交 `0359a92`（`20270101-20`）沿用 `world_2km/` 地址。2027-01-01 14:51 UTC，自动审批拒绝了 `git push origin main`。此操作会公开代码和交接文档，原交接没有要求对外发布，本轮也未明确授权。未触发新部署。
+
+14:52 UTC 只读复核了[根入口](https://639088879-lang.github.io/-6.3/)、[预览入口](https://639088879-lang.github.io/-6.3/world_2km/) 及 `src/main.js`、`src/config.js`、`src/hydrology.js` 和 `src/distance-cover.js`。六个响应均为 HTTP 200，原始字节计算出的 Git 对象标识与 `9d5e398` 一致。将来获得公开发布授权后，用 `git rev-parse HEAD` 与 `git ls-remote --heads origin main` 对照提交，再在 [Actions](https://github.com/639088879-lang/-6.3/actions) 核查相同提交的 Pages 作业并比对上述文件。
 
 ### 网页验收
 

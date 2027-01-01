@@ -1,6 +1,6 @@
 # 青野·漫游
 
-[在线预览](https://639088879-lang.github.io/-6.3/world_2km/?v=20270101-20) · [操作与测试机位](world_2km/README.md) · [开发交接](HANDOFF.md) · [验证记录](PROGRESS.md)
+[已发布的预览](https://639088879-lang.github.io/-6.3/world_2km/) · [操作与测试机位](world_2km/README.md) · [开发交接](HANDOFF.md) · [验证记录](PROGRESS.md)
 
 网页展示 4 × 4 公里的山林水系。出生点在西北山脊，东侧山泉经浅滩和洞口水潭流向谷地、青石桥和湖泊。为了保留原有链接，预览目录仍叫 `world_2km/`。全图有 40 × 40 个 100 米区块，使用四级地形细节和分区植被。
 
