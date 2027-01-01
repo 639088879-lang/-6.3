@@ -1,11 +1,9 @@
 import * as T from '../../staging_inspect/assets/three-DXfBzlfD.js';
-import { rockGeometry } from './rocks.js?v=20261230-17';
-import { waterfallRockMaterial } from './ground-material.js?v=20261230-17';
-import { fallBlocks, bridgePoint, bridgeDeck, soffit } from './hydrology.js?v=20261230-17';
-import { interior, escarpment, fracture } from './karst.js?v=20261230-17';
-import { hash2, lerp, smoothstep } from './noise.js?v=20261230-17';
-import { sceneLighting } from './atmosphere.js?v=20261230-17';
-import { Surface, addMesh } from './riparian-mesh.js?v=20261230-17';
+import { bridgePoint, bridgeDeck, soffit } from './hydrology.js?v=20261230-18';
+import { interior, caveMouth, fracture } from './karst.js?v=20261230-18';
+import { hash2, lerp, smoothstep } from './noise.js?v=20261230-18';
+import { sceneLighting } from './atmosphere.js?v=20261230-18';
+import { Surface, addMesh } from './riparian-mesh.js?v=20261230-18';
 
 // Dark wet seams contrast with the paler worn tops. Reuse the terrain's
 // packed roughness maps.
@@ -80,44 +78,9 @@ function bridge() {
   return mesh.geometry();
 }
 
-// Bake the woodland rock variants in world metres into a single PBR
-// draw. Reproject each rotated facet at the same scale as the cave.
-function outcrops() {
-  const batch=new Surface();
-  for (const [i,{x,r,front,back,bottom,top}] of fallBlocks.entries()) {
-    const source=rockGeometry(i%4,true);
-    source.rotateY(i*2.39996);
-    source.computeBoundingBox();
-    const {min,max}=source.boundingBox;
-    const size=max.clone().sub(min);
-    const p=source.attributes.position;
-    const tint=.71+.25*hash2(i,13);
-    for (let j=0;j<p.count;j+=3) {
-      const points=[];
-      for (let k=j;k<j+3;k++) {
-        const q=new T.V().fromBufferAttribute(p,k).sub(min).divide(size);
-        points.push(new T.V(x+(2*q.x-1)*r,lerp(bottom,top,q.y),lerp(front,back,q.z)));
-      }
-      const [a,b,c]=points;
-      const n=b.clone().sub(a).cross(c.clone().sub(a));
-      const up=Math.abs(n.y)>Math.max(Math.abs(n.x),Math.abs(n.z));
-      for (const v of points) {
-        batch.indices.push(batch.p.length/3);
-        batch.p.push(v.x,v.y,v.z);
-        batch.uv.push((!up && Math.abs(n.x)>Math.abs(n.z)?v.z:v.x)*.24,(up?v.z:v.y)*.24);
-        batch.color.push(tint,tint,tint);
-      }
-    }
-    source.dispose();
-  }
-  return batch.geometry();
-}
-
 export function landmarks(group,maps,season) {
   const stone=mineralMaterial(maps,season);
   addMesh(group,'BluestoneArch',bridge(),stone);
   addMesh(group,'BedrockInterior',interior(),stone);
-  const bedrock=waterfallRockMaterial(maps);
-  addMesh(group,'WaterfallBoulders',outcrops(),bedrock);
-  addMesh(group,'WaterfallCliff',escarpment(),bedrock);
+  addMesh(group,'CaveMouth',caveMouth(),stone);
 }

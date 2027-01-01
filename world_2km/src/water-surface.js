@@ -1,8 +1,8 @@
 import * as T from '../../staging_inspect/assets/three-DXfBzlfD.js';
-import { surfaceHeight } from './height.js?v=20261230-17';
-import { LAKE, POOL, grotto, caveFloor, waterLevel, riverAt, intersectsChannel, puddles } from './hydrology.js?v=20261230-17';
-import { sceneLighting, skyLight } from './atmosphere.js?v=20261230-17';
-import { addMesh, Surface } from './riparian-mesh.js?v=20261230-17';
+import { sampleTerrainHeight } from './height.js?v=20261230-18';
+import { LAKE, grotto, caveFloor, waterLevel, riverAt, intersectsChannel, puddles } from './hydrology.js?v=20261230-18';
+import { sceneLighting, skyLight } from './atmosphere.js?v=20261230-18';
+import { addMesh, Surface } from './riparian-mesh.js?v=20261230-18';
 
 // Keep wet triangles and one dry edge vertex for sub-cell shorelines.
 // colour stores water column and the signed downstream tangent.
@@ -12,7 +12,7 @@ function sheet(x0,z0,step) {
   for (let j=0;j<=n;j++) for (let i=0;i<=n;i++) {
     const x=x0+i*step,z=z0+j*step;
     const r=riverAt(x,z), y=waterLevel(x,z,r);
-    const depth=Number.isFinite(y) ? y-surfaceHeight(x,z) : -Infinity;
+    const depth=Number.isFinite(y) ? y-sampleTerrainHeight(x,z) : -Infinity;
     const stream=r && r.d<9 && y>LAKE+.001;
     vertices.push([x,y,z,x,z,[depth,stream?r.dx:0,stream?r.dz:0]]);
     if (depth>0) wet.add(vertices.length-1);
@@ -33,7 +33,6 @@ function sheet(x0,z0,step) {
   }
   for (let j=0;j<n;j++) for (let i=0;i<n;i++) {
     const a=j*(n+1)+i,b=a+1,c=a+n+1,d=c+1;
-    if (vertices[a][2]===500 && Math.abs(vertices[a][0]-400)<28) continue;
     emit(a,c,b); emit(b,c,d);
   }
   return g.indices.length ? g.geometry() : null;
@@ -106,7 +105,7 @@ export function waterMaterial(uniforms) {
         if (depth<=.001) discard;
         float path=length(vViewPosition);
         vec2 p=wetPoint.xz;
-        float cave=step(500.1,p.y)*step(wetPoint.y,118.);
+        float cave=step(500.1,p.y)*step(abs(p.x-400.),15.);
         vec2 flow=column.yz;
         vec2 drift=mix(vec2(.085,.051),flow*.67,clamp(length(flow),0.,1.))*(1.-.93*cave);
         vec2 q=p-drift*seconds;
@@ -122,9 +121,6 @@ export function waterMaterial(uniforms) {
           float r=length(wake);
           slope+=wake/max(.04,r)*wader.z*.075*sin(r*16.-seconds*8.)*exp(-1.7*r);
         }
-        float impact=length((p-vec2(400.,497.6))*vec2(.62,1.));
-        float foam=(1.-smoothstep(.33,2.19,impact))*(.55+.45*turbulence(p*6.+seconds));
-        slope*=1.+2.*foam;
         vec3 worldN=normalize(vec3(slope.x,1.,slope.y));
         normal=mat3(viewMatrix)*worldN;
         float facing=clamp(dot(normal,normalize(vViewPosition)),.015,1.);
@@ -150,12 +146,12 @@ export function waterMaterial(uniforms) {
         }
         vec3 scatter=mix(vec3(.027,.133,.096),vec3(.004,.043,.039),smoothstep(.24,5.7,depth));
         float shoreline=smoothstep(.0,.096,depth);
-        diffuseColor.rgb=mix(scatter,vec3(.67,.77,.81),foam+lakeMist)*(1.-.64*cave);
-        diffuseColor.a=shoreline*clamp(opacity+(1.-opacity)*fresnel+foam+lakeMist,0.,1.);
+        diffuseColor.rgb=mix(scatter,vec3(.67,.77,.81),lakeMist)*(1.-.64*cave);
+        diffuseColor.a=shoreline*clamp(opacity+(1.-opacity)*fresnel+lakeMist,0.,1.);
       `)
       .replace('#include <opaque_fragment>',`
         outgoingLight=totalDiffuse*(1.-fresnel)+min(totalSpecular,vec3(1.14))*(1.-.83*narrow*distanceFade);
-        outgoingLight+=env*(fresnel*shoreline/max(diffuseColor.a,.04))*(1.-foam);
+        outgoingLight+=env*(fresnel*shoreline/max(diffuseColor.a,.04));
         #include <opaque_fragment>
       `);
     // Framebuffer colour has already passed through ACES and output encoding.

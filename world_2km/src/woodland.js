@@ -1,16 +1,16 @@
 import * as T from '../../staging_inspect/assets/three-DXfBzlfD.js';
-import { CHUNK_SIZE, HALF_WORLD, GRID_SIZE, LANDMARKS, VEGETATION, WATER_NODES, SPAWN } from './config.js?v=20261230-17';
-import { regionAt, roadDistance, waterNearby, surfaceLayers } from './biomes.js?v=20261230-17';
-import { hash2, valueNoise, smoothstep } from './noise.js?v=20261230-17';
-import { lakeMargin } from './hydrology.js?v=20261230-17';
-import { sampleTerrainHeight } from './height.js?v=20261230-17';
-import { rootPlane } from './wheat.js?v=20261230-17';
-import { meadowGeometry } from './woodland-geometry.js?v=20261230-17';
-import { woodlandMaterials } from './woodland-material.js?v=20261230-17';
+import { CHUNK_SIZE, HALF_WORLD, GRID_SIZE, LANDMARKS, VEGETATION, WATER_NODES, SPAWN } from './config.js?v=20261230-18';
+import { regionAt, roadDistance, waterNearby, surfaceLayers } from './biomes.js?v=20261230-18';
+import { hash2, valueNoise, smoothstep } from './noise.js?v=20261230-18';
+import { lakeMargin } from './hydrology.js?v=20261230-18';
+import { sampleTerrainHeight } from './height.js?v=20261230-18';
+import { rootPlane } from './wheat.js?v=20261230-18';
+import { meadowGeometry } from './woodland-geometry.js?v=20261230-18';
+import { woodlandMaterials } from './woodland-material.js?v=20261230-18';
 
-import { clearFoot, rockGeometry, rockMaterial, rockSeeds } from './rocks.js?v=20261230-17';
-import { treeMaterial, canopyTint, prepareBroadleaf } from './tree-assets.js?v=20261230-17';
-import { treePlacement, rootSink, trunkCircles, slide } from './tree-placement.js?v=20261230-17';
+import { clearFoot, rockGeometry, rockMaterial, rockSeeds } from './rocks.js?v=20261230-18';
+import { treeMaterial, canopyTint, prepareBroadleaf } from './tree-assets.js?v=20261230-18';
+import { treePlacement, rootSink, trunkCircles, slide } from './tree-placement.js?v=20261230-18';
 
 // Reserve a window around each spreading tree, even across tile boundaries.
 // The bridge approach is measured from the crossing.

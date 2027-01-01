@@ -1,7 +1,7 @@
 // Indexed batches in world metres. Shared vertices soften the chipped arrises,
 // while the faces retain independent UV directions for the stone scans.
 import * as T from '../../staging_inspect/assets/three-DXfBzlfD.js';
-import { hash2 } from './noise.js?v=20261230-17';
+import { hash2 } from './noise.js?v=20261230-18';
 
 export class Surface {
   p=[]; uv=[]; color=[]; indices=[];

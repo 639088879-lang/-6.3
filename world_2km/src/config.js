@@ -62,7 +62,7 @@ export const REGION_DEFINITIONS = [
 // In the valley map +Z is north and +X is east.
 export const PEAK=[482,718];
 export const WATER_PATH = [
-  [544,639],[503,609],[448,569],[420,528],[400,503.125],
+  [544,639],[503,609],[464,562],[449,527],[424,493],
   [400,489],[372,420],[310,343],[314,262],[235,180],[196,121],
   [150,48],[170,-40],[102,-144],[80,-230],[24,-268],[-30,-351],
   [-110,-390],[-209,-402],[-306,-477],[-408,-521],[-520,-560],
@@ -79,6 +79,6 @@ export const MOUNTAIN_ROAD = [
 ];
 
 export const WATER_NODES = {
-  spring: WATER_PATH[0],waterfall: [400,500],cave: [400,571],
+  spring: WATER_PATH[0],mouth: [400,500],cave: [400,571],
   stream: [80,-230],bridge: [-110,-390],lake: [-520,-560],
 };

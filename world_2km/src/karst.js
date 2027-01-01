@@ -1,23 +1,21 @@
-import { relief } from '../assets/karst-relief.js?v=20261230-17';
-import { fallZ, ledge, POOL, cavePoint, caveLength, caveWidth, caveHeight, caveFloor, fissures, opening } from './hydrology.js?v=20261230-17';
-import { surfaceHeight as ground } from './height.js?v=20261230-17';
-import { lerp, smoothstep } from './noise.js?v=20261230-17';
-import { Surface } from './riparian-mesh.js?v=20261230-17';
-import * as T from '../../staging_inspect/assets/three-DXfBzlfD.js';
+import { relief } from '../assets/karst-relief.js?v=20261230-18';
+import { mouthX, mouthZ, portal, POOL, cavePoint, caveLength, caveWidth, caveHeight, caveFloor, fissures, opening } from './hydrology.js?v=20261230-18';
+import { sampleTerrainHeight as ground } from './height.js?v=20261230-18';
+import { lerp, smoothstep } from './noise.js?v=20261230-18';
+import { Surface } from './riparian-mesh.js?v=20261230-18';
 
-const cell=3.125, passage=56, wallRows=26, cliffRows=72, flank=7;
+const cell=3.125, passage=56, wallRows=26, archRows=12, flank=5;
 const slotWidth=6, slotLength=10;
-// Split the terrain triangles on the same lattice as the replacement rock.
-// The order follows TerrainChunk's west, +Z, east, -Z edge traversal.
+// Match the actual arch and skylights on each of the four terrain edges.
 export function rimDivisions(x,z) {
-  if (x<ledge.left-cell || x>ledge.right || z<fallZ-cell || z>ledge.back) return null;
-  const across=Math.abs(x+cell/2-400)<cell ? passage/2 : flank;
-  const along=z===fallZ ? wallRows+cliffRows : 1;
+  if (x<portal.left-cell || x>portal.right || z<mouthZ-cell || z>mouthZ+caveLength) return null;
+  const across=Math.abs(x+cell/2-mouthX)<cell ? passage/2 : flank;
+  const along=z===mouthZ ? wallRows+archRows : slotLength;
   return [
     opening(x-cell,z) ? along : 1,
-    z+cell===fallZ && opening(x,z+cell) ? across : 1,
+    opening(x,z+cell) ? (z+cell===mouthZ?across:slotWidth) : 1,
     opening(x+cell,z) ? along : 1,
-    1,
+    opening(x,z-cell) ? (z===portal.back?across:slotWidth) : 1,
   ];
 }
 
@@ -29,17 +27,8 @@ function rim(x,z) {
   return [x,ground(x,z),z];
 }
 
-// On the two side seams follow the lower slope up to the crest. Avoid
-// sampling the plunge pool when estimating a slope on the upper layer.
-export function rimNormal(x,z,target) {
-  const near=z<ledge.crest ? z-cell : Math.max(ledge.crest,z-cell);
-  const dx=(ground(x-cell,z)-ground(x+cell,z))/(2*cell);
-  const dz=(ground(x,near)-ground(x,z+cell))/(z+cell-near);
-  return target.set(dx,1,dz).normalize();
-}
-
 // A signed scan, sampled in rock metres at two scales. Use the same joints
-// across ceiling, walls and cliff so there is no enclosing outer cave mesh.
+// across ceiling, walls and entrance so there is no enclosing outer cave mesh.
 function scan(x,y) {
   const u=x*14,v=y*14,i=Math.floor(u),j=Math.floor(v);
   const h=(a,b)=>relief.charCodeAt((a&127)+128*(b&127));
@@ -91,7 +80,7 @@ export function interior() {
       const across=face<2?face:u, along=face<2?u:face-2;
       const s=f.s+along*f.span;
       const [a,h,b]=ceiling(s,2*(start+slotWidth*across)/passage-1);
-      const [x,top,z]=rim(f.x+cell*across,fallZ+s);
+      const [x,top,z]=rim(f.x+cell*across,mouthZ+s);
       const q=Math.sin(Math.PI*t);
       const neck=(.5-across)*f.width+.35*fracture(3*t,along*6);
       return [lerp(a,x,t)+q*neck,lerp(h,top,t),lerp(b,z,t)+q*.31*fracture(across*4,t*9),
@@ -101,89 +90,35 @@ export function interior() {
   return g.geometry();
 }
 
-// The projecting rock carries the upstream bed above the lower grade.
-// Only the lip and light wells need finer edge splits than the mountain.
-function rockShelf(g) {
-  const point=(x,z)=>{
-    const [a,h,b]=rim(x,z);
-    const id=g.p.length/3;
-    g.p.push(a,h,b);
-    g.uv.push(a*.23,b*.23);
-    g.color.push(1,1,1);
-    return id;
-  };
-  const hole=(x,z)=>fissures.some(f=>x===f.x && z>=f.z && z<f.z+f.span);
-  for (let z=ledge.crest;z<ledge.back;z+=cell) for (let x=ledge.left;x<ledge.right;x+=cell) {
-    if (hole(x,z)) continue;
-    const lip=Math.abs(x+cell/2-400)<cell ? passage/2 : flank;
-    const center=point(x+cell/2,z+cell/2),ring=[];
-    function edge(a,b,dx,dz,count) {
-      for (let i=0;i<count;i++) ring.push(point(a+dx*i/count,b+dz*i/count));
-    }
-    edge(x,z,0,cell,hole(x-cell,z)?slotLength:1);
-    edge(x,z+cell,cell,0,hole(x,z+cell)?slotWidth:1);
-    edge(x+cell,z+cell,0,-cell,hole(x+cell,z)?slotLength:1);
-    edge(x+cell,z,-cell,0,z===ledge.crest?lip:hole(x,z-cell)?slotWidth:1);
-    for (let i=0;i<ring.length;i++) g.indices.push(center,ring[i],ring[(i+1)%ring.length]);
-  }
-}
-
-// Span the cut terrain strip. Its foot and crest share the exact terrain
-// vertices. The two jambs follow the displaced stone at the first station.
-export function escarpment() {
+// One cell deep. The arch joins the cave's first row to the hill without
+// covering any of the ordinary terrain or changing its material.
+export function caveMouth() {
   const g=new Surface();
-  rockShelf(g);
-  const shelfCount=g.p.length/3;
-  for (let section=-1;section<=1;section++) {
-    const start=[ledge.left,400-cell,400+cell][section+1],span=section?ledge.right-400-cell:2*cell;
-    const columns=section ? span/cell*flank : passage;
+  for (const side of [-1,0,1]) {
+    const start=[portal.left,mouthX-cell,mouthX+cell][side+1];
+    const span=side ? portal.right-mouthX-cell : 2*cell;
+    const columns=side ? span/cell*flank : passage;
     const profiles=Array.from({length:columns+1},(_,i)=>{
       const u=i/columns,x=Math.fround(start+span*u);
-      const foot=ground(x,fallZ),crest=ground(x,ledge.crest);
-      const blend=section ? (section<0?u:1-u)**3 : 0;
-      const fade=smoothstep(0,9,ledge.right-400-Math.abs(x-400));
-      // Meet the uncut slope at both ends, then ease into the vertical
-      // jambs. Both grids share the entire joint, including its depth.
-      const t=(1-fade)*wallRows/(wallRows+cliffRows);
-      const head=section ? lerp(lerp(foot+Math.min(5.37,(crest-foot)*.4),ceiling(0,section)[1],blend),
-        lerp(foot,crest,wallRows/(wallRows+cliffRows)),1-fade) : ceiling(0,2*u-1)[1];
-      return {x,foot,crest,head,blend,fade,z:fallZ+cell*t};
+      const foot=ground(x,mouthZ),top=ground(x,portal.back);
+      const blend=side ? (side<0 ? u : 1-u)**2 : 1;
+      const t=wallRows/(wallRows+archRows);
+      const head=lerp(lerp(foot,top,t),ceiling(0,side || 2*u-1)[1],blend);
+      return {x,foot,head,top,blend,z:mouthZ+cell*t*(1-blend)};
     });
-    if (section) g.grid(columns,wallRows,(u,v,i)=>{
-      const {x,foot,head,blend,fade,z}=profiles[i];
-      const [jamb,jambY]=wall(0,section,v);
-      const y=blend===1 ? jambY : lerp(foot,head,v),depth=lerp(fallZ,z,v);
-      const point=fade ? [x+(jamb-400-cell*section)*blend,y,depth] : rim(x,depth);
-      const light=1-.16*fade;
-      return [...point,x*.25,y*.26,[light,light,light]];
+    if (side) g.grid(columns,wallRows,(u,v,i)=>{
+      const {x,foot,head,blend,z}=profiles[i];
+      const [jamb,jambY]=wall(0,side,v);
+      const y=blend===1 ? jambY : lerp(foot,head,v),depth=lerp(mouthZ,z,v);
+      const point=blend ? [x+(jamb-mouthX-cell*side)*blend,y,depth] : rim(x,depth);
+      return [...point,x*.25,y*.26,tone(0,u)];
     },null,true);
-    g.grid(columns,cliffRows,(u,t,i)=>{
-      const {x,head,crest,fade,z}=profiles[i];
-      // Round the upper beds into the shelf and project broad buttresses
-      // towards the pool on either side of the recessed watercourse.
-      const round=fade*smoothstep(.71,1,t);
-      const y=lerp(head,crest,t+.88*(1-t)*round);
-      const buttress=smoothstep(3,12,Math.abs(x-400))*(1.24+.67*Math.sin(x*.37));
-      const shift=fade*Math.sin(t*Math.PI)*(.63-buttress+fracture(x,y)*1.25);
-      const base=lerp(z,ledge.crest,t);
-      // Taper inward displacement as the rock joins the stream bed.
-      // Otherwise the last fractured rows fold behind the walkable rim.
-      const room=ledge.crest-base;
-      const depth=base+(shift>0 ? shift*room/Math.hypot(shift,room) : shift);
-      const point=fade ? [x,y,depth] : rim(x,depth);
-      const light=1-.16*fade*(1-round);
-      return [...point,x*.227,y*.23,[light,light,light]];
+    g.grid(columns,archRows,(u,t,i)=>{
+      const {x,head,top,blend,z}=profiles[i];
+      const y=lerp(head,top,t),depth=lerp(z,portal.back,t);
+      const point=blend ? [x,y,depth] : rim(x,depth);
+      return [...point,x*.25,y*.26,tone(0,u)];
     },null,true);
   }
-  const geometry=g.geometry();
-  const {position,normal}=geometry.attributes,n=new T.V();
-  // The triangulated shelf has duplicated UV vertices at each fan.
-  // Match them, the upper lip and the mountain along the three shared sides.
-  for (let i=0;i<position.count;i++) {
-    const x=position.getX(i),z=position.getZ(i);
-    if (i>=shelfCount && z!==ledge.crest && x!==ledge.left && x!==ledge.right) continue;
-    rimNormal(x,z,n);
-    normal.setXYZ(i,n.x,n.y,n.z);
-  }
-  return geometry;
+  return g.geometry();
 }

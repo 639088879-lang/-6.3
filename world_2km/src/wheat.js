@@ -1,8 +1,8 @@
 import * as T from '../../staging_inspect/assets/three-DXfBzlfD.js';
-import { CHUNK_SIZE, HALF_WORLD, EYE_HEIGHT, QUALITY_PRESETS, TERRAIN_LOD, VEGETATION, WHEAT } from './config.js?v=20261230-17';
-import { PATH_RADIUS, roadDistance, waterNearby, wheatWeight } from './biomes.js?v=20261230-17';
-import { hash2, smoothstep } from './noise.js?v=20261230-17';
-import { wheatMaterial } from './wheat-material.js?v=20261230-17';
+import { CHUNK_SIZE, HALF_WORLD, EYE_HEIGHT, QUALITY_PRESETS, TERRAIN_LOD, VEGETATION, WHEAT } from './config.js?v=20261230-18';
+import { PATH_RADIUS, roadDistance, waterNearby, wheatWeight } from './biomes.js?v=20261230-18';
+import { hash2, smoothstep } from './noise.js?v=20261230-18';
+import { wheatMaterial } from './wheat-material.js?v=20261230-18';
 
 // The two outer belts share the four-triangle GLB cross. The last belt
 // batches a whole terrain chunk and repeats the original ears across its width.

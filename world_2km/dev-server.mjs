@@ -1,10 +1,10 @@
 import { createReadStream, existsSync, statSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { fileURLToPath } from 'node:url';
-import { extname, join, normalize, resolve } from 'node:path';
+import { extname, join } from 'node:path';
 
-const root = resolve(new URL('.', import.meta.url).pathname);
-const workspace = resolve(join(root, '..'));
+// Convert the file URL before joining request paths (drive letters, spaces, Unicode).
+const workspace = fileURLToPath(new URL('../', import.meta.url));
 const port = Number(process.env.PORT || 4173);
 const mime = {
   '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8',
@@ -12,10 +12,10 @@ const mime = {
   '.wasm': 'application/wasm', '.webp': 'image/webp', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.png': 'image/png', '.svg': 'image/svg+xml',
 };
 
-function safePath(urlPath) {
+export function previewPath(urlPath) {
   const decoded = decodeURIComponent((urlPath || '/').split('?')[0]);
   const candidate = decoded === '/' ? '/index.html' : decoded;
-  const absolute = normalize(join(workspace, candidate));
+  const absolute = join(workspace, candidate);
   if (!absolute.startsWith(workspace)) return null;
   if (existsSync(absolute) && statSync(absolute).isDirectory()) return join(absolute, 'index.html');
   if (decoded.endsWith('/') && !existsSync(absolute)) return join(absolute, 'index.html');
@@ -23,7 +23,7 @@ function safePath(urlPath) {
 }
 
 export const server = createServer((request, response) => {
-  const file = safePath(request.url);
+  const file = previewPath(request.url);
   if (!file || !existsSync(file) || !statSync(file).isFile()) {
     response.writeHead(404, { 'content-type': 'text/plain; charset=utf-8' });
     response.end('Not found');

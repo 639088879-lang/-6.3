@@ -82,8 +82,8 @@ try {
           yaw:mesh.rotation.y-state.yaw};
       };
       window.fly=()=>{ for (let i=0;i<80;i++) move(.05); };
-      window.crossCrest=()=>{
-        // Cross the lower passage, rock lip and the three skylights using
+      window.crossHill=()=>{
+        // Cross the pool, cave entrance and the three skylights using
         // the same foot probes and motion as a player in free flight.
         Object.assign(state,{x:400,z:497,playerY:205,yaw:Math.PI,pitch:0,delta:1/60});
         follow.reset();
@@ -98,7 +98,7 @@ try {
         return closest;
       };
       window.walkCave=(route,thirdPerson)=>{
-        window.visit('waterfall');
+        window.visit('pool');
         if (state.thirdPerson!==thirdPerson) perspective();
         state.delta=1/60;
         let jumps=0,steps=0;
@@ -119,7 +119,7 @@ try {
         return {jumps,steps,visible:traveler.mesh.visible};
       };`});
   });
-  const url='http://127.0.0.1:'+server.address().port+'/world_2km/?test=waterfall&quality='+quality;
+  const url='http://127.0.0.1:'+server.address().port+'/world_2km/?test=pool&quality='+quality;
   await page.goto(url,{timeout:90000});
   assert.deepEqual(errors,[]);
   const start=await page.evaluate(()=>{
@@ -167,7 +167,7 @@ try {
   await page.keyboard.down('Space');
   assert.ok((await debug()).keys.includes('Space'),'settings retained the flight shortcut');
   await page.keyboard.up('Space');
-  assert.ok(await page.evaluate(()=>window.crossCrest())>3);
+  assert.ok(await page.evaluate(()=>window.crossHill())>3);
   await open.click();
   assert.equal(await panel.locator('fieldset').count(),4);
   await page.keyboard.press('v');
@@ -217,7 +217,7 @@ try {
     assert.equal(result.visible,third);
     console.log(third?'Third person':'First person',result);
   }
-  for (const name of ['waterfall','crest','cave','grotto','wheat','bridge','shore','forest']) {
+  for (const name of ['pool','hillside','cave','grotto','wheat','bridge','shore','forest']) {
     await page.evaluate(view=>window.visit(view),name);
     await page.waitForFunction(()=>window.ready(),null,{timeout:90000,polling:20});
     const stats=await page.evaluate(()=>window.draw());
@@ -225,7 +225,7 @@ try {
     assert.deepEqual(errors,[]);
     assert.equal(stats.error,0);
     assert.ok(stats.gpu.triangles>0 && Number.isFinite(stats.groundY));
-    assert.equal(stats.water.reflection,quality==='high' && !['cave','grotto','forest'].includes(name));
+    assert.equal(stats.water.reflection,quality==='high' && !['hillside','cave','grotto','forest'].includes(name));
   }
 } finally {
   server.close();

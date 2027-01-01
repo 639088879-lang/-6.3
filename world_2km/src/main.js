@@ -1,18 +1,18 @@
-import { loadSettings, installSettings, FramePacer } from './settings.js?v=20261230-17';
-import { Watershed } from './watershed.js?v=20261230-17';
-import { constrainWalk, waterDepth, floorHeight, cameraFloor, ceilingHeight, waterLanding } from './water-contact.js?v=20261230-17';
+import { loadSettings, installSettings, FramePacer } from './settings.js?v=20261230-18';
+import { Watershed } from './watershed.js?v=20261230-18';
+import { constrainWalk, waterDepth, floorHeight, cameraFloor, ceilingHeight, waterLanding } from './water-contact.js?v=20261230-18';
 import * as T from '../../staging_inspect/assets/three-DXfBzlfD.js';
-import { CHUNK_COUNT, EYE_HEIGHT, HALF_WORLD, QUALITY_PRESETS, SHOW_DEV_CONTROLS, SPAWN, VEGETATION } from './config.js?v=20261230-17';
-import { coverageSummary, regionAt } from './biomes.js?v=20261230-17';
-import { daylight, applyLighting, CascadedShadows } from './atmosphere.js?v=20261230-17';
-import { SeasonState } from './season.js?v=20261230-17';
-import { sampleTerrainHeight, TerrainSampler } from './terrain.js?v=20261230-17';
-import { ChunkScheduler, LocalAssetStreamer } from './streaming.js?v=20261230-17';
-import { FollowCamera } from './follow-camera.js?v=20261230-17';
-import { Traveler } from './traveler.js?v=20261230-17';
-import { installControls } from './controls.js?v=20261230-17';
-import { FrameMeter, inspectionStart } from './inspection.js?v=20261230-17';
-import { clamp } from './noise.js?v=20261230-17';
+import { CHUNK_COUNT, EYE_HEIGHT, HALF_WORLD, QUALITY_PRESETS, SHOW_DEV_CONTROLS, SPAWN, VEGETATION } from './config.js?v=20261230-18';
+import { coverageSummary, regionAt } from './biomes.js?v=20261230-18';
+import { daylight, applyLighting, CascadedShadows } from './atmosphere.js?v=20261230-18';
+import { SeasonState } from './season.js?v=20261230-18';
+import { sampleTerrainHeight, TerrainSampler } from './terrain.js?v=20261230-18';
+import { ChunkScheduler, LocalAssetStreamer } from './streaming.js?v=20261230-18';
+import { FollowCamera } from './follow-camera.js?v=20261230-18';
+import { Traveler } from './traveler.js?v=20261230-18';
+import { installControls } from './controls.js?v=20261230-18';
+import { FrameMeter, inspectionStart } from './inspection.js?v=20261230-18';
+import { clamp } from './noise.js?v=20261230-18';
 
 const canvas = document.querySelector('#world-canvas');
 const statusElement = document.querySelector('#world-status');
@@ -298,7 +298,7 @@ function updateHud() {
   const stats = scheduler.stats;
   chunkElement.textContent = `活跃区块 ${stats.loaded} / ${CHUNK_COUNT}`;
   lodElement.textContent = `LOD ${stats.lodCounts.join(' · ')}`;
-  const region=regionAt(state.x,state.z);
+  const region=regionAt(state.x,state.z,state.groundY);
   const place=region==='waterbed' ? '山泉与湖溪' : region;
   statusElement.textContent = state.overview ? '2×2km 俯瞰布局 · 20×20 分块' :
     `${state.creative ? '自由飞行' : '地面漫游'} · ${place} · 海拔 ${state.playerY.toFixed(1)} m`;

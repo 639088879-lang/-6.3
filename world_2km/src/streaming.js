@@ -1,11 +1,11 @@
-import { intersectsChannel } from './hydrology.js?v=20261230-17';
+import { intersectsChannel } from './hydrology.js?v=20261230-18';
 import * as T from '../../staging_inspect/assets/three-DXfBzlfD.js';
-import { CHUNK_SIZE, GRID_SIZE, HALF_WORLD, TERRAIN_LOD } from './config.js?v=20261230-17';
-export { LocalAssetStreamer } from './model-loader.js?v=20261230-17';
-import { TerrainChunk, buildHorizon } from './terrain.js?v=20261230-17';
-import { Woodland } from './woodland.js?v=20261230-17';
-import { WheatField } from './wheat.js?v=20261230-17';
-import { terrainMaterial } from './ground-material.js?v=20261230-17';
+import { CHUNK_SIZE, GRID_SIZE, HALF_WORLD, TERRAIN_LOD } from './config.js?v=20261230-18';
+export { LocalAssetStreamer } from './model-loader.js?v=20261230-18';
+import { TerrainChunk, buildHorizon } from './terrain.js?v=20261230-18';
+import { Woodland } from './woodland.js?v=20261230-18';
+import { WheatField } from './wheat.js?v=20261230-18';
+import { terrainMaterial } from './ground-material.js?v=20261230-18';
 
 function chunkKey(cx, cz) { return `${cx},${cz}`; }
 function chunkCenter(cx, cz) { return { x: -HALF_WORLD + (cx + .5) * CHUNK_SIZE, z: -HALF_WORLD + (cz + .5) * CHUNK_SIZE }; }

@@ -1,9 +1,9 @@
-import { sceneLighting } from './atmosphere.js?v=20261230-17';
+import { sceneLighting } from './atmosphere.js?v=20261230-18';
 import * as T from '../../staging_inspect/assets/three-DXfBzlfD.js';
-import { SeasonState } from './season.js?v=20261230-17';
-import { WHEAT } from './config.js?v=20261230-17';
-import { wheatWindGLSL, wheatColorGLSL } from './wheat-material.js?v=20261230-17';
-import { PATH_RADIUS, roads } from './biomes.js?v=20261230-17';
+import { SeasonState } from './season.js?v=20261230-18';
+import { WHEAT } from './config.js?v=20261230-18';
+import { wheatWindGLSL, wheatColorGLSL } from './wheat-material.js?v=20261230-18';
+import { PATH_RADIUS, roads } from './biomes.js?v=20261230-18';
 
 // Store both ends of each segment once. The closest point on the segment
 // gives a continuous distance, including at bends, forks and chunk seams.
@@ -12,7 +12,7 @@ const segments = roads.flatMap(route => route.slice(1).map(([x, z], i) => {
   return new T.z(ax, az, x - ax, z - az);
 }));
 
-// One world-space projection for the mountain, lip and individual boulders.
+// World-space projection for steep mountain slopes.
 // Compute the gradients outside the branch to keep mip selection continuous.
 const rockProjection = `
   vec4 projectRock(sampler2D cliffMap, sampler2D cliffNormal, vec3 face,
@@ -40,32 +40,10 @@ const rockProjection = `
   }
 `;
 
-// The waterfall never binds a grass, path, sediment or moss texture.
-export function waterfallRockMaterial(maps) {
-  const material=new T.x({...maps.mountain_rock,side:T.X,vertexColors:true,roughness:1});
-  material.customProgramCacheKey=()=>'waterfall-rock';
-  material.onBeforeCompile=shader=>{
-    sceneLighting(shader);
-    shader.fragmentShader=rockProjection+shader.fragmentShader
-      .replace('#include <map_fragment>',`
-        vec3 wp=cameraPosition-vViewPosition*mat3(viewMatrix);
-        vec3 face=normalize(vNormal)*mat3(viewMatrix);
-        vec3 stone;
-        vec4 stoneDetail=projectRock(map,normalMap,face,wp,1.,stone);
-        diffuseColor.rgb=stone;
-      `)
-      .replace('#include <roughnessmap_fragment>','float roughnessFactor=clamp(stoneDetail.a,.45,1.);')
-      .replace('#include <normal_fragment_maps>',`
-        normal=mat3(viewMatrix)*stoneDetail.xyz*(gl_FrontFacing?1.:-1.);
-      `);
-  };
-  return material;
-}
-
 // All layers use world coordinates on the original terrain triangles.
 const groundShader = `
   varying vec3 vSurface;
-  varying vec2 vBank;
+  varying float vBank;
   varying float vMeadow;
   varying vec2 vUnderstory;
   uniform vec4 paths[${segments.length}];
@@ -114,10 +92,10 @@ const surface = `
   // Smooth vertex normals can hide the steep side of a triangle at
   // a break in grade. Preserve exposed rock even under a forest canopy.
   vec3 geometric=normalize(cross(dFdx(vViewPosition),dFdy(vViewPosition)))*mat3(viewMatrix);
-  // Pure rock from ~36 degrees, and at every grade around the waterfall.
+  // Pure rock from ~36 degrees.
   // Use geometric slope only for coverage, never for faceted lighting.
   float bare=smoothstep(.095,.19,max(slope,1.-abs(geometric.y)));
-  cliff=max(cliff*(1.-.93*under),max(bare,vBank.y));
+  cliff=max(cliff*(1.-.93*under),bare);
   vec3 stone;
   vec4 stoneDetail=projectRock(cliffMap,cliffNormal,face,vec3(p.x,altitude,p.y),cliff,stone);
   float autumn = step(1.5,seasonIndex);
@@ -151,9 +129,9 @@ const surface = `
   float snowCover = snow*(1.-.8*track)*(1.-vSurface.x)*(1.-.6*mineral)*(1.-cliff);
   diffuseColor.rgb = mix(diffuseColor.rgb,vec3(.76,.81,.86)*(.66+1.23*blades),snowCover*.79*(1.-cover));
 
-  float bedCover=vSurface.x*smoothstep(-.86,-.16,vBank.x);
-  float wet=bedCover*smoothstep(-.24,.12,vBank.x);
-  float frost=snow*bedCover*(1.-smoothstep(-.07,.13,vBank.x));
+  float bedCover=vSurface.x*smoothstep(-.86,-.16,vBank);
+  float wet=bedCover*smoothstep(-.24,.12,vBank);
+  float frost=snow*bedCover*(1.-smoothstep(-.07,.13,vBank));
   vec3 sand=dirt*vec3(1.08,.99,.83)*(.87+.63*broad);
   diffuseColor.rgb=mix(diffuseColor.rgb,sand*(1.-wet*.37),bedCover*.86);
   diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.66,.73,.78),frost*.68);
@@ -195,7 +173,7 @@ export function terrainMaterial(season=new SeasonState()) {
       shader.uniforms[prefix+'Map']={value:pairs[2*i]};
       shader.uniforms[prefix+'Normal']={value:pairs[2*i+1]};
     });
-    shader.vertexShader = 'attribute vec2 bank; varying vec2 vBank; attribute vec3 surface; varying vec3 vSurface; attribute float meadow; varying float vMeadow; attribute vec2 understory; varying vec2 vUnderstory;\n'+
+    shader.vertexShader = 'attribute float bank; varying float vBank; attribute vec3 surface; varying vec3 vSurface; attribute float meadow; varying float vMeadow; attribute vec2 understory; varying vec2 vUnderstory;\n'+
       shader.vertexShader.replace('#include <begin_vertex>',`
         #include <begin_vertex>
         vBank=bank; vSurface=surface;

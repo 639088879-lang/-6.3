@@ -1,8 +1,10 @@
-import { bridgeLocal, BRIDGE_ROAD, opening } from './src/hydrology.js?v=20261230-17';
+import { bridgeLocal, BRIDGE_ROAD, opening } from './src/hydrology.js?v=20261230-18';
 import './travel-test.mjs';
 import './water-test.mjs';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
+import { fileURLToPath } from 'node:url';
+import { previewPath } from './dev-server.mjs';
 import draco from 'draco3dgltf';
 import sharp from 'sharp';
 import { CascadedShadows } from './src/atmosphere.js';
@@ -11,12 +13,25 @@ import { bands } from './src/wheat.js';
 import { slide, treePlacement, rootSink, trunkCircles } from './src/tree-placement.js';
 import * as T from '../staging_inspect/assets/three-DXfBzlfD.js';
 import { CHUNK_COUNT, CHUNK_SIZE, EYE_HEIGHT, GRID_SIZE, HALF_WORLD, LANDMARKS, QUALITY_PRESETS, PEAK, SPAWN, TERRAIN_LOD, VEGETATION, WATER_NODES, WATER_PATH, WHEAT } from './src/config.js';
-import { sampleTerrainHeight, TerrainSampler } from './src/terrain.js?v=20261230-17';
+import { sampleTerrainHeight, TerrainSampler } from './src/terrain.js?v=20261230-18';
 import { ChunkScheduler, LocalAssetStreamer } from './src/streaming.js';
 import { SeasonState } from './src/season.js';
-import { regionAt, surfaceLayers, coverageSummary, roads, roadDistance, PATH_RADIUS, waterInfo, waterNearby, wheatWeight } from './src/biomes.js?v=20261230-17';
+import { regionAt, surfaceLayers, coverageSummary, roads, roadDistance, PATH_RADIUS, waterInfo, waterNearby, wheatWeight } from './src/biomes.js?v=20261230-18';
 
+// Exercise the same path resolution as npm run dev without opening a port.
 const page=await readFile(new URL('./index.html',import.meta.url),'utf8');
+const version=page.match(/src="\.\/src\/main\.js\?v=([\d-]+)"/)?.[1];
+assert.ok(version && page.includes(`./styles.css?v=${version}"`),'world entry version');
+const home=await readFile(new URL('../index.html',import.meta.url),'utf8');
+assert.deepEqual(home.match(/world_2km\/\?v=[\d-]+/g),Array(3).fill(`world_2km/?v=${version}`));
+for (const [route,file] of [
+  ['/', '../index.html'],
+  ['/world_2km/?test=hillside', './index.html'],
+  ['/world_2km/?test=pool', './index.html'],
+  [`/world_2km/src/main.js?v=${version}`, './src/main.js'],
+  ['/staging_inspect/assets/three-DXfBzlfD.js', '../staging_inspect/assets/three-DXfBzlfD.js'],
+]) assert.equal(previewPath(route),fileURLToPath(new URL(file,import.meta.url)),route);
+
 const hud=page.match(/<main class="hud"[^>]*>([\s\S]*?)<\/main>/)?.[1] ?? '';
 assert.match(hud,/id="world-status"/);
 assert.match(hud,/id="lod-stat"[^<]*<\/span>\s*<\/div>\s*<\/div>\s*<div class="help">/);
@@ -148,7 +163,7 @@ function checkShader(material,depth=false) {
     assert.match(shader.fragmentShader,/wheatColor\(wheatEar\*light/);
     assert.match(shader.fragmentShader,/waveSlope/);
     assert.match(shader.fragmentShader,/textureGrad\(cliffNormal/);
-    assert.match(shader.fragmentShader,/max\(bare,vBank.y\)/);
+    assert.doesNotMatch(shader.fragmentShader,/vBank\.y|bedrockWeight/);
     assert.ok(shader.fragmentShader.indexOf('mix(diffuseColor.rgb,stone,cliff)')>
       shader.fragmentShader.indexOf('sand*(1.-wet'),'sediment overrides exposed rock');
     assert.match(shader.fragmentShader,/earLight\(p,gust\)/);
@@ -456,7 +471,9 @@ function verifyCollisionGrid() {
     assert.ok(Math.abs(first - (a + b + c) / 3) < 1e-7);
     assert.ok(Math.abs(second - (b + c + d) / 3) < 1e-7);
     assert.ok(Math.max(a,b,c,d)<=280);
-    maxGrade=Math.max(maxGrade,Math.hypot(b-a,c-a)/step,Math.hypot(d-b,d-c)/step);
+    // The arch and skylights replace these cells and are checked against
+    // the cave mesh in water-test. No height-field triangle spans a hole.
+    if (!opening(x,z)) maxGrade=Math.max(maxGrade,Math.hypot(b-a,c-a)/step,Math.hypot(d-b,d-c)/step);
     faces += 2;
   }
   console.log('Height field maximum angle',Math.atan(maxGrade)*180/Math.PI);
@@ -519,7 +536,7 @@ function verifySurface() {
   for (const [key, vertex] of vertices) if (open.has(vertex.id)) {
     const [x, z] = key.split(',').map(Number);
     if (Math.max(Math.abs(x),Math.abs(z))>3000) continue;
-    // The rock rim introduces vertices between the original grid corners.
+    // The cave rim introduces vertices between the original grid corners.
     // Only accept points on a cut cell's edge. water-test pairs each one
     // with the actual rock triangles, including the three skylights.
     const left=Math.floor(x/step)*step, top=Math.floor(z/step)*step;

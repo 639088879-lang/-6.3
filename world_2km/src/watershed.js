@@ -1,16 +1,16 @@
 import * as T from '../../staging_inspect/assets/three-DXfBzlfD.js';
-import { LAKE, POOL, lakeMargin, riverAt } from './hydrology.js?v=20261230-17';
-import { waterDepth } from './water-contact.js?v=20261230-17';
-import { waterMaterial, waterSheets } from './water-surface.js?v=20261230-17';
-import { landmarks } from './river-landmarks.js?v=20261230-17';
-import { BankLife } from './bank-life.js?v=20261230-17';
-import { cascade } from './waterfall.js?v=20261230-17';
+import { LAKE, POOL, aboveCave, mouthZ, mouthX, lakeMargin, riverAt } from './hydrology.js?v=20261230-18';
+import { waterDepth } from './water-contact.js?v=20261230-18';
+import { waterMaterial, waterSheets } from './water-surface.js?v=20261230-18';
+import { landmarks } from './river-landmarks.js?v=20261230-18';
+import { BankLife } from './bank-life.js?v=20261230-18';
+import { shafts } from './cave-light.js?v=20261230-18';
 
 function reflectorHeight({x,z}) {
-  // The upper stream and plunge pool are only a few metres apart in XZ.
-  if (z<=500 && Math.hypot(x-400,z-489)<24) return POOL;
+  if (aboveCave(x,z)) return null;
+  if (z<=mouthZ && Math.hypot(x-mouthX,z-489)<24) return POOL;
   const river=riverAt(x,z);
-  if (river && river.d<22 && (z<=500 || z>503)) return river.y;
+  if (river && river.d<22) return river.y;
   return lakeMargin(x,z)>-100 ? LAKE : null;
 }
 
@@ -54,7 +54,7 @@ export class Watershed {
     this.ecology=new BankLife(this.group,maps,season,breeze);
     this.effects=new T.G();
     this.group.add(this.effects);
-    cascade(this.effects,this.uniforms);
+    shafts(this.effects,this.uniforms);
     for (const obj of this.group.children) if (!obj.material?.transparent) obj.layers.enable(1);
     this.details=this.group.children.filter(o=>o.material && !o.material.transparent && !o.isInstancedMesh);
     this.mirror=new T.b();
@@ -117,7 +117,7 @@ export class Watershed {
     const range=quality.id==='low'?174:358;
     for (const mesh of this.details) {
       const c=mesh.geometry.boundingSphere.center;
-      mesh.visible=overview || Math.hypot(x-c.x,z-c.z)<range || mesh.name.startsWith('Waterfall');
+      mesh.visible=overview || Math.hypot(x-c.x,z-c.z)<range || mesh.name==='CaveMouth';
     }
     const strength=state.creative || !state.grounded ? 0 :
       Math.min(1,waterDepth(x,z,groundY)*7)*Math.min(1,Math.hypot(state.forwardSpeed||0,state.strafeSpeed||0)*.46);
@@ -126,7 +126,7 @@ export class Watershed {
     const color=sun.color;
     u.irradiance.value.set(color.r,color.g/.753,color.b/.462).multiplyScalar(sun.intensity/3.05);
     const level=quality.dynamicReflection && !overview ? reflectorHeight(state) : null;
-    const active=!(z>500 && z<576 && Math.abs(x-400)<14 && groundY<123) && level!==null && camera.position.y>level+.045 && camera.position.y<level+115;
+    const active=level!==null && camera.position.y>level+.045 && camera.position.y<level+115;
     this.capture=active;
     u.refraction.value=0;
     if (active) {

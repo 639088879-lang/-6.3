@@ -1,7 +1,7 @@
-import { bedrockWeight, lakeMargin, bridgeLocal, BRIDGE_ROAD } from './hydrology.js?v=20261230-17';
-import { LANDMARKS, MAIN_ROAD, MOUNTAIN_ROAD, REGION_DEFINITIONS, REGION_PALETTE, SPAWN, WATER_PATH } from './config.js?v=20261230-17';
-import { clamp, distanceToPolyline, fbm, smoothstep } from './noise.js?v=20261230-17';
-import { sampleTerrainHeight, waterInfo, waterNearby } from './height.js?v=20261230-17';
+import { aboveCave, CAVE_LAYER_MAX, lakeMargin, bridgeLocal, BRIDGE_ROAD } from './hydrology.js?v=20261230-18';
+import { LANDMARKS, MAIN_ROAD, MOUNTAIN_ROAD, REGION_DEFINITIONS, REGION_PALETTE, SPAWN, WATER_PATH } from './config.js?v=20261230-18';
+import { clamp, distanceToPolyline, fbm, smoothstep } from './noise.js?v=20261230-18';
+import { sampleTerrainHeight, waterInfo, waterNearby } from './height.js?v=20261230-18';
 export { waterInfo, waterNearby };
 
 // The western trail branches from MAIN_ROAD[4] and reaches both large fields.
@@ -87,9 +87,8 @@ export function surfaceLayers(x, z) {
   const bridge=bridgeLocal(x,z);
   const grove=Math.max(1-smoothstep(37,95,Math.hypot(bridge.s,bridge.u)),
     1-smoothstep(24,104,Math.abs(lakeMargin(x,z))));
-  const soil=1-bedrockWeight(x,z);
   const exposed=x<730+(-80-z)*(32/166) && x>674+(-80-z)*(32/166) && z< -115 && z> -246;
-  const room=(1-ancient-wheat)*soil*(exposed?0:1-smoothstep(.77,1.06,ledge));
+  const room=(1-ancient-wheat)*(exposed?0:1-smoothstep(.77,1.06,ledge));
   const fringe=fbm(.026*x-9,.028*z+47,3)-.5;
   const upland=smoothstep(79,167,height+52*(stand-.5)+fringe*47);
   const density=Math.max(grove,shade,smoothstep(49,79,height+19*(stand-.5))*(.37+.63*smoothstep(.17,.335,stand)));
@@ -97,12 +96,13 @@ export function surfaceLayers(x, z) {
   const conifer=room*density*mix;
   const deciduous=room*density*(1-mix);
   const open=Math.max(0,1-ancient-wheat-conifer-deciduous);
-  const meadow=open*soil*(1-smoothstep(69,121,height+58*(stand-.54)))*(1-smoothstep(.36,.72,ledge));
+  const meadow=open*(1-smoothstep(69,121,height+58*(stand-.54)))*(1-smoothstep(.36,.72,ledge));
   return {ancient,wheat,conifer,deciduous,meadow,mountain:open-meadow};
 }
 
-export function regionAt(x, z) {
-  if (waterInfo(x, z)) return 'waterbed';
+export function regionAt(x, z, groundY) {
+  const onHill=groundY>=CAVE_LAYER_MAX && aboveCave(x,z);
+  if (!onHill && waterInfo(x, z)) return 'waterbed';
   if (Math.hypot(x - SPAWN.x, z - SPAWN.z) < 34) return 'cabin';
   if (roadDistance(x, z) < PATH_RADIUS) return 'road';
   const layers = surfaceLayers(x, z);
@@ -111,7 +111,8 @@ export function regionAt(x, z) {
 
 export function surfaceColor(x, z) {
   const layers = surfaceLayers(x, z);
-  const water = waterInfo(x, z);
+  // Underground water must not paint a riverbed on the hill above it.
+  const water = !aboveCave(x,z) && waterInfo(x, z);
   const cabin = 1 - smoothstep(19, 34, Math.hypot(x - SPAWN.x, z - SPAWN.z));
   const ground = [0, 0, 0];
   const variation = (fbm(x * .035, z * .035, 3) - .5) * .17;

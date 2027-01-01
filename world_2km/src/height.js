@@ -1,7 +1,7 @@
 // Height, grading and drainage are upstream of all habitat decisions.
-import { CHUNK_SIZE, GRID_SIZE, HALF_WORLD, MAIN_ROAD, MOUNTAIN_ROAD, SPAWN, TERRAIN_LOD, PEAK } from './config.js?v=20261230-17';
-import { distanceToPolyline, fbm, lerp, smoothstep } from './noise.js?v=20261230-17';
-import { ledge, fallZ, SPRING, LIP, POOL, basinHeight, lakeMargin, riverAt, poolRadius, caveAt } from './hydrology.js?v=20261230-17';
+import { CHUNK_SIZE, GRID_SIZE, HALF_WORLD, MAIN_ROAD, MOUNTAIN_ROAD, SPAWN, TERRAIN_LOD, PEAK } from './config.js?v=20261230-18';
+import { distanceToPolyline, fbm, lerp, smoothstep } from './noise.js?v=20261230-18';
+import { headwaters, mouthX, mouthZ, portal, POOL, basinHeight, lakeMargin, riverAt, poolRadius, caveAt } from './hydrology.js?v=20261230-18';
 
 // Keep the established grading corridor independent of the visible footpath.
 export function roadGrading(x, z) {
@@ -15,7 +15,7 @@ function drainage(x,z,buffer) {
   const river=riverAt(x,z);
   const cave=caveAt(x,z);
   const pool=poolRadius(x,z);
-  const d=Math.min((river?.d??Infinity)-(z>fallZ?5:7.05),
+  const d=Math.min((river?.d??Infinity)-(z>mouthZ?5:7.05),
     pool-15,Math.hypot(x-544,z-639)-8,cave?cave.d-cave.width-1:Infinity,-lake-1.15);
   if (d>=buffer) return null;
   return {lake,kind:lake>0?'lake':pool<15?'pool':cave?'cave':'stream',
@@ -37,9 +37,8 @@ const FINE = TERRAIN_LOD[0].subdivisions;
 const STEP = CHUNK_SIZE / FINE;
 const SIDE = GRID_SIZE * FINE + 1;
 const heights = new Float32Array(SIDE * SIDE);
-const shelfWidth=(ledge.right-ledge.left)/STEP+1;
-const shelfDepth=(ledge.back-ledge.crest)/STEP+1;
-const shelf=new Float32Array(shelfWidth*shelfDepth);
+const valleyPath=[...headwaters,[398,472,POOL],[372,420,102],[310,343,89],
+  [314,262,75],[235,180,59],[196,121,49],[150,48,37]];
 
 function terrainNode(x, z) {
   const edge = Math.max(Math.abs(x), Math.abs(z));
@@ -85,12 +84,9 @@ function terrainNode(x, z) {
   // The lower reach lies on a broad valley floor. Do not leave a vertical
   // trench at the limit of the fine bank profile.
   if (z>45 && z<800 && x>0 && x<760) {
-    const path=[[544,639],[503,609],[448,569],[423,540],[420,523],[400,ledge.crest],
-      [400,489],[398,472],[372,420],[310,343],[314,262],[235,180],[196,121],[150,48]];
-    const levels=[SPRING,181,159,146,141,LIP,POOL,POOL,102,89,75,59,49,37];
-    const v=distanceToPolyline(x,z,path,190);
+    const v=distanceToPolyline(x,z,valleyPath,190);
     if (v.distance<190) {
-      const floor=lerp(levels[v.index],levels[v.index+1],v.t);
+      const floor=lerp(valleyPath[v.index][2],valleyPath[v.index+1][2],v.t);
       const rise=Math.max(0,v.distance-6);
       const flank=floor+1+rise*(.31+.09*crags)+detail*.13*rise;
       y=lerp(y,flank,(1-smoothstep(22,190,v.distance))*smoothstep(45,110,z));
@@ -102,7 +98,7 @@ function terrainNode(x, z) {
 
 // The lower envelope of linear grades widens steep cuts without filling
 // the channel. Two separable sweeps bound BOTH partial derivatives on
-// every triangle, including the half-cell under the rock shelf.
+// every triangle of the continuous terrain.
 function gradeGrid(grid,width,depth) {
   const rise=STEP*.71;
   for (let j=0;j<grid.length;j+=width) {
@@ -117,24 +113,22 @@ function gradeGrid(grid,width,depth) {
 // cuts. Fixed banks, boundaries and the clearing taper into the filtered slope.
 function smoothSlopes(grid,width,depth,x0,z0) {
   const weights=new Float32Array(grid.length);
-  const upper=grid===shelf;
-  for (let j=upper?0:1;j<depth-1;j++) for (let i=1;i<width-1;i++) {
+  for (let j=1;j<depth-1;j++) for (let i=1;i<width-1;i++) {
     const k=j*width+i, x=x0+i*STEP, z=z0+j*STEP;
     if (grid[k]<=66) continue;
     const river=riverAt(x,z);
-    const channel=river ? smoothstep(z>fallZ?5:10,20,river.d) : 1;
-    const margin=Math.min(i,width-1-i,depth-1-j,upper?Infinity:j);
+    const channel=river ? smoothstep(z>mouthZ?5:10,20,river.d) : 1;
+    const margin=Math.min(i,width-1-i,depth-1-j,j);
     weights[k]=.62*smoothstep(0,5,margin)*smoothstep(66,100,grid[k])*channel
       *smoothstep(38,60,Math.hypot(x-SPAWN.x,z-SPAWN.z))
-      *(upper?1:smoothstep(16,28,poolRadius(x,z)));
+      *smoothstep(16,28,poolRadius(x,z));
   }
   const prev=new Float32Array(grid.length);
   for (let pass=0;pass<5;pass++) {
     prev.set(grid);
     for (let k=0;k<grid.length-width;k++) {
       if (!weights[k]) continue;
-      // At the lip the fourth neighbour would be in mid-air.
-      const mean=(prev[k-1]+prev[k+1]+(k<width?prev[k]:prev[k-width])+prev[k+width])*.25;
+      const mean=(prev[k-1]+prev[k+1]+prev[k-width]+prev[k+width])*.25;
       grid[k]=lerp(prev[k],mean,weights[k]);
     }
   }
@@ -143,9 +137,6 @@ function smoothSlopes(grid,width,depth,x0,z0) {
 function buildHeights() {
   for (let j=0;j<SIDE;j++) for (let i=0;i<SIDE;i++)
     heights[j*SIDE+i]=terrainNode(i*STEP-HALF_WORLD,j*STEP-HALF_WORLD);
-  const start=(ledge.crest+HALF_WORLD)/STEP*SIDE+(ledge.left+HALF_WORLD)/STEP;
-  for (let j=0;j<shelfDepth;j++)
-    shelf.set(heights.subarray(start+j*SIDE,start+j*SIDE+shelfWidth),j*shelfWidth);
   gradeGrid(heights,SIDE,SIDE);
   // The northwest summit has a level clearing. A long, elliptical
   // shoulder connects it to the fields without a retaining wall.
@@ -157,22 +148,13 @@ function buildHeights() {
     heights[j*SIDE+i]=Math.max(heights[j*SIDE+i],grade);
   }
   smoothSlopes(heights,SIDE,SIDE,-HALF_WORLD,-HALF_WORLD);
-  // Ease the upstream shelf into the three adjoining slopes. Leave the
-  // centreline submerged and raise two uneven rock shoulders at the outlet.
-  for (let j=0;j<shelfDepth;j++) for (let i=0;i<shelfWidth;i++) {
-    const x=ledge.left+i*STEP,z=ledge.crest+j*STEP;
-    const k=j*shelfWidth+i,base=heights[start+j*SIDE+i];
-    const edge=Math.min(x-ledge.left,ledge.right-x,ledge.back-z);
-    const river=riverAt(x,z);
-    if (river && z<ledge.crest+22) {
-      const shoulder=smoothstep(3.2,9,river.d)*(1-smoothstep(10,21,river.d));
-      const height=3.6+1.3*Math.sin(.29*x+.15*z);
-      shelf[k]+=height*shoulder*(1-smoothstep(2,22,z-ledge.crest));
-    }
-    shelf[k]=lerp(base,shelf[k],smoothstep(0,18,edge));
+  // Leave enough cover above the first few metres of the cave. Only the
+  // open portal interrupts the slope. No second terrain mesh is needed.
+  for (let z=portal.back;z<=mouthZ+25;z+=STEP) for (let x=portal.left;x<=portal.right;x+=STEP) {
+    const k=(z+HALF_WORLD)/STEP*SIDE+(x+HALF_WORLD)/STEP;
+    const roof=POOL+8.4+.18*(z-portal.back)-.044*(x-mouthX)**2;
+    heights[k]=Math.max(heights[k],roof);
   }
-  gradeGrid(shelf,shelfWidth,shelfDepth);
-  smoothSlopes(shelf,shelfWidth,shelfDepth,ledge.left,ledge.crest);
 }
 
 function interpolate(grid,width,gx,gz) {
@@ -197,10 +179,4 @@ export function sampleTerrainHeight(x,z) {
     return lerp(border,terrainNode(x,z),mix);
   }
   return interpolate(heights,SIDE,(x+HALF_WORLD)/STEP,(z+HALF_WORLD)/STEP);
-}
-
-export function surfaceHeight(x,z) {
-  if (x<=ledge.left || x>=ledge.right || z<ledge.crest || z>=ledge.back) return sampleTerrainHeight(x,z);
-  if (!built) { buildHeights(); built=true; }
-  return interpolate(shelf,shelfWidth,(x-ledge.left)/STEP,(z-ledge.crest)/STEP);
 }
