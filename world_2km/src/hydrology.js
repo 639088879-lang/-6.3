@@ -1,18 +1,21 @@
 // Shared world-space profiles for the river bed, free surface, cavern and crossings.
-import { WATER_NODES, WATER_PATH } from './config.js?v=20270101-19';
-import { fbm, lerp, smoothstep, distanceToSegment } from './noise.js?v=20270101-19';
+import { WATER_NODES, WATER_PATH } from './config.js?v=20270101-20';
+import { fbm, lerp, smoothstep, distanceToSegment } from './noise.js?v=20270101-20';
 
 export const LAKE=28.4, POOL=112, SPRING=193;
 export const [mouthX,mouthZ]=WATER_NODES.mouth;
 export const [lakeX,lakeZ]=WATER_NODES.lake;
 export const [springX,springZ]=WATER_NODES.spring;
 export const poolZ=mouthZ-11;
+const [inletX,inletZ]=WATER_PATH[4];
+const outletX=mouthX-2,outletZ=mouthZ-28;
 
-// Both bank gravel and solid outcrops must clear the spring, the former
-// waterfall lip and the east inflow to the pool, including their footprint.
+// Keep the whole footprint of loose gravel and outcrops clear of the
+// spring, former waterfall lip and the pool's inlet and outlet.
 export function clearOutlet(x,z,radius=0) {
   return Math.hypot(x-mouthX,z-mouthZ)>18+radius &&
-    Math.hypot(x-mouthX-24,z-poolZ-4)>10+radius &&
+    Math.hypot(x-inletX,z-inletZ)>10+radius &&
+    Math.hypot(x-outletX,z-outletZ)>7+radius &&
     Math.hypot(x-springX,z-springZ)>9+radius;
 }
 export const caveLength=75;
@@ -27,7 +30,28 @@ export const portal={left:mouthX-12.5,right:mouthX+12.5,back:mouthZ+3.125};
 const levels=[SPRING,175,149,131,POOL,POOL,105,96,88,77,68,60,53,46,42,37,34.53,
   34.17,33.37,32.69,30.72,29.7,29.46,29.24,29.05,28.89,28.78,28.62];
 const stations=levels.map((level,i)=>[...WATER_PATH[i],level]);
-export const valleyPath=[...stations.slice(0,6),[mouthX-2,mouthZ-28,POOL],...stations.slice(6,16)];
+// Extend the last spring grade into a horizontal tangent at the pool.
+// Nearest-segment elevation jumps across the inside of this tight bend.
+// The bed, water mesh and wading tests must all see the same smooth profile.
+const [upX,upZ,upY]=stations[3];
+const run=Math.hypot(upX-inletX,upZ-inletZ);
+const [downX,downZ]=stations[5];
+const downRun=Math.hypot(downX-inletX,downZ-inletZ);
+const ux=(upX-inletX)/run, uz=(upZ-inletZ)/run;
+const vx=(inletX-downX)/downRun, vz=(inletZ-downZ)/downRun;
+function inletLevel(x,z,level) {
+  const dx=x-inletX,dz=z-inletZ,r=Math.hypot(dx,dz);
+  if (r>=16) return level;
+  // Use the bisector through the bend and return to the upstream axis
+  // gradually. Projecting across the turn floods the inside bank.
+  const along=dx*ux+dz*uz;
+  const bisector=(along+dx*vx+dz*vz)/(1+ux*vx+uz*vz);
+  const s=lerp(bisector,along,smoothstep(0,12,bisector));
+  const blend=6.3;
+  const rise=s<=-blend ? 0 : s>=blend ? s : (s+blend)**2/(4*blend);
+  return lerp(POOL+rise*(upY-POOL)/run,level,smoothstep(9,16,r));
+}
+export const valleyPath=[...stations.slice(0,6),[outletX,outletZ,POOL],...stations.slice(6,16)];
 
 const [bx,bz]=WATER_NODES.bridge;
 const cos=.96, sin=.28;
@@ -139,7 +163,12 @@ function closest(x,z,segments) {
 
 export function riverAt(x,z) {
   const local=cells.get(cellKey(cell(x),cell(z)));
-  return local ? closest(x,z,local) : null;
+  const river=local ? closest(x,z,local) : null;
+  if (river && Math.abs(x-inletX)<16 && Math.abs(z-inletZ)<16)
+    river.y=inletLevel(x,z,river.y);
+  if (river && z<mouthZ-18 && z>mouthZ-37 && Math.abs(x-mouthX)<32)
+    river.y=lerp(POOL,river.y,smoothstep(22,37,mouthZ-z));
+  return river;
 }
 export const poolRadius=(x,z)=>Math.hypot(x-mouthX,(z-poolZ)*.9);
 export function basinHeight(x,z,h,margin) {

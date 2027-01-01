@@ -1,7 +1,7 @@
 import { createReadStream, existsSync, statSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { fileURLToPath } from 'node:url';
-import { extname, join } from 'node:path';
+import { extname, join, relative, sep } from 'node:path';
 
 // Convert the file URL before joining request paths (drive letters, spaces, Unicode).
 const workspace = fileURLToPath(new URL('../', import.meta.url));
@@ -17,6 +17,8 @@ export function previewPath(urlPath) {
   const candidate = decoded === '/' ? '/index.html' : decoded;
   const absolute = join(workspace, candidate);
   if (!absolute.startsWith(workspace)) return null;
+  // The local UE project and its reference images are outside the preview.
+  if (relative(workspace, absolute).split(sep)[0].toLowerCase() === 'ue_qingye') return null;
   if (existsSync(absolute) && statSync(absolute).isDirectory()) return join(absolute, 'index.html');
   if (decoded.endsWith('/') && !existsSync(absolute)) return join(absolute, 'index.html');
   return absolute;
@@ -34,6 +36,6 @@ export const server = createServer((request, response) => {
 });
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) server.listen(port, '127.0.0.1', () => {
-  console.log(`Qingye 2km preview: http://127.0.0.1:${port}/world_2km/`);
+  console.log(`Qingye 4 km preview: http://127.0.0.1:${port}/world_2km/`);
   console.log('Local high-fidelity asset streaming scaffold is enabled.');
 });

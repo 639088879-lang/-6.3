@@ -1,8 +1,8 @@
-import { relief } from '../assets/karst-relief.js?v=20270101-19';
-import { mouthX, mouthZ, portal, POOL, cavePoint, caveLength, caveWidth, caveHeight, caveFloor, fissures, opening } from './hydrology.js?v=20270101-19';
-import { sampleTerrainHeight as ground } from './height.js?v=20270101-19';
-import { lerp, smoothstep } from './noise.js?v=20270101-19';
-import { Surface } from './riparian-mesh.js?v=20270101-19';
+import { relief } from '../assets/karst-relief.js?v=20270101-20';
+import { mouthX, mouthZ, portal, POOL, cavePoint, caveLength, caveWidth, caveHeight, caveFloor, fissures, opening } from './hydrology.js?v=20270101-20';
+import { sampleTerrainHeight as ground } from './height.js?v=20270101-20';
+import { lerp, smoothstep } from './noise.js?v=20270101-20';
+import { Surface } from './riparian-mesh.js?v=20270101-20';
 
 const cell=3.125, passage=56, wallRows=26, archRows=12, flank=5;
 const slotWidth=6, slotLength=10;
@@ -36,8 +36,14 @@ function scan(x,y) {
 }
 export const fracture=(x,y)=>.67*scan(x*.46,y*.37)+.31*scan(x*1.19,y*1.54)+.17*scan(x*2.83,y*3.31);
 const tone=(s,u)=>{
-  const light=Math.max(1-smoothstep(0,14,s),...fissures.map(f=>.51*(1-smoothstep(0,6,Math.abs(s-f.s)))));
-  const k=.19+light*.49+.13*scan(s,u);
+  // Centre the bounce on each opening, including the longer middle slot.
+  // Keep a diffuse floor under the scan even where the sun is occluded.
+  let light=1-smoothstep(0,16,s);
+  for (const f of fissures) {
+    const distance=Math.abs(s-f.s-f.span*.5);
+    light=Math.max(light,.68*(1-smoothstep(f.span*.5,8+f.span*.5,distance)));
+  }
+  const k=.36+light*.36+.08*scan(s,u);
   return [.83*k,k,.89*k];
 };
 

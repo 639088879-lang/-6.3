@@ -1,32 +1,33 @@
-# 青野·漫游 2 km 交接 · 20261230-18
+# 青野漫游 · 统一交接｜2027-01-01｜网页 20270101-20
 
 ## 1. 当前总目标与验收标准
 
-按最新要求撤掉瀑布和突兀的整片岩台材质，让山坡自然衔接，保留山泉、水潭、洞道及其他场景。等用户安装虚幻引擎后再处理超清素材。
+本机以 `ue_qingye/Qingye.uproject` 为 UE 5.9 游戏主工程，保留可以穿过的瀑布。`world_2km/` 为 4 × 4 公里的 Three.js 预览，保持无瀑布的自然山坡、连续水路、完整远景和可通行洞道。网页改动需通过语法检查、烟测，并按提交核对 Pages。
 
 ## 2. 已完成改动清单
 
-- 本轮以 Git 仓库 `-6.3` 为准。接手时本地 main 和直接查询的远端 main 都在 `85bb818`，解压版除依赖外的 165 个文件与该提交的 Git 对象一致。当前改动保留在本地 Git 工作区，未发布。下载目录里的解压版仍是旧版。
-- 以下路径相对 `world_2km/`。移除 `src/waterfall.js`，只把三处天窗光束保留到 `src/cave-light.js`。`src/watershed.js` 和 `src/water-surface.js` 删除水帘、喷雾及冲击泡沫，保留正常波纹、涉水、季节和水面反射。
-- `src/config.js`、`src/hydrology.js` 的 `headwaters`、`riverSegments` 将山泉沿东坡接入海拔 112 米水潭。`src/height.js` 的 `buildHeights` 只生成一套山坡高度。`src/karst.js` 的 `caveMouth`、`rimDivisions` 与 `src/terrain.js` 只在洞口和三处天窗开孔，去掉原来的整片崖壁和独立岩台。`src/river-landmarks.js` 不再生成 25 块瀑布岩石。
-- `src/ground-material.js` 删除专用岩层材质及强制覆盖权重。`src/biomes.js`、`src/rocks.js`、`src/bank-life.js` 恢复普通植被和地表规则。洞内积水不再给洞顶着色。`src/water-contact.js` 移除岩块碰撞，保留洞内、地表的分层落地及天窗阻挡。
-- `src/inspection.js` 提供 `?test=pool`、`?test=hillside`，旧的 `waterfall` 和 `crest` 入口兼容。`src/main.js` 区分洞内和山坡上的区域显示。根页、世界入口和带版本的导入统一为 `20261230-18`。`dev-server.mjs` 用 `fileURLToPath` 修复 Windows 盘符重复导致所有资源 404 的问题。
-- 更新 `smoke-test.mjs`、`water-test.mjs`、`water-browser-test.mjs` 和 `README.md`。未引入新材质、外部资产或引擎依赖。
+- 统一工作目录为本机“文档 / Codex / 青野漫游”。根目录有本文件、`PROGRESS.md`、`package.json` 和 `world_2km/`。完整本机副本另含 `ue_qingye/`。旧的解压版、历史会话工作副本和 `local-source` 均不作为开发基线。
+- **UE 主工程**位于 `ue_qingye/`。默认关卡 `Content/Qingye/Maps/Qingye_HighMountain.umap`，含 `Config/`、`Content/`、`Source/`、`Play.cmd`、原实走记录和实景页。此工程使用蓝图，`Source/README.md` 说明源码入口，当前没有 C++ 模块。用户的四张参考原图在 `References/Waterfall/`，下次调整瀑布时一并查看。本次没有修改 UE 关卡或材质。
+- **网页预览**基于 `9d5e398` 的 4 公里扩图与鼠标移动转向，保留旧 URL。以下文件均相对 `world_2km/`。在 `src/hydrology.js` 统一入潭弯道、出水口的河床和水位过渡，`clearOutlet` 对泉源、入口、进出水口按岩块完整范围避让。在 `src/height.js` 对洞顶两肩局部平滑，`src/karst.js` 提升洞内暗部并让反射光对齐三处天窗。
+- `src/biomes.js`、`src/woodland.js` 与 `src/distance-cover.js` 共用林木留空规则，远处草丛随视距适当增高。`src/tree-placement.js` 的 `slide` 在树干避让和滑步时同时约束地图边界。已更新 `smoke-test.mjs`、`water-test.mjs`、两级入口、模块版本和两份 README。`src/cave-light.js` 已在 Git 中。
+- `.gitignore` 排除本地 UE 工程，`world_2km/dev-server.mjs` 也不提供 UE 文件。网页远端为 [639088879-lang/-6.3](https://github.com/639088879-lang/-6.3) 的 `main` 分支，默认入口为[在线预览](https://639088879-lang.github.io/-6.3/world_2km/?v=20270101-20)。
 
 ## 3. 已运行验证与真实结果
 
-- Git 根目录按锁文件安装依赖后，49 个 JS/MJS 的 `node --check`、`npm run smoke` 和 `git diff --check` 通过。基础地形实际保留的网格面最大坡角 45.16°，三组绘制布局最大 45.55°。旧岩台范围有 6,445.3125 平方米恢复为普通地形。洞区 169,114 条内部边反向配对，6,714 个水路采样、8,016 个近裁剪角点、洞顶横穿和 75 米洞道双向通行通过。
-- Windows 本机浏览器 1180 × 820 横屏，根页跳转到新版，未见控制台报错。内置计时器静止 10 秒读数见 `PROGRESS.md`。山坡与浅滩低档均为 60.0 fps，高档分别约 32.1 和 27.6 fps，低于旧版同机位的读数。机位高度和可见场景已变，不能直接推断原因。
-- 2027-01-01 在原仓库复核版本和未提交改动，完成 Windows 本机 Chrome 的静止与移动测试。低档 / 高档移动平均帧率分别为水潭浅滩 59.6 / 28.2，洞顶山坡 60.0 / 32.5，洞口内外 59.7 / 38.4 fps。高低档水系浏览器回归均通过，详见 `PROGRESS.md`。
-- 已保存 26 张截图，另对 7 个机位各做高低档像素差异检查。自动审批服务仅支持文本，未完成目视验收。尚无 iPad Safari 和入门电脑的实测结论。
+- 50 个 JS/MJS 的 `node --check`、`npm run smoke`、`git diff --check` 通过。1,600 个区块，3,276,800 个碰撞三角面。洞顶横向相邻切线最大变化 16.48°，三组地形布局最大坡角 45.28°。
+- 水潭 13,488 个水深超过 5 厘米的采样点无漏面，干岸越界 0，水面与计算水位最大偏差 3.69 厘米以内。11,498 个水路采样、75 米洞道双向通行、8,016 个相机角点通过。37,581 个草甸采样点距最近远景植被最大 10.41 米。边界落地失败从 29/301 降至 0/301，留空区误生成的远景树从 139 降至 0。
+- 本机 UE 副本与原交付件的 200 个文件逐一校验一致。已核对合入后的 UE 5.9 `-game -nullrhi` 运行记录，默认地图进入游玩，退出码 0，0 错误、25 条警告。原 UE 实走到水帘 211.1 秒，238,140 条遮挡采样漏遮 0。这些是已有记录，本轮未重跑实走。
+- 上一版 [9d5e398 的 Pages 部署](https://github.com/639088879-lang/-6.3/actions/runs/53150850203) 已核实成功。新版以 [Actions](https://github.com/639088879-lang/-6.3/actions) 中匹配提交的记录和线上入口、模块内容为准。检查命令及数据口径见 `PROGRESS.md`。
+- 只对旧网页 26 张历史截图做了像素复核。遵照本轮验证范围，未拍新图、未跑 `water-browser-test.mjs`，未验收新画面或设备帧率。旧版高档帧率不能用于本版。
 
 ## 4. 未完成事项与下一步第一条指令
 
-1. 优先目视复核已采集的水潭岸线、山坡过渡和洞口内外截图。如需现场查看，在仓库执行 `node world_2km/dev-server.mjs`，按 `world_2km/README.md` 打开测试机位。`world_2km/src/cave-light.js` 尚未跟踪，后续提交时请一并纳入。
-2. 如需设备验收，在目标设备重复静止与往返路线。iPad Pro 2025 横屏 Safari 目标 60 fps，入门电脑低档至少 30 fps。如安排性能优化，优先排查水潭高档的持续低帧率和移动中偶发的长帧。
-3. 等用户确认虚幻引擎安装完成并给出工程位置后，再处理超清素材。当前无恢复瀑布或对外发布的要求。
+1. 新窗口先确认打开的是含 `ue_qingye/Qingye.uproject` 的“青野漫游”目录。若只有网页仓库，请使用本机完整工作区或完整交接包。查阅 `ue_qingye/开始游玩.md` 和 `ue_qingye/References/Waterfall/README.md`，再按新任务进入对应工程。
+2. 若继续瀑布美术，在 UE 工程中对照四张样图和 `青野·云瀑-实景与路线.html`，先检查沿岸山径、正面与斜侧遮挡、穿帘入洞亮度和回望。若修改水帘，重验步行、遮挡和折返通行。
+3. 若安排网页实景验收，按 `world_2km/README.md` 的 `pool`、`hillside`、`cave`、`grotto` 机位复核，再测目标设备。保留 iPad Pro 2025 横屏 Safari 60 fps、入门电脑低档 30 fps 的目标。
 
 ## 5. 关键约束与已排雷结论
 
-- 最新要求覆盖旧版的纯岩台和 27 米水帘验收。不要重新加载旧版瀑布模块、覆盖材质、泡沫或已删除的碰撞体。
-- X 正向为东，Z 正向为北。地表与地下共享平面位置，玩家和镜头需要区分所处层。保留山泉到湖泊的连续水路、三处天窗和洞道双向通行，保留设置、双视角和触屏操作。
+- 新游戏功能、地形、材质和蓝图以 UE 为主。保留 Water 插件、岩壁与洞内共用材质、双面不透明且不挡角色的主水帘、600 厘米/秒最高步速和原胶囊。不要把 UE 工程、缓存、运行日志或用户参考图推到公开网页仓库。
+- 网页只作预览。不要恢复旧瀑布、岩台、冲击泡沫或旧碰撞体。X 正向为东，Z 正向为北。洞口在 (800, 900)，洞顶和地下共用平面坐标，落地和镜头必须分层。保留双视角、触屏和设置。
+- `world_2km` 是兼容目录名。旧文档中 2 公里版的坐标和结论仅供历史对照。验证时优先采用 `node --check` 与 `npm run smoke`，不要默认启动耗时的浏览器软件渲染。

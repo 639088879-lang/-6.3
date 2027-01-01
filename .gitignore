@@ -1,2 +1,5 @@
 node_modules/
 raw_assets/
+
+# Local UE 5.9 development project. GitHub Pages serves the web preview only.
+/ue_qingye/

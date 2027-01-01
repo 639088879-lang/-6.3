@@ -1,6 +1,6 @@
-import { brushContact } from './brush-contact.js?v=20270101-19';
+import { brushContact } from './brush-contact.js?v=20270101-20';
 import * as T from '../../staging_inspect/assets/three-DXfBzlfD.js';
-import { sceneLighting } from './atmosphere.js?v=20270101-19';
+import { sceneLighting } from './atmosphere.js?v=20270101-20';
 
 // Multipliers are applied to scanned leaf luminance in linear colour space.
 const autumn = [

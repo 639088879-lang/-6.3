@@ -156,7 +156,14 @@ function hits(x,z) {
     const u=((x-ax)*(cz-az)-(cx-ax)*(z-az))/det;
     const v=((bx-ax)*(z-az)-(x-ax)*(bz-az))/det;
     if (Math.min(u,v,1-u-v)<-1e-7) continue;
-    out.push({name:mesh.name,wet:sheetSet.has(mesh),y:p[a+1]*(1-u-v)+p[b+1]*u+p[c+1]*v});
+    // Water fragments use the interpolated column, including negative
+    // depths at dry vertices. Count only fragments the shader keeps.
+    const water=sheetSet.has(mesh);
+    if (water) {
+      const depths=mesh.geometry.attributes.color.array;
+      if (depths[a]*(1-u-v)+depths[b]*u+depths[c]*v<=.001) continue;
+    }
+    out.push({name:mesh.name,wet:water,y:p[a+1]*(1-u-v)+p[b+1]*u+p[c+1]*v});
   }
   return out;
 }
@@ -179,6 +186,60 @@ for (const {x,z,y,a,b,h} of riverSegments) {
 assert.ok(hits(lakeX,lakeZ).some(r=>r.wet && Math.abs(r.y-LAKE)<.001));
 assert.ok(waterDepth(lakeX,lakeZ)>10 && waterDepth(mouthX,poolZ)>4.5);
 assert.ok(waterDepth(100,-155)>.1);
+// Test the shore between channel stations, including the doorway and
+// lateral inflow. A centre-line test alone misses a clipped shoreline.
+{
+  let wet=0,missing=0,extra=0,maxError=0,worst;
+  for (let z=mouthZ-35;z<=mouthZ+20;z+=.25) for (let x=mouthX-25;x<=mouthX+40;x+=.25) {
+    const floor=terrain(x,z),depth=waterLevel(x,z)-floor;
+    const sheet=hits(x,z).find(h=>h.name.startsWith('Water_') && h.y>=floor);
+    if (depth>.05) {
+      wet++;
+      if (!sheet) missing++;
+      else {
+        const error=Math.abs(sheet.y-floor-depth);
+        if (error>maxError) { maxError=error; worst=[x,z]; }
+      }
+    } else if (sheet && depth<-.05) extra++;
+  }
+  console.log('Pool shore',{wet,missing,extra,maxError,worst});
+  assert.ok(wet>13000 && !missing && !extra,'clipped or flooded pool shore');
+  assert.ok(maxError<.05,'water level differs from the mesh by more than 5 cm at '+worst);
+}
+// Catch a crease where the protective roof meets the natural hill.
+// Compare consecutive cross-slope tangents outside the cutaway arch.
+{
+  const step=portal.back-mouthZ;
+  let turn=0,location;
+  for (let dz=2*step;dz<=6*step;dz+=step) for (let dx=-4*step;dx<=4*step;dx+=step) {
+    const h=u=>terrain(mouthX+dx+u,mouthZ+dz);
+    const a=Math.atan2(h(0)-h(-step),step),b=Math.atan2(h(step)-h(0),step);
+    const change=Math.abs(a-b)*180/Math.PI;
+    if (change>turn) { turn=change; location=[mouthX+dx,mouthZ+dz]; }
+  }
+  const {color,position}=root.getObjectByName('BedrockInterior').geometry.attributes;
+  let min=1,max=0;
+  for (let i=0;i<color.count;i++) {
+    min=Math.min(min,color.getY(i));
+    max=Math.max(max,color.getY(i));
+  }
+  console.log('Roof tangent change (deg)',turn,location,'cave tint range',min,max);
+  assert.ok(turn<22,'abrupt slope across cave roof at '+location);
+  assert.ok(min>.28 && max-min>.35 && max<.85,'cave material lost its shadow floor or highlights');
+  // Check the actual floor under each opening, not just the brightest
+  // vertex, which could be at the entrance even if the tunnel was dark.
+  for (const f of fissures) {
+    const [cx,cz]=cavePoint(f.s+f.span*.5);
+    let n=0,sum=0;
+    for (let i=0;i<color.count;i++) {
+      if (Math.abs(position.getZ(i)-cz)>.4 || Math.abs(position.getX(i)-cx)>1 ||
+          position.getY(i)>POOL+1.5) continue;
+      n++;
+      sum+=color.getY(i);
+    }
+    assert.ok(n>10 && sum/n>.55,'unlit floor under skylight at '+f.s);
+  }
+}
 // The former lip and its overhang are now dry, walkable ground.
 for (const z of [mouthZ+5,mouthZ+10,mouthZ+15]) for (let x=mouthX-20;x<=mouthX+20;x+=.5) {
   assert.equal(waterDepth(x,z),0);
@@ -364,14 +425,18 @@ for (const id of ['high','medium','low']) {
 }
 assert.equal(renders,1);
 assert.equal(copies,1);
-for (const [x,z] of [[mouthX,mouthZ],[mouthX+24,poolZ+4],[springX,springZ]]) {
-  basin.ecology.update({x,z,overview:false},QUALITY_PRESETS.high);
+const zones=[[mouthX,mouthZ,18],[mouthX+24,poolZ+4,10],[mouthX-2,mouthZ-28,7],[springX,springZ,9]];
+for (const [x,z,r] of zones) for (const quality of Object.values(QUALITY_PRESETS)) {
+  assert.ok(!clearOutlet(x+r+.1,z,.2),'a rock can overhang the outlet');
+  basin.ecology.update({x,z,overview:false},quality);
   const {pebbles}=basin.ecology;
   const matrix=new T.e();
   for (let i=0;i<pebbles.count;i++) {
     pebbles.getMatrixAt(i,matrix);
     const m=matrix.elements;
-    assert.ok(clearOutlet(m[12],m[14],Math.hypot(m[0],m[2])));
+    const width=Math.hypot(m[0],m[2]);
+    assert.ok(Math.hypot(m[12]-x,m[14]-z)>r+width,'gravel at '+[x,z]);
+    assert.ok(clearOutlet(m[12],m[14],width));
   }
 }
 // Only the pool, not the dry hill above the cave, needs a mirror.

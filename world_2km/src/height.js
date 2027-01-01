@@ -1,7 +1,7 @@
 // Height, grading and drainage are upstream of all habitat decisions.
-import { CHUNK_SIZE, GRID_SIZE, HALF_WORLD, MAIN_ROAD, MOUNTAIN_ROAD, SPAWN, TERRAIN_LOD, PEAK } from './config.js?v=20270101-19';
-import { distanceToPolyline, fbm, lerp, smoothstep } from './noise.js?v=20270101-19';
-import { valleyPath, springX, springZ, lakeX, lakeZ, mouthX, mouthZ, portal, POOL, basinHeight, lakeMargin, riverAt, poolRadius, caveAt } from './hydrology.js?v=20270101-19';
+import { CHUNK_SIZE, GRID_SIZE, HALF_WORLD, MAIN_ROAD, MOUNTAIN_ROAD, SPAWN, TERRAIN_LOD, PEAK } from './config.js?v=20270101-20';
+import { distanceToPolyline, fbm, lerp, smoothstep } from './noise.js?v=20270101-20';
+import { valleyPath, springX, springZ, lakeX, lakeZ, mouthX, mouthZ, portal, POOL, basinHeight, lakeMargin, riverAt, poolRadius, caveAt } from './hydrology.js?v=20270101-20';
 
 // Keep the established grading corridor independent of the visible footpath.
 export function roadGrading(x, z) {
@@ -153,10 +153,33 @@ function buildHeights() {
   smoothSlopes(heights,SIDE,SIDE,-HALF_WORLD,-HALF_WORLD);
   // Leave enough cover above the first few metres of the cave. Only the
   // open portal interrupts the slope. No second terrain mesh is needed.
+  const crown=(x,z)=>POOL+8.4+.18*(z-portal.back)-.044*(x-mouthX)**2;
+  const index=(x,z)=>(z+HALF_WORLD)/STEP*SIDE+(x+HALF_WORLD)/STEP;
   for (let z=portal.back;z<=mouthZ+25;z+=STEP) for (let x=portal.left;x<=portal.right;x+=STEP) {
-    const k=(z+HALF_WORLD)/STEP*SIDE+(x+HALF_WORLD)/STEP;
-    const roof=POOL+8.4+.18*(z-portal.back)-.044*(x-mouthX)**2;
-    heights[k]=Math.max(heights[k],roof);
+    const k=index(x,z);
+    heights[k]=Math.max(heights[k],crown(x,z));
+  }
+  // The hard maximum above used to leave a V-shaped crease on each
+  // shoulder. Relax those shoulders locally, keeping the roof supported
+  // and the shoreline fixed. Never average across the entrance.
+  const patch=[];
+  for (let z=portal.back;z<mouthZ+7*STEP;z+=STEP) for (let x=portal.left-STEP;x<=portal.right+STEP;x+=STEP) {
+    if (z===portal.back && (x<portal.left || x>portal.right)) continue;
+    const k=index(x,z);
+    const jamb=x===portal.left || x===portal.right;
+    patch.push({k,base:heights[k],rim:z===portal.back,jamb});
+  }
+  for (let pass=0;pass<8;pass++) {
+    for (const p of patch) {
+      const {k,base,rim,jamb}=p;
+      const across=(heights[k-1]+heights[k+1])*.5;
+      const mean=rim ? across : .5*across+.25*(heights[k-SIDE]+heights[k+SIDE]);
+      // Limit the rise along the outer jambs. The inner rim is above
+      // the opening, so there is no terrain triangle down to the beach.
+      const limit=jamb ? heights[k-SIDE]+STEP*(rim ? .88 : .85) : Infinity;
+      p.y=Math.max(base,Math.min(limit,lerp(heights[k],mean,.75)));
+    }
+    for (const p of patch) heights[p.k]=p.y;
   }
 }
 

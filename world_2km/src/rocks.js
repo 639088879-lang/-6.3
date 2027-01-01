@@ -1,10 +1,10 @@
 import * as T from '../../staging_inspect/assets/three-DXfBzlfD.js';
-import { CHUNK_SIZE, HALF_WORLD, LANDMARKS, SPAWN } from './config.js?v=20270101-19';
-import { roadDistance, waterInfo, wheatWeight } from './biomes.js?v=20270101-19';
-import { sampleTerrainHeight, streamBank } from './height.js?v=20270101-19';
-import { hash2, valueNoise } from './noise.js?v=20270101-19';
-import { lakeMargin, clearOutlet } from './hydrology.js?v=20270101-19';
-import { sceneLighting } from './atmosphere.js?v=20270101-19';
+import { CHUNK_SIZE, HALF_WORLD, LANDMARKS, SPAWN } from './config.js?v=20270101-20';
+import { roadDistance, waterInfo, wheatWeight } from './biomes.js?v=20270101-20';
+import { sampleTerrainHeight, streamBank } from './height.js?v=20270101-20';
+import { hash2, valueNoise } from './noise.js?v=20270101-20';
+import { lakeMargin, clearOutlet } from './hydrology.js?v=20270101-20';
+import { sceneLighting } from './atmosphere.js?v=20270101-20';
 
 // Jointed blocks with a buried foot, independent fracture planes and a
 // sloping cap. Project the scan separately onto the dominant axis of each face.

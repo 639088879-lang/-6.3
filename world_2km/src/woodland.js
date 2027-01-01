@@ -1,23 +1,17 @@
 import * as T from '../../staging_inspect/assets/three-DXfBzlfD.js';
-import { CHUNK_SIZE, HALF_WORLD, GRID_SIZE, DISTANT, LANDMARKS, VEGETATION, WATER_NODES, SPAWN } from './config.js?v=20270101-19';
-import { regionAt, roadDistance, waterNearby, surfaceLayers } from './biomes.js?v=20270101-19';
-import { hash2, valueNoise, smoothstep } from './noise.js?v=20270101-19';
-import { lakeMargin } from './hydrology.js?v=20270101-19';
-import { sampleTerrainHeight } from './height.js?v=20270101-19';
-import { rootPlane } from './wheat.js?v=20270101-19';
-import { meadowGeometry } from './woodland-geometry.js?v=20270101-19';
-import { woodlandMaterials } from './woodland-material.js?v=20270101-19';
+import { CHUNK_SIZE, HALF_WORLD, GRID_SIZE, DISTANT, LANDMARKS, VEGETATION, SPAWN } from './config.js?v=20270101-20';
+import { regionAt, roadDistance, waterNearby, surfaceLayers, canPlantGrove, SOLITARY_TREES } from './biomes.js?v=20270101-20';
+import { hash2, valueNoise, smoothstep } from './noise.js?v=20270101-20';
+import { lakeMargin } from './hydrology.js?v=20270101-20';
+import { sampleTerrainHeight } from './height.js?v=20270101-20';
+import { rootPlane } from './wheat.js?v=20270101-20';
+import { meadowGeometry } from './woodland-geometry.js?v=20270101-20';
+import { woodlandMaterials } from './woodland-material.js?v=20270101-20';
 
-import { clearFoot, rockGeometry, rockMaterial, rockSeeds } from './rocks.js?v=20270101-19';
-import { treeMaterial, canopyTint, prepareBroadleaf } from './tree-assets.js?v=20270101-19';
-import { treePlacement, rootSink, trunkCircles, slide } from './tree-placement.js?v=20270101-19';
+import { clearFoot, rockGeometry, rockMaterial, rockSeeds } from './rocks.js?v=20270101-20';
+import { treeMaterial, canopyTint, prepareBroadleaf } from './tree-assets.js?v=20270101-20';
+import { treePlacement, rootSink, trunkCircles, slide } from './tree-placement.js?v=20270101-20';
 
-// Reserve a window around each spreading tree, even across tile boundaries.
-// The bridge approach is measured from the crossing.
-const solitary=[
-  [-10,610],[-37,471],[-69,296],[-222,-18],[-501,-290],
-  [168,680],[478,384],[733,-60],[WATER_NODES.bridge[0]-6,WATER_NODES.bridge[1]+16],
-];
 const seedSide=17;
 
 // Break up the jittered grid, including neighbours in adjacent chunks.
@@ -58,20 +52,19 @@ function seeds(tile) {
     // Opposite sides of a contour now share stands and taper into clearings.
     const layers=surfaceLayers(x,z);
     const canopy=layers.conifer+layers.deciduous;
-    if (canopy<.07 || layers.ancient>.08 || layers.wheat>.15 || Math.hypot(x-SPAWN.x,z-SPAWN.z)<36) return;
+    if (!canPlantGrove(x,z,layers)) return;
     const fir=hash2(u+49,v-7)*canopy<layers.conifer;
     const kind=fir?'conifer':'deciduous';
     const clump=.7*valueNoise(x*.027,z*.027)+.3*valueNoise(x*.071,z*.071);
     const chance=(fir?.99:.94)*(.65+.35*smoothstep(.16,.57,clump))*smoothstep(.05,.9,canopy);
     if (pick>=chance || crowded(u,v,x,z,pick,fir?2.95:4.25)) return;
     if (roadDistance(x,z,6)<3.5 || waterNearby(x,z,1.5)) return;
-    if (solitary.some(([a,b])=>(x-a)**2+(z-b)**2<15**2)) return;
     const grade=Math.hypot(sampleTerrainHeight(x+2,z)-sampleTerrainHeight(x-2,z),
       sampleTerrainHeight(x,z+2)-sampleTerrainHeight(x,z-2))/4;
     if (grade>(fir?2.1:1.88)) return;
     roots.push({kind,x,z,rank:pick/chance,edge:1-canopy});
   });
-  for (const [kind,points] of [['ancient',LANDMARKS],['solitary',solitary]]) for (const [x,z] of points) {
+  for (const [kind,points] of [['ancient',LANDMARKS],['solitary',SOLITARY_TREES]]) for (const [x,z] of points) {
     if (Math.floor((x+HALF_WORLD)/CHUNK_SIZE)===tile.cx && Math.floor((z+HALF_WORLD)/CHUNK_SIZE)===tile.cz)
       roots.push({kind,x,z,rank:0});
   }

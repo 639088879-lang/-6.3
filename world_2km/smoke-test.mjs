@@ -1,8 +1,8 @@
-import { bridgeLocal, BRIDGE_ROAD, opening, clearOutlet } from './src/hydrology.js?v=20270101-19';
+import { bridgeLocal, BRIDGE_ROAD, opening, clearOutlet } from './src/hydrology.js?v=20270101-20';
 import './travel-test.mjs';
 import './water-test.mjs';
 import assert from 'node:assert/strict';
-import { readFile } from 'node:fs/promises';
+import { readFile, readdir } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { previewPath } from './dev-server.mjs';
 import draco from 'draco3dgltf';
@@ -13,10 +13,10 @@ import { bands, rootPlane } from './src/wheat.js';
 import { slide, treePlacement, rootSink, trunkCircles } from './src/tree-placement.js';
 import * as T from '../staging_inspect/assets/three-DXfBzlfD.js';
 import { CHUNK_COUNT, CHUNK_SIZE, WORLD_SIZE, WALK_LIMIT, VIEW, DISTANT, EYE_HEIGHT, GRID_SIZE, HALF_WORLD, LANDMARKS, QUALITY_PRESETS, PEAK, SPAWN, TERRAIN_LOD, VEGETATION, WATER_NODES, WATER_PATH, WHEAT } from './src/config.js';
-import { sampleTerrainHeight, TerrainSampler } from './src/terrain.js?v=20270101-19';
+import { sampleTerrainHeight, TerrainSampler } from './src/terrain.js?v=20270101-20';
 import { ChunkScheduler, LocalAssetStreamer } from './src/streaming.js';
 import { SeasonState } from './src/season.js';
-import { regionAt, surfaceLayers, coverageSummary, roads, roadDistance, PATH_RADIUS, waterInfo, waterNearby, wheatWeight } from './src/biomes.js?v=20270101-19';
+import { regionAt, surfaceLayers, coverageSummary, roads, roadDistance, PATH_RADIUS, waterInfo, waterNearby, wheatWeight } from './src/biomes.js?v=20270101-20';
 
 // Exercise the same path resolution as npm run dev without opening a port.
 const page=await readFile(new URL('./index.html',import.meta.url),'utf8');
@@ -24,6 +24,14 @@ const version=page.match(/src="\.\/src\/main\.js\?v=([\d-]+)"/)?.[1];
 assert.ok(version && page.includes(`./styles.css?v=${version}"`),'world entry version');
 const home=await readFile(new URL('../index.html',import.meta.url),'utf8');
 assert.deepEqual(home.match(/world_2km\/\?v=[\d-]+/g),Array(3).fill(`world_2km/?v=${version}`));
+const sourceDir=new URL('./src/',import.meta.url);
+for (const file of (await readdir(sourceDir)).filter(f=>f.endsWith('.js'))) {
+  const module=await readFile(new URL(file,sourceDir),'utf8');
+  for (const [,path,tag] of module.matchAll(/from ['"](\.\/[^'"]+?\.js)(?:\?v=([^'"]+))?['"]/g))
+    assert.equal(tag,version,'stale import in '+file+' → '+path);
+}
+assert.equal(previewPath('/ue_qingye/Qingye.uproject'),null);
+assert.equal(previewPath('/UE_QINGYE/References/Waterfall/waterfall-01.jpg'),null);
 for (const [route,file] of [
   ['/', '../index.html'],
   ['/world_2km/?test=hillside', './index.html'],
@@ -392,6 +400,18 @@ const impact=slide(-10,0,26,0,trunk);
 assert.ok(Math.abs(impact.x+.78)<.005);
 const glance=slide(-2,.38,4,0,trunk);
 assert.ok(glance.z>.8 && Math.hypot(glance.x,glance.z)>.78);
+// Each side must still support tangential walking at a high debug speed.
+for (const edge of [-WALK_LIMIT,WALK_LIMIT]) {
+  for (const alongX of [false,true]) {
+    const point=(along,across)=>alongX ? [along,across] : [across,along];
+    const obstacle=point(0,edge-Math.sign(edge)*.25);
+    const end=slide(...point(-3,edge),...point(6,Math.sign(edge)*26),
+      [{x:obstacle[0],z:obstacle[1],r:.46}]);
+    assert.ok(Math.max(Math.abs(end.x),Math.abs(end.z))<=WALK_LIMIT);
+    assert.ok(Math.hypot(end.x-obstacle[0],end.z-obstacle[1])>=.77999);
+    assert.ok((alongX?end.x:end.z)<0,'walked through an edge tree');
+  }
+}
 const testGrove=scheduler.woodland;
 const visited=new Set();
 const checkedForms=new Set();
@@ -449,6 +469,23 @@ assert.ok(!scheduler.tiles.some(tile=>testGrove.rootsFor(tile).some(({x,z})=>{
 assert.equal(Object.keys(coverage).sort().join(), 'ancient,cabin,conifer,deciduous,meadow,mountain,road,waterbed,wheat');
 assert.ok(stands.solitary>=6 && stands.conifer>stands.deciduous && stands.deciduous>=6500);
 const roots=scheduler.tiles.flatMap(tile=>testGrove.rootsFor(tile));
+// Leaving flight at the edge must resolve the trunk and map boundary
+// together. Clamping an outward push after collision can put us back inside.
+let edgeLandings=0,edgeFailures=0;
+for (const root of roots) {
+  const extent=Math.max(Math.abs(root.x),Math.abs(root.z));
+  if (extent<WALK_LIMIT-1 || extent>WALK_LIMIT+1) continue;
+  const bounded=v=>Math.max(-WALK_LIMIT,Math.min(WALK_LIMIT,v));
+  const start={x:bounded(root.x),z:bounded(root.z)};
+  const circles=testGrove.obstacles(scheduler.tiles,start,4,QUALITY_PRESETS.high);
+  const safe=({x,z})=>Math.max(Math.abs(x),Math.abs(z))<=WALK_LIMIT &&
+    circles.every(c=>Math.hypot(x-c.x,z-c.z)>=c.r+.31999);
+  if (safe(start)) continue;
+  const landing=testGrove.move(scheduler.tiles,start,0,0,QUALITY_PRESETS.high);
+  if (!safe(landing)) edgeFailures++;
+  edgeLandings++;
+}
+console.log('Boundary tree landings',{edgeLandings,edgeFailures});
 const meanElevation=kind=>{
   const trees=roots.filter(root=>root.kind===kind);
   return trees.reduce((sum,{x,z})=>sum+sampleTerrainHeight(x,z),0)/trees.length;
@@ -595,11 +632,15 @@ function verifySurface() {
   return triangles;
 }
 
+const singleTrees=roots.filter(r=>r.kind==='solitary');
 function verifyCover() {
   const {blocks,ranges}=scheduler.cover;
   const plane=new T.V();
   let land=0,grass=0,trees=0,grain=0,ridges=0,empty=0;
+  const bins=new Map(),binSize=16;
+  const bin=(x,z)=>Math.floor(x/binSize)+512*Math.floor(z/binSize);
   const rings=new Set();
+  let strayTrees=0;
   for (const [key,mesh] of blocks) {
     assert.ok(mesh.isInstancedMesh && mesh.parent===scheduler.horizon);
     if (scheduler.overview || key.startsWith('land_') && mesh.boundingSphere.center.length()<1500)
@@ -627,16 +668,40 @@ function verifyCover() {
       rootPlane(tile,x,z,plane);
       assert.ok(Math.abs(a[k+13]+(slot>=14?.12:.65)-plane.y)<.001,'detached stand');
       assert.ok(!waterInfo(x,z) && roadDistance(x,z)>PATH_RADIUS);
-      if (slot===14) grass++; else if (slot===15) grain++; else trees++;
+      if (slot===14) grass++; else if (slot===15) grain++; else {
+        const {ancient,wheat,conifer,deciduous}=surfaceLayers(x,z);
+        if (ancient>.0801 || wheat>.1501 || conifer+deciduous<.0699 ||
+            Math.hypot(x-SPAWN.x,z-SPAWN.z)<36 ||
+            singleTrees.some(t=>Math.hypot(x-t.x,z-t.z)<15)) strayTrees++;
+        trees++;
+      }
+      const key=bin(x,z);
+      if (!bins.has(key)) bins.set(key,[]);
+      bins.get(key).push([x,z]);
       land++;
     }
   }
-  console.log('Distant cover',{land,grass,trees,grain,ridges,empty,batches:blocks.size});
+  // Sample inside and between chunks. A high total count alone can hide
+  // an empty band of meadow along the horizon or the edge of a tile.
+  let samples=0,maxGap=0,worst;
+  for (let x=-HALF_WORLD+5;x<HALF_WORLD;x+=10) for (let z=-HALF_WORLD+5;z<HALF_WORLD;z+=10) {
+    if (regionAt(x,z)!=='meadow' || waterNearby(x,z,3) || roadDistance(x,z,6)<5.5) continue;
+    samples++;
+    let gap=Infinity;
+    const key=bin(x,z);
+    for (let i=-1;i<=1;i++) for (let j=-1;j<=1;j++)
+      for (const [a,b] of bins.get(key+i+j*512)??[]) gap=Math.min(gap,Math.hypot(x-a,z-b));
+    if (gap>maxGap) { maxGap=gap; worst=[x,z]; }
+  }
+  console.log('Distant cover',{land,grass,trees,grain,ridges,empty,batches:blocks.size,samples,maxGap,worst,strayTrees});
+  assert.ok(!strayTrees,'distant trees in protected clearings');
+  assert.ok(samples>30000 && maxGap<12,'empty meadow around '+worst);
   assert.ok(grass>30000 && trees>90000 && grain>2000 && ridges>10000 && blocks.size<400);
   return land;
 }
 scheduler.update(SPAWN.x, SPAWN.z);
 const permanent=verifyCover();
+assert.ok(edgeLandings>0 && !edgeFailures,'unsafe landing against the world boundary');
 const fallback=TERRAIN_LOD.map(({id})=>scheduler.background.filter(level=>level===id).length);
 console.log('Permanent terrain LOD counts',fallback);
 assert.ok(fallback[1]+fallback[2]>0 && fallback[3]>CHUNK_COUNT/2);

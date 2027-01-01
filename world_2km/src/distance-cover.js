@@ -1,9 +1,9 @@
 import * as T from '../../staging_inspect/assets/three-DXfBzlfD.js';
-import { CHUNK_SIZE, DISTANT, HALF_WORLD, SPAWN, VIEW, WHEAT } from './config.js?v=20270101-19';
-import { roadDistance, surfaceLayers, waterNearby } from './biomes.js?v=20270101-19';
-import { hash2, smoothstep } from './noise.js?v=20270101-19';
-import { sceneLighting } from './atmosphere.js?v=20270101-19';
-import { rootPlane } from './wheat.js?v=20270101-19';
+import { CHUNK_SIZE, DISTANT, HALF_WORLD, SPAWN, VIEW, WHEAT } from './config.js?v=20270101-20';
+import { canPlantGrove, roadDistance, surfaceLayers, waterNearby } from './biomes.js?v=20270101-20';
+import { hash2, smoothstep } from './noise.js?v=20270101-20';
+import { sceneLighting } from './atmosphere.js?v=20270101-20';
+import { rootPlane } from './wheat.js?v=20270101-20';
 
 // Two intersecting silhouettes and a sloping top for flight/overview.
 // Slots 0, 3, 6 and 9 each have two elevations and a plan in skyline.webp.
@@ -62,6 +62,11 @@ function standMaterial(uniforms) {
         else if (stand.x==14.) amount=smoothstep(${DISTANT.grassStart}.0,${DISTANT.grassFull}.0,range);
         else amount=smoothstep(${DISTANT.treeStart}.0,${DISTANT.treeFull}.0,range);
       }
+      // A metre-high meadow becomes thinner than a pixel at range.
+      // Preserve the silhouette of the stand without enlarging every
+      // near tuft or changing the top-down overview.
+      if (stand.x==14. && crownView.w>0.)
+        transformed.y*=1.+1.45*smoothstep(480.,1850.,range);
       transformed.y*=amount;
       if (amount==0.) transformed.xz=vec2(0.);
       if (stand.x>=14.) transformed.x+=.006*transformed.y*sin(.15*root.x+.09*root.z-breeze);
@@ -173,10 +178,11 @@ export class DistanceCover {
       const x=(a+.13+.74*hash2(a+43,b))*step-HALF_WORLD;
       const z=(b+.13+.74*hash2(a,b+67))*step-HALF_WORLD;
       if (Math.hypot(x-SPAWN.x,z-SPAWN.z)<7 || waterNearby(x,z,3) || roadDistance(x,z,6)<5.5) continue;
-      const {wheat,deciduous,conifer}=surfaceLayers(x,z);
+      const layers=surfaceLayers(x,z);
+      const {wheat,deciduous,conifer}=layers;
       const seed=hash2(b-7,a),size=.82+.4*seed;
       if (wheat>.45) place(mesh,x,0,z,11*size,1.38*size,15,field,seed);
-      else if (hash2(a,b+9)<conifer+deciduous) {
+      else if (hash2(a,b+9)<conifer+deciduous && canPlantGrove(x,z,layers)) {
         const fir=hash2(a+1,b-23)*(conifer+deciduous)<conifer;
         place(mesh,x,0,z,(fir?7.8:12)*size,(fir?21:16)*size,
           fir?0:seed<.5?3:9,fir?evergreen:broadleaf,seed);

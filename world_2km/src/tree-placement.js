@@ -1,5 +1,5 @@
-import { hash2 } from './noise.js?v=20270101-19';
-import { EYE_HEIGHT } from './config.js?v=20270101-19';
+import { clamp, hash2 } from './noise.js?v=20270101-20';
+import { EYE_HEIGHT, WALK_LIMIT } from './config.js?v=20270101-20';
 
 // [x,z,radius,height] in the wood primitive's local metres. Keep the
 // low trunk and first forks only. A high crown does not block the path.
@@ -57,7 +57,8 @@ export function trunkCircles(root) {
 // part of the untravelled displacement. This also handles the 20x debug speed.
 export function slide(x,z,dx,dz,circles,radius=.32) {
   const skin=.002;
-  const free=(px,pz)=>circles.every(c=>(px-c.x)**2+(pz-c.z)**2 >= (c.r+radius)**2);
+  const free=(px,pz)=>Math.max(Math.abs(px),Math.abs(pz))<=WALK_LIMIT &&
+    circles.every(c=>(px-c.x)**2+(pz-c.z)**2 >= (c.r+radius)**2);
   const startX=x, startZ=z;
   // Resolve a landing inside a trunk when leaving free flight.
   for (let pass=0;pass<12;pass++) {
@@ -72,8 +73,8 @@ export function slide(x,z,dx,dz,circles,radius=.32) {
     }
     if (!moved) break;
   }
-  // Around overlapping roots, opposing projections can oscillate. On
-  // landing only, find the first free ring around the requested position.
+  // An outward push at the boundary can be just as invalid as an
+  // overlapping root. Search in bounds instead of snapping into the trunk.
   if (!free(x,z)) {
     search: for (let r=.1;r<=4;r+=.1) for (let i=0;i<32;i++) {
       const px=startX+r*Math.cos(i*Math.PI/16),pz=startZ+r*Math.sin(i*Math.PI/16);
@@ -81,6 +82,10 @@ export function slide(x,z,dx,dz,circles,radius=.32) {
     }
   }
   for (let i=0;i<6;i++) {
+    // Clip each displacement before sweeping, including the new tangent
+    // after an impact. Clipping only the final point can cross a trunk.
+    dx=clamp(x+dx,-WALK_LIMIT,WALK_LIMIT)-x;
+    dz=clamp(z+dz,-WALK_LIMIT,WALK_LIMIT)-z;
     const speed2=dx*dx+dz*dz;
     if (speed2<1e-10) break;
     let time=1,hit;

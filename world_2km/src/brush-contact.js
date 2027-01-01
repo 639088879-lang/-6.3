@@ -1,4 +1,4 @@
-import { EYE_HEIGHT } from './config.js?v=20270101-19';
+import { EYE_HEIGHT } from './config.js?v=20270101-20';
 
 // Reuse the player's swept wheat trail without adding instance attributes.
 // Only vertices at body height and within the recent path sample the trail.

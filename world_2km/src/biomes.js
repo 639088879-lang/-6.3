@@ -1,7 +1,7 @@
-import { aboveCave, CAVE_LAYER_MAX, lakeMargin, bridgeLocal, BRIDGE_ROAD } from './hydrology.js?v=20270101-19';
-import { HALF_WORLD, LANDMARKS, MAIN_ROAD, MOUNTAIN_ROAD, REGION_DEFINITIONS, REGION_PALETTE, SPAWN, WATER_PATH } from './config.js?v=20270101-19';
-import { clamp, distanceToPolyline, fbm, smoothstep } from './noise.js?v=20270101-19';
-import { sampleTerrainHeight, waterInfo, waterNearby } from './height.js?v=20270101-19';
+import { aboveCave, CAVE_LAYER_MAX, lakeMargin, bridgeLocal, BRIDGE_ROAD } from './hydrology.js?v=20270101-20';
+import { HALF_WORLD, LANDMARKS, MAIN_ROAD, MOUNTAIN_ROAD, REGION_DEFINITIONS, REGION_PALETTE, SPAWN, WATER_NODES, WATER_PATH } from './config.js?v=20270101-20';
+import { clamp, distanceToPolyline, fbm, smoothstep } from './noise.js?v=20270101-20';
+import { sampleTerrainHeight, waterInfo, waterNearby } from './height.js?v=20270101-20';
 export { waterInfo, waterNearby };
 
 // The western trail branches from MAIN_ROAD[4] and reaches both large fields.
@@ -12,6 +12,17 @@ export const FIELD_ROAD = [
 ];
 export const roads = [MAIN_ROAD, MOUNTAIN_ROAD, FIELD_ROAD, BRIDGE_ROAD];
 export const PATH_RADIUS = 1.02;
+
+// Both forest LODs must respect the same openings, even across chunks.
+export const SOLITARY_TREES=[
+  [-10,610],[-37,471],[-69,296],[-222,-18],[-501,-290],
+  [168,680],[478,384],[733,-60],[WATER_NODES.bridge[0]-6,WATER_NODES.bridge[1]+16],
+];
+export function canPlantGrove(x,z,{conifer,deciduous,ancient,wheat}) {
+  return conifer+deciduous>=.07 && ancient<=.08 && wheat<=.15 &&
+    Math.hypot(x-SPAWN.x,z-SPAWN.z)>=36 &&
+    !SOLITARY_TREES.some(([a,b])=>(x-a)**2+(z-b)**2<15**2);
+}
 
 export function roadDistance(x, z, radius = 4) {
   let nearest = Infinity;

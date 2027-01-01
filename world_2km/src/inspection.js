@@ -1,6 +1,6 @@
-import { WATER_NODES } from './config.js?v=20270101-19';
-import { cavePoint, POOL, mouthX, mouthZ, lakeX, lakeZ } from './hydrology.js?v=20270101-19';
-import { waterLanding } from './water-contact.js?v=20270101-19';
+import { WATER_NODES } from './config.js?v=20270101-20';
+import { cavePoint, POOL, mouthX, mouthZ, lakeX, lakeZ } from './hydrology.js?v=20270101-20';
+import { waterLanding } from './water-contact.js?v=20270101-20';
 
 // Only named developer views can override the spawn. The last coordinate
 // selects the underground layer when dropping onto a passage floor.

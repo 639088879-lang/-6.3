@@ -1,7 +1,7 @@
-import { sampleTerrainHeight as terrain } from './height.js?v=20270101-19';
-import { EYE_HEIGHT, WALK_LIMIT } from './config.js?v=20270101-19';
-import { mouthX, mouthZ, portal, bridgeDeck, bridgeLocal, caveAt, caveLength, caveFloor, fissures, grotto, CAVE_LAYER_MAX, soffit, waterLevel, puddles } from './hydrology.js?v=20270101-19';
-import { ceiling } from './karst.js?v=20270101-19';
+import { sampleTerrainHeight as terrain } from './height.js?v=20270101-20';
+import { EYE_HEIGHT, WALK_LIMIT } from './config.js?v=20270101-20';
+import { mouthX, mouthZ, portal, bridgeDeck, bridgeLocal, caveAt, caveLength, caveFloor, fissures, grotto, CAVE_LAYER_MAX, soffit, waterLevel, puddles } from './hydrology.js?v=20270101-20';
+import { ceiling } from './karst.js?v=20270101-20';
 
 export const WADE_LIMIT=.92;
 const nearBridge=(x,z)=>Math.abs(x+110)<14 && Math.abs(z+390)<15;
