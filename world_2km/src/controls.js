@@ -1,4 +1,4 @@
-import { clamp } from './noise.js?v=20261230-18';
+import { clamp } from './noise.js?v=20270101-19';
 
 const DEG = Math.PI / 180;
 const FRAME_LIMIT = 14 * DEG;
@@ -16,6 +16,8 @@ export function installControls(canvas, state, actions) {
   function updateVertical() {
     state.vertical = Number(buttons.rise.pointerId !== null) - Number(buttons.descend.pointerId !== null);
   }
+  const settings = document.querySelector('#settings-panel');
+  let mouse = null;
   let yawDelta = 0, pitchDelta = 0;
 
   function clear(role) {
@@ -32,6 +34,7 @@ export function installControls(canvas, state, actions) {
   }
 
   function reset() {
+    mouse = null;
     roles.forEach(clear);
     state.keys.clear();
     yawDelta = pitchDelta = 0;
@@ -67,23 +70,40 @@ export function installControls(canvas, state, actions) {
     if (!state.overview && claim(stick, event)) moveStick(event);
   });
   canvas.addEventListener('pointerdown', event => {
-    if (state.overview || (event.pointerType === 'touch' && event.clientX < innerWidth * .45)) return;
+    if (event.pointerType === 'mouse' || state.overview || (event.pointerType === 'touch' && event.clientX < innerWidth * .45)) return;
     if (!claim(look, event)) return;
     look.x = event.clientX;
     look.y = event.clientY;
   });
-  window.addEventListener('pointermove', event => {
-    if (event.pointerId === stick.pointerId) moveStick(event);
-    if (event.pointerId !== look.pointerId) return;
-    // CSS pixels only. Half a screen is 75 degrees at any pixel ratio.
-    const touch = look.type !== 'mouse';
+  // Hovering over the scene turns the camera. Never capture the mouse:
+  // users must be able to reach the settings and switch tabs freely.
+  canvas.addEventListener('pointerenter', event => {
+    if (event.pointerType === 'mouse') mouse = { x: event.clientX, y: event.clientY };
+  });
+  for (const type of ['pointerleave','pointercancel']) canvas.addEventListener(type, event => {
+    if (event.pointerType === 'mouse') mouse = null;
+  });
+  function turn(event, cursor, touch) {
     const sensitivity=state.sensitivity??1;
-    const dx = sensitivity * (event.clientX - look.x) * (touch ? 150 * DEG / innerWidth : .003);
-    const dy = sensitivity * (event.clientY - look.y) * (touch ? 90 * DEG / innerHeight : .0025);
-    look.x = event.clientX;
-    look.y = event.clientY;
+    const dx = sensitivity * (event.clientX - cursor.x) * (touch ? 150 * DEG / innerWidth : .003);
+    const dy = sensitivity * (event.clientY - cursor.y) * (touch ? 90 * DEG / innerHeight : .0025);
+    cursor.x = event.clientX;
+    cursor.y = event.clientY;
     yawDelta = clamp(yawDelta - clamp(dx, -12 * DEG, 12 * DEG), -FRAME_LIMIT, FRAME_LIMIT);
     pitchDelta = clamp(pitchDelta - clamp(dy, -10 * DEG, 10 * DEG), -FRAME_LIMIT, FRAME_LIMIT);
+  }
+  canvas.addEventListener('pointermove', event => {
+    if (event.pointerType !== 'mouse') return;
+    if (state.overview || settings.open || document.hidden || look.pointerId !== null) {
+      mouse = null;
+      return;
+    }
+    mouse ??= { x: event.clientX, y: event.clientY };
+    turn(event, mouse, false);
+  });
+  window.addEventListener('pointermove', event => {
+    if (event.pointerId === stick.pointerId) moveStick(event);
+    if (event.pointerId === look.pointerId) turn(event, look, true);
   }, true);
   for (const type of ['pointerup', 'pointercancel']) {
     window.addEventListener(type, event => {

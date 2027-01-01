@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { once } from 'node:events';
 import { chromium, webkit } from 'playwright';
 import { server } from './dev-server.mjs';
-import { cavePoint } from './src/hydrology.js';
+import { cavePoint, mouthX, mouthZ } from './src/hydrology.js';
 
 const engine=process.argv.includes('--webkit') ? webkit : chromium;
 const quality=process.argv.includes('--low') ? 'low' : 'high';
@@ -85,7 +85,7 @@ try {
       window.crossHill=()=>{
         // Cross the pool, cave entrance and the three skylights using
         // the same foot probes and motion as a player in free flight.
-        Object.assign(state,{x:400,z:497,playerY:205,yaw:Math.PI,pitch:0,delta:1/60});
+        Object.assign(state,{x:${mouthX},z:${mouthZ-3},playerY:205,yaw:Math.PI,pitch:0,delta:1/60});
         follow.reset();
         state.keys.add('KeyW');
         let closest=Infinity;
@@ -104,7 +104,7 @@ try {
         let jumps=0,steps=0;
         state.keys.add('KeyW');
         for (const [x,z] of route) {
-          if (z===515 || z===540) jump();
+          if (z===${mouthZ+15} || z===${mouthZ+40}) jump();
           while (Math.hypot(x-state.x,z-state.z)>.14) {
             state.yaw=Math.atan2(state.x-x,state.z-z);
             const air=!state.grounded;
@@ -126,7 +126,7 @@ try {
     const {x,z}=window.__QINGYE_WORLD_DEBUG__();
     return [x,z,document.querySelectorAll('.hud-card p').length];
   });
-  assert.deepEqual(start,[390,498,2]);
+  assert.deepEqual(start,[mouthX-10,mouthZ-2,2]);
   await page.evaluate(()=>window.visit(null));
   const panel=page.locator('#settings-panel');
   const open=page.locator('#settings-open');
@@ -210,7 +210,7 @@ try {
   await page.evaluate(()=>localStorage.removeItem('qingye.settings.v1'));
   await page.goto(url,{timeout:90000});
   assert.deepEqual(errors,[]);
-  const path=[[400,498],...Array.from({length:68},(_,i)=>cavePoint(i))];
+  const path=[[mouthX,mouthZ-2],...Array.from({length:68},(_,i)=>cavePoint(i))];
   for (const third of [true,false]) {
     const result=await page.evaluate(([path,third])=>window.walkCave(path,third),[path,third]);
     assert.equal(result.jumps,2);

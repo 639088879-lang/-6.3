@@ -3,13 +3,13 @@ import * as T from '../staging_inspect/assets/three-DXfBzlfD.js';
 import { sampleTerrainHeight as terrain } from './src/height.js';
 import { TerrainChunk, TerrainSampler } from './src/terrain.js';
 import { surfaceColor, wheatWeight, regionAt } from './src/biomes.js';
-import { QUALITY_PRESETS, EYE_HEIGHT } from './src/config.js';
+import { QUALITY_PRESETS, EYE_HEIGHT, HALF_WORLD, CHUNK_SIZE, WALK_LIMIT } from './src/config.js';
 import { SeasonState } from './src/season.js';
 import { terrainMaterial } from './src/ground-material.js';
 import { Watershed, mirrorView } from './src/watershed.js';
 import { FollowCamera } from './src/follow-camera.js';
 import { FrameMeter, inspectionStart } from './src/inspection.js';
-import { waterLevel, riverSegments, bridgePoint, grotto, cavePoint, caveFloor, caveLength, fissures, mouthZ, portal, opening, POOL, LAKE } from './src/hydrology.js';
+import { waterLevel, riverSegments, bridgePoint, grotto, cavePoint, caveFloor, caveLength, fissures, mouthX, mouthZ, lakeX, lakeZ, poolZ, clearOutlet, springX, springZ, portal, opening, POOL, LAKE } from './src/hydrology.js';
 import { constrainWalk, floorHeight, waterDepth, waterLanding, cameraFloor, ceilingHeight, WADE_LIMIT } from './src/water-contact.js';
 
 // Measure the wet cross-sections normal to flow, excluding the source,
@@ -19,7 +19,7 @@ for (const r of riverSegments) {
   const n=Math.ceil(Math.hypot(r.x-r.a,r.z-r.b));
   for (let j=0;j<n;j++) {
     const x=r.a+(r.x-r.a)*j/n,z=r.b+(r.z-r.b)*j/n;
-    if (z>474 || x< -367) continue;
+    if (z>mouthZ-26 || x<lakeX+153) continue;
     let width=0;
     for (const side of [-1,1]) {
       const p=d=>[x+side*r.dz*d,z-side*r.dx*d];
@@ -35,14 +35,14 @@ for (const r of riverSegments) {
     widths.push(width);
   }
 }
-assert.ok(widths.length>1200 && Math.min(...widths)>=10 && Math.max(...widths)<=14.001);
+assert.ok(widths.length>2100 && Math.min(...widths)>=10 && Math.max(...widths)<=14.001);
 assert.ok(verges.length>90 && Math.min(...verges)>=1.999 && Math.max(...verges)<=4.001);
 for (let i=0;i<24;i++) {
   const a=i*Math.PI/24;
   let diameter=0;
   for (const sign of [-1,1]) {
     let d=0;
-    while (d<185 && terrain(-520+sign*d*Math.cos(a),-560+sign*d*Math.sin(a))<LAKE) d++;
+    while (d<185 && terrain(lakeX+sign*d*Math.cos(a),lakeZ+sign*d*Math.sin(a))<LAKE) d++;
     diameter+=d;
   }
   assert.ok(diameter>=250 && diameter<=350);
@@ -60,13 +60,14 @@ basin.sheets[0].material.onBeforeCompile(shader);
 assert.doesNotMatch(shader.fragmentShader,/\bfoam\b|\bimpact\b/);
 assert.deepEqual(inspectionStart('waterfall'),inspectionStart('pool'));
 assert.deepEqual(inspectionStart('crest'),inspectionStart('hillside'));
-assert.notEqual(regionAt(400,510,terrain(400,510)),'waterbed');
+assert.notEqual(regionAt(mouthX,mouthZ+10,terrain(mouthX,mouthZ+10)),'waterbed');
 // Weld by the exact float positions sent to the GPU. The passage, three
 // skylights and arch replace holes in the four adjoining terrain chunks.
 // Only the outer perimeter of this 200 m square may have unmatched edges.
 function verifyKarst() {
   const scene=new T.G(),sampler=new TerrainSampler(),tiles=[];
-  for (const cx of [13,14]) for (const cz of [14,15]) {
+  const column=(mouthX+HALF_WORLD)/CHUNK_SIZE, row=(mouthZ+HALF_WORLD)/CHUNK_SIZE;
+  for (const cx of [column-1,column]) for (const cz of [row-1,row]) {
     const tile=new TerrainChunk({scene,sampler,material:ground,cx,cz});
     tile.update(0,[0,0,0,0]);
     tiles.push(tile);
@@ -80,7 +81,7 @@ function verifyKarst() {
     for (let i=0;i<p.count;i++) {
       const key=[p.getX(i),p.getY(i),p.getZ(i)].join();
       const x=p.getX(i),z=p.getZ(i);
-      if (bank && x>=356.25 && x<=443.75 && z>=mouthZ && z<=mouthZ+caveLength) {
+      if (bank && x>=mouthX-43.75 && x<=mouthX+43.75 && z>=mouthZ && z<=mouthZ+caveLength) {
         assert.equal(bank.itemSize,1,'only river depth should be sent to terrain');
         if (!opening(x,z)) assert.equal(p.getY(i),Math.fround(terrain(x,z)));
       }
@@ -90,7 +91,7 @@ function verifyKarst() {
     if (bank) for (let i=0;i<index.count;i+=3) {
       const [a,b,c]=index.array.subarray(i,i+3);
       const x=(p.getX(a)+p.getX(b)+p.getX(c))/3,z=(p.getZ(a)+p.getZ(b)+p.getZ(c))/3;
-      if (x<356.25 || x>443.75 || z<mouthZ || z>mouthZ+caveLength) continue;
+      if (x<mouthX-43.75 || x>mouthX+43.75 || z<mouthZ || z>mouthZ+caveLength) continue;
       const y=(p.getY(a)+p.getY(b)+p.getY(c))/3;
       assert.ok(Math.abs(y-floorHeight(x,z))<.0001,'detached hill at '+[x,z]);
       restored+=Math.abs((p.getX(b)-p.getX(a))*(p.getZ(c)-p.getZ(a))-
@@ -98,8 +99,8 @@ function verifyKarst() {
     }
     for (let i=0;i<index.count;i++) {
       const a=index.array[i],b=index.array[i%3===2?i-2:i+1];
-      if ((p.getX(a)===p.getX(b) && Math.abs(p.getX(a)-400)===100) ||
-          (p.getZ(a)===p.getZ(b) && Math.abs(p.getZ(a)-500)===100)) continue;
+      if ((p.getX(a)===p.getX(b) && Math.abs(p.getX(a)-mouthX)===100) ||
+          (p.getZ(a)===p.getZ(b) && Math.abs(p.getZ(a)-mouthZ)===100)) continue;
       const u=ids[a],v=ids[b],key=Math.min(u,v)*1e6+Math.max(u,v);
       assert.notEqual(u,v,'collapsed edge on '+mesh.name);
       const previous=edges.get(key);
@@ -175,13 +176,13 @@ for (const {x,z,y,a,b,h} of riverSegments) {
     samples++;
   }
 }
-assert.ok(hits(-520,-560).some(r=>r.wet && Math.abs(r.y-LAKE)<.001));
-assert.ok(waterDepth(-520,-560)>10 && waterDepth(400,489)>4.5);
+assert.ok(hits(lakeX,lakeZ).some(r=>r.wet && Math.abs(r.y-LAKE)<.001));
+assert.ok(waterDepth(lakeX,lakeZ)>10 && waterDepth(mouthX,poolZ)>4.5);
 assert.ok(waterDepth(100,-155)>.1);
 // The former lip and its overhang are now dry, walkable ground.
-for (const z of [505,510,515]) for (let x=380;x<=420;x+=.5) {
+for (const z of [mouthZ+5,mouthZ+10,mouthZ+15]) for (let x=mouthX-20;x<=mouthX+20;x+=.5) {
   assert.equal(waterDepth(x,z),0);
-  if (Math.abs(x-400)<15) assert.equal(surfaceColor(x,z).water,0);
+  if (Math.abs(x-mouthX)<15) assert.equal(surfaceColor(x,z).water,0);
   assert.ok(!hits(x,z).some(hit=>hit.wet && hit.y>terrain(x,z)));
 }
 
@@ -198,14 +199,14 @@ function walk(route,check=()=>{},feet) {
   return state;
 }
 // Walk across both former shoulders, then around each end of the arch.
-for (const z of [505,510,515]) {
-  const route=[[380,z],[420,z]];
+for (const z of [mouthZ+5,mouthZ+10,mouthZ+15]) {
+  const route=[[mouthX-20,z],[mouthX+20,z]];
   walk(route);
   walk(route.reverse());
 }
-for (const x of [383,417]) walk([[x,498],[x,508],[x,498]]);
-assert.equal(waterDepth(400,mouthZ),0);
-assert.ok(waterDepth(400,mouthZ-3.125)>0);
+for (const x of [mouthX-17,mouthX+17]) walk([[x,mouthZ-2],[x,mouthZ+8],[x,mouthZ-2]]);
+assert.equal(waterDepth(mouthX,mouthZ),0);
+assert.ok(waterDepth(mouthX,mouthZ-3.125)>0);
 for (const {x,z} of fissures) {
   const start={x:x-1,z:z+1,groundY:terrain(x-1,z+1)};
   const end=constrainWalk(start,{x:x+4,z:z+1});
@@ -223,34 +224,38 @@ assert.ok(grade<.08);
 walk(crossing.reverse());
 walk([[88,-155],[111,-155]]);
 // The north shore follows the actual beach, including the submerged bed.
-for (let x=-521;x<=-519;x+=.5) {
-  for (let z=-404;z>=-424;z-=.25) {
+for (let x=lakeX-1;x<=lakeX+1;x+=.5) {
+  for (let z=lakeZ+156;z>=lakeZ+136;z-=.25) {
     assert.equal(floorHeight(x,z,32),terrain(x,z));
     assert.equal(waterDepth(x,z,32),Math.max(0,LAKE-terrain(x,z)));
     assert.ok(!hits(x,z).some(h=>!h.wet));
   }
-  const end=constrainWalk({x,z:-404,groundY:terrain(x,-404)},{x,z:-438});
-  assert.ok(end.z< -411 && end.z> -438 && waterDepth(x,end.z)>.85);
+  const end=constrainWalk({x,z:lakeZ+156,groundY:terrain(x,lakeZ+156)},{x,z:lakeZ+122});
+  assert.ok(end.z< lakeZ+149 && end.z> lakeZ+122 && waterDepth(x,end.z)>.85);
 }
-const landing=waterLanding({x:-520,z:-560,playerY:124});
+const landing=waterLanding({x:lakeX,z:lakeZ,playerY:124});
 assert.ok(waterDepth(landing.x,landing.z,landing.groundY)<=WADE_LIMIT);
-const shore={x:-510,z:-406,groundY:floorHeight(-510,-406)};
-const stop=constrainWalk(shore,{x:-510,z:-443});
-assert.ok(stop.z> -443 && waterDepth(stop.x,stop.z)<=WADE_LIMIT);
-assert.equal(constrainWalk({...shore,creative:true},{x:-510,z:-443}).z,-443);
+const shore={x:lakeX+10,z:lakeZ+154,groundY:floorHeight(lakeX+10,lakeZ+154)};
+const stop=constrainWalk(shore,{x:lakeX+10,z:lakeZ+117});
+assert.ok(stop.z> lakeZ+117 && waterDepth(stop.x,stop.z)<=WADE_LIMIT);
+assert.equal(constrainWalk({...shore,creative:true},{x:lakeX+10,z:lakeZ+117}).z,lakeZ+117);
 
+for (const v of [-WALK_LIMIT,WALK_LIMIT]) {
+  const landed=waterLanding({x:v,z:v,playerY:350});
+  assert.deepEqual([landed.x,landed.z],[v,v]);
+}
 assert.equal(caveLength,75);
 // A 22 cm ground probe must never reach the deleted height-field ramp.
-for (const x of [390,396,404,410]) {
-  const start={x,z:498,groundY:floorHeight(x,498)};
-  const stop=constrainWalk(start,{x,z:504});
-  assert.ok(stop.z>499 && stop.z+.22<500);
-  assert.equal(cameraFloor(x,499.9,start.groundY+EYE_HEIGHT,start.groundY),Infinity);
+for (const x of [mouthX-10,mouthX-4,mouthX+4,mouthX+10]) {
+  const start={x,z:mouthZ-2,groundY:floorHeight(x,mouthZ-2)};
+  const stop=constrainWalk(start,{x,z:mouthZ+4});
+  assert.ok(stop.z>mouthZ-1 && stop.z+.22<mouthZ);
+  assert.equal(cameraFloor(x,mouthZ-.1,start.groundY+EYE_HEIGHT,start.groundY),Infinity);
 }
-for (const x of [390,400,410]) for (let z=500;z<=503.125;z+=.125) {
+for (const x of [mouthX-10,mouthX,mouthX+10]) for (let z=mouthZ;z<=portal.back;z+=.125) {
   const landed=waterLanding({x,z,playerY:200});
-  assert.ok(landed.z<=500 || landed.z>=503.125);
-  const away=landed.z+(landed.z<=500 ? -.4 : .4);
+  assert.ok(landed.z<=mouthZ || landed.z>=portal.back);
+  const away=landed.z+(landed.z<=mouthZ ? -.4 : .4);
   assert.ok(Math.abs(constrainWalk(landed,{x:landed.x,z:away}).z-away)<1e-6);
 }
 for (const s of [1,13,23,45,65]) {
@@ -268,7 +273,7 @@ assert.ok(waterDepth(grotto.x,grotto.z,112)>1.4);
 assert.ok(hits(grotto.x,grotto.z).some(r=>r.name==='GrottoPool'));
 const rig=new FollowCamera(),camera=new T.b(60,1.45,.08,5000);
 // Body barriers at the arch and skylights must not extend into the sky.
-for (const [x,z] of [[400,501],[400,503.125],[400,505],...fissures.map(f=>[f.x+1,f.z+1])]) {
+for (const [x,z] of [[mouthX,mouthZ+1],[mouthX,portal.back],[mouthX,mouthZ+5],...fissures.map(f=>[f.x+1,f.z+1])]) {
   const groundY=floorHeight(x,z);
   for (const yaw of [0,Math.PI]) {
     rig.reset();
@@ -278,7 +283,7 @@ for (const [x,z] of [[400,501],[400,503.125],[400,505],...fissures.map(f=>[f.x+1
   }
 }
 for (const thirdPerson of [false,true]) {
-  const route=[[390,498],[400,498],...tunnel];
+  const route=[[mouthX-10,mouthZ-2],[mouthX,mouthZ-2],...tunnel];
   const checkPassage=(x,z,y,previous)=>{
     const walls=hits(x,z).filter(r=>!r.wet);
     assert.ok(!walls.some(r=>r.y>y+.07 && r.y<y+2),'stone in passage');
@@ -289,9 +294,9 @@ for (const thirdPerson of [false,true]) {
     assert.ok(p.y>cameraFloor(p.x,p.z,p.y,y));
   };
   const end=walk(route,checkPassage);
-  assert.ok(Math.hypot(end.x-400,end.z-570)<7);
+  assert.ok(Math.hypot(end.x-mouthX,end.z-mouthZ-70)<7);
   const exit=walk(route.reverse(),checkPassage,end.groundY);
-  assert.equal(exit.groundY,terrain(390,498));
+  assert.equal(exit.groundY,terrain(mouthX-10,mouthZ-2));
 }
 const [x,z]=cavePoint(20);
 const wall=constrainWalk({x,z,groundY:floorHeight(x,z,112)},{x:x+15,z});
@@ -319,7 +324,7 @@ for (const s of [2,9,21,33,47,56,63]) for (const side of [-1,1]) {
       camera.updateMatrixWorld();
       for (const u of [-1,1]) for (const v of [-1,1]) {
         const p=new T.V(u,v,-1).unproject(camera);
-        if (p.z<500) continue;
+        if (p.z<mouthZ) continue;
         const y=caveFloor(p.x,p.z);
         const stone=hits(p.x,p.z).filter(r=>r.name==='BedrockInterior');
         assert.ok(stone.some(r=>Math.abs(r.y-y)<.05),'camera left the cave at '+p.toArray());
@@ -332,20 +337,20 @@ for (const s of [2,9,21,33,47,56,63]) for (const side of [-1,1]) {
 console.log('Cave camera corners',corners);
 
 // Exercise quality switching and mirror-plane clipping without any browser.
-camera.position.set(-520,31,-414);
-camera.lookAt(-520,LAKE,-445);
+camera.position.set(lakeX,31,lakeZ+146);
+camera.lookAt(lakeX,LAKE,lakeZ+115);
 const mirror=new T.b();
 assert.ok(mirrorView(camera,mirror,LAKE));
 assert.ok(Math.abs(mirror.position.y-(2*LAKE-31))<1e-6);
-assert.ok(new T.V(-520,LAKE-1,-430).project(mirror).z< -1);
-assert.ok(new T.V(-520,LAKE+1,-430).project(mirror).z> -1);
+assert.ok(new T.V(lakeX,LAKE-1,lakeZ+130).project(mirror).z< -1);
+assert.ok(new T.V(lakeX,LAKE+1,lakeZ+130).project(mirror).z> -1);
 let renders=0,copies=0,target=null;
 const renderer={shadowMap:{autoUpdate:true},getRenderTarget:()=>target,setRenderTarget:t=>target=t,
   render(){ assert.ok(target?.isWebGLRenderTarget); renders++; },
   getDrawingBufferSize:v=>v.set(1024,768),copyFramebufferToTexture(){ copies++; }};
 const sun=new T.D(0xffe1b5,3.05);
 sun.position.set(-310,306,268);
-const state={x:-520,z:-414,groundY:29,grounded:true};
+const state={x:lakeX,z:lakeZ+146,groundY:29,grounded:true};
 for (const id of ['high','medium','low']) {
   season.setSeason(id==='medium'?'winter':'summer');
   basin.update(state,QUALITY_PRESETS[id],{renderer,sun,scene:root},camera);
@@ -359,6 +364,16 @@ for (const id of ['high','medium','low']) {
 }
 assert.equal(renders,1);
 assert.equal(copies,1);
+for (const [x,z] of [[mouthX,mouthZ],[mouthX+24,poolZ+4],[springX,springZ]]) {
+  basin.ecology.update({x,z,overview:false},QUALITY_PRESETS.high);
+  const {pebbles}=basin.ecology;
+  const matrix=new T.e();
+  for (let i=0;i<pebbles.count;i++) {
+    pebbles.getMatrixAt(i,matrix);
+    const m=matrix.elements;
+    assert.ok(clearOutlet(m[12],m[14],Math.hypot(m[0],m[2])));
+  }
+}
 // Only the pool, not the dry hill above the cave, needs a mirror.
 for (const [name,level] of [['pool',POOL],['hillside',null],['cave',null],['grotto',null],
   ['shore',LAKE],['bridge',29.7],['wheat',waterLevel(100,-155)],['forest',null]]) {

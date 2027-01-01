@@ -1,9 +1,9 @@
-import { mouthZ, portal, opening, waterLevel } from './hydrology.js?v=20261230-18';
-import { rimDivisions } from './karst.js?v=20261230-18';
+import { mouthZ, portal, opening, waterLevel } from './hydrology.js?v=20270101-19';
+import { rimDivisions } from './karst.js?v=20270101-19';
 import * as T from '../../staging_inspect/assets/three-DXfBzlfD.js';
-import { CHUNK_SIZE, GRID_SIZE, HALF_WORLD, TERRAIN_LOD } from './config.js?v=20261230-18';
-import { surfaceColor, roadDistance } from './biomes.js?v=20261230-18';
-import { sampleTerrainHeight } from './height.js?v=20261230-18';
+import { CHUNK_SIZE, GRID_SIZE, HALF_WORLD, TERRAIN_LOD, VIEW } from './config.js?v=20270101-19';
+import { surfaceColor, roadDistance } from './biomes.js?v=20270101-19';
+import { sampleTerrainHeight } from './height.js?v=20270101-19';
 export { sampleTerrainHeight };
 
 const FINE = TERRAIN_LOD[0].subdivisions;
@@ -32,7 +32,7 @@ class TerrainGeometry {
     this.meadow = [];
     this.bank = [];
     this.understory = [];
-    this.seamNormals = [];
+    this.heightNormals = [];
     this.uvs = [];
     this.indices = [];
     this.normal = new T.V();
@@ -43,10 +43,8 @@ class TerrainGeometry {
     const index = this.positions.length / 3;
     this.positions.push(x, this.sampler.heightAt(x, z), z);
     const normal = this.sampler.normalAt(x, z, this.normal);
-    // A tile only owns half the triangles along a shared edge. Use the
-    // same two-sided height samples on both tiles, even at different LODs.
-    if (x%CHUNK_SIZE===0 || z%CHUNK_SIZE===0)
-      this.seamNormals.push(index,normal.x,normal.y,normal.z);
+    // The same centred gradient is available on both sides of a LOD seam.
+    this.heightNormals.push(normal.x,normal.y,normal.z);
     const { color, water, wheat, meadow, shade, conifer } = surfaceColor(x, z);
     this.surface.push(water, wheat, Math.max(0, 1 - roadDistance(x, z, 40) / 40));
     this.meadow.push(meadow);
@@ -69,9 +67,16 @@ class TerrainGeometry {
     }
     geometry.setIndex(this.indices);
     geometry.computeVertexNormals();
-    const {normal}=geometry.attributes, seams=this.seamNormals;
-    for (let i=0;i<seams.length;i+=4)
-      normal.setXYZ(seams[i],seams[i+1],seams[i+2],seams[i+3]);
+    const {normal,position}=geometry.attributes;
+    const reference=new T.V(), face=this.normal;
+    for (let i=0;i<normal.count;i++) {
+      reference.fromArray(this.heightNormals,i*3);
+      const seam=position.getX(i)%CHUNK_SIZE===0 || position.getZ(i)%CHUNK_SIZE===0;
+      // Stitched edges need identical normals. Inside a chunk retain some
+      // mesh curvature, damping the bias of the fixed triangle diagonal.
+      if (!seam) reference.lerp(face.fromBufferAttribute(normal,i),.28).normalize();
+      normal.setXYZ(i,reference.x,reference.y,reference.z);
+    }
     geometry.computeBoundingSphere();
     return geometry;
   }
@@ -95,6 +100,7 @@ export class TerrainChunk {
     this.lod = lod;
     this.ratios = ratios;
     const grid = new TerrainGeometry(this.sampler);
+    this.fans = new Map();
     const step = CHUNK_SIZE / n;
     const x0 = -HALF_WORLD + this.cx * CHUNK_SIZE, z0 = -HALF_WORLD + this.cz * CHUNK_SIZE;
     const vertex = (x, z) => grid.vertex(Math.fround(x0 + x * step), Math.fround(z0 + z * step));
@@ -111,6 +117,7 @@ export class TerrainChunk {
         grid.indices.push(a, c, b, b, c, d);
         continue;
       }
+      const start=grid.indices.length;
       const center = vertex(x + .5, z + .5);
       const ring = [a];
       for (let i = 1; i < west; i++) ring.push(vertex(x, z + i / west));
@@ -122,6 +129,7 @@ export class TerrainChunk {
       for (let i = 1; i < north; i++) ring.push(vertex(x + 1 - i / north, z));
       ring.push(a);
       for (let i = 1; i < ring.length; i++) grid.indices.push(center, ring[i - 1], ring[i]);
+      this.fans.set(a,[start,grid.indices.length]);
     }
     this.mesh.geometry.dispose();
     this.mesh.geometry = grid.finish();
@@ -129,6 +137,7 @@ export class TerrainChunk {
     this.hasWheat = !!grid.hasWheat;
     if (this.hasWheat) this.mesh.geometry.boundingSphere.radius += 1.5;
     this.mesh.name = `TerrainChunk_${this.cx}_${this.cz}_LOD${lod}`;
+    return true;
   }
 
   dispose() {
@@ -137,13 +146,30 @@ export class TerrainChunk {
   }
 }
 
+// Estimate error against the actual diagonal of each 25 m background cell.
+// Curved slopes keep more samples even outside the active streaming radius.
+// This is derived once from the same smoothed lattice as walking and water.
+export function backgroundLod(tile) {
+  const last=TERRAIN_LOD.length-1;
+  const step=CHUNK_SIZE/TERRAIN_LOD[last].subdivisions;
+  const x0=tile.cx*CHUNK_SIZE-HALF_WORLD,z0=tile.cz*CHUNK_SIZE-HALF_WORLD;
+  const height=(x,z)=>tile.sampler.heightAt(x0+x,z0+z);
+  let error=0;
+  for (let z=0;z<CHUNK_SIZE;z+=step) for (let x=0;x<CHUNK_SIZE;x+=step) {
+    const centre=height(x+step/2,z+step/2);
+    const planar=(height(x+step,z)+height(x,z+step))*.5;
+    error=Math.max(error,Math.abs(centre-planar));
+  }
+  return error>3.6 ? 1 : error>1.2 ? 2 : last;
+}
+
 // Concentric ridges share the outermost LOD0 edge, then halve the density
 // as the distance increases. No vertical wall or open edge at the world limit.
 export function buildHorizon(sampler) {
   const grid = new TerrainGeometry(sampler);
   let previous;
   let segments = GRID_SIZE * FINE;
-  for (const distance of [0, 8, 24, 56, 120, 220, 360, 560, 840, 1200, 1700, 2300]) {
+  for (const distance of [0, 8, 24, 56, 120, 220, 360, 560, 840, 1200, 1700, 2300, 3100, VIEW.horizon]) {
     const r = HALF_WORLD + distance;
     const ring = [];
     for (let side = 0; side < 4; side++) for (let i = 0; i < segments; i++) {

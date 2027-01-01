@@ -1,9 +1,20 @@
 // Shared world-space profiles for the river bed, free surface, cavern and crossings.
-import { WATER_NODES, WATER_PATH } from './config.js?v=20261230-18';
-import { fbm, lerp, smoothstep, distanceToSegment } from './noise.js?v=20261230-18';
+import { WATER_NODES, WATER_PATH } from './config.js?v=20270101-19';
+import { fbm, lerp, smoothstep, distanceToSegment } from './noise.js?v=20270101-19';
 
 export const LAKE=28.4, POOL=112, SPRING=193;
 export const [mouthX,mouthZ]=WATER_NODES.mouth;
+export const [lakeX,lakeZ]=WATER_NODES.lake;
+export const [springX,springZ]=WATER_NODES.spring;
+export const poolZ=mouthZ-11;
+
+// Both bank gravel and solid outcrops must clear the spring, the former
+// waterfall lip and the east inflow to the pool, including their footprint.
+export function clearOutlet(x,z,radius=0) {
+  return Math.hypot(x-mouthX,z-mouthZ)>18+radius &&
+    Math.hypot(x-mouthX-24,z-poolZ-4)>10+radius &&
+    Math.hypot(x-springX,z-springZ)>9+radius;
+}
 export const caveLength=75;
 const entranceFloor=POOL+.08;
 // Feet below this height belong to the passage, not the roof above it.
@@ -13,8 +24,10 @@ export const portal={left:mouthX-12.5,right:mouthX+12.5,back:mouthZ+3.125};
 
 // Spring water follows the east side of the hill into the pool.
 // The river mesh and the valley grade use these same stations.
-const levels=[SPRING,175,149,131,POOL,POOL];
-export const headwaters=levels.map((level,i)=>[...WATER_PATH[i],level]);
+const levels=[SPRING,175,149,131,POOL,POOL,105,96,88,77,68,60,53,46,42,37,34.53,
+  34.17,33.37,32.69,30.72,29.7,29.46,29.24,29.05,28.89,28.78,28.62];
+const stations=levels.map((level,i)=>[...WATER_PATH[i],level]);
+export const valleyPath=[...stations.slice(0,6),[mouthX-2,mouthZ-28,POOL],...stations.slice(6,16)];
 
 const [bx,bz]=WATER_NODES.bridge;
 const cos=.96, sin=.28;
@@ -39,7 +52,7 @@ export function lakeMargin(x,z) {
 
 // Station is measured along +Z. The centre line bends around bedding faults.
 // The passage sits below the ordinary hillside, west of the spring channel.
-export const caveCenter=s=>400+2.85*Math.sin(s*.107)-2.15*Math.sin(s*.19);
+export const caveCenter=s=>mouthX+2.85*Math.sin(s*.107)-2.15*Math.sin(s*.19);
 export const caveWidth=s=>3.125+smoothstep(0,5,s)*(.72+.46*Math.sin(.34*s)+1.75*smoothstep(60,69,s));
 export const caveHeight=s=>5.34+.74*Math.sin(.247*s)+1.83*smoothstep(58,72,s);
 export function cavePoint(s,u=0) { return [caveCenter(s)+u,mouthZ+s]; }
@@ -50,15 +63,15 @@ export function caveAt(x,z) {
   return {s,offset,d:Math.abs(offset),width:caveWidth(s),roof:POOL+caveHeight(s)};
 }
 export const fissures=[
-  {s:21.875,x:403.125,z:521.875,span:3.125,width:1.31},
-  {s:46.875,x:396.875,z:546.875,span:6.25,width:1.02},
-  {s:62.5,x:400,z:562.5,span:3.125,width:.84},
+  {s:21.875,x:mouthX+3.125,z:mouthZ+21.875,span:3.125,width:1.31},
+  {s:46.875,x:mouthX-3.125,z:mouthZ+46.875,span:6.25,width:1.02},
+  {s:62.5,x:mouthX,z:mouthZ+62.5,span:3.125,width:.84},
 ];
 export const puddles=[14,34,53].map((s,i)=>{
   const [x,z]=cavePoint(s,Math.sin(i*7)*1.25);
   return {x,z,y:POOL+.19+.007*s,r:1.38+.45*Math.sin(i*2)};
 });
-export const grotto={x:caveCenter(70),z:570,y:POOL+.53,r:3.58};
+export const grotto={x:caveCenter(70),z:mouthZ+70,y:POOL+.53,r:3.58};
 export function caveFloor(x,z) {
   const s=z-mouthZ;
   let y=POOL+.26+s*.007+.035*Math.sin(x*2.7+z)*Math.cos(z*1.4);
@@ -80,7 +93,7 @@ function reaches(points) {
   const path=[points[0]];
   const mix=(p,q,t)=>p.map((v,i)=>lerp(v,q[i],t));
   for (let i=1;i<points.length-1;i++) {
-    const p=points[i], fraction=q=>Math.min(p[1]>0 && p[1]<480?.39:.24,(p[1]>0 && p[1]<480?32:7)/Math.hypot(q[0]-p[0],q[1]-p[1]));
+    const p=points[i], fraction=q=>Math.min(p[1]>0 && p[1]<mouthZ-20?.39:.24,(p[1]>0 && p[1]<mouthZ-20?32:7)/Math.hypot(q[0]-p[0],q[1]-p[1]));
     const a=mix(p,points[i-1],fraction(points[i-1]));
     const b=mix(p,points[i+1],fraction(points[i+1]));
     for (let j=0;j<=4;j++) {
@@ -95,11 +108,22 @@ function reaches(points) {
       left:Math.min(a,x)-24,right:Math.max(a,x)+24,top:Math.min(b,z)-24,bottom:Math.max(b,z)+24};
   });
 }
-export const riverSegments=reaches([...headwaters,[398,472,POOL],[372,420,102],[310,343,89],
-  [314,262,75],[235,180,59],[196,121,49],[150,48,37],[170,-40,34.53],
-  [102,-144,34.17],[80,-230,33.37],[24,-268,32.69],[-30,-351,30.72],
+export const riverSegments=reaches([...valleyPath,...stations.slice(16,21),
   [...bridgePoint(0,22),29.91],[bx,bz,29.7],[...bridgePoint(0,-22),29.5],
-  [-209,-402,29.14],[-306,-477,28.72],[-380,-509,LAKE],[-425,-526,LAKE]]);
+  ...stations.slice(22),[lakeX+140,lakeZ+51,LAKE],[lakeX+95,lakeZ+34,LAKE]]);
+
+// Index the narrow channel by world cell. A full 4 km height field should
+// only search the bends in its own neighbourhood, including bank margins.
+const cells=new Map();
+const cell=v=>Math.floor(v/64);
+const cellKey=(i,j)=>i+256*j;
+for (const r of riverSegments) {
+  for (let j=cell(r.top);j<=cell(r.bottom);j++) for (let i=cell(r.left);i<=cell(r.right);i++) {
+    const key=cellKey(i,j);
+    if (!cells.has(key)) cells.set(key,[]);
+    cells.get(key).push(r);
+  }
+}
 
 function closest(x,z,segments) {
   let best=24, river=null;
@@ -114,22 +138,22 @@ function closest(x,z,segments) {
 }
 
 export function riverAt(x,z) {
-  if (x< -452 || x>569 || z< -556 || z>664) return null;
-  return closest(x,z,riverSegments);
+  const local=cells.get(cellKey(cell(x),cell(z)));
+  return local ? closest(x,z,local) : null;
 }
-export const poolRadius=(x,z)=>Math.hypot(x-mouthX,(z-489)*.9);
+export const poolRadius=(x,z)=>Math.hypot(x-mouthX,(z-poolZ)*.9);
 export function basinHeight(x,z,h,margin) {
   if (margin> -96) {
     const noise=fbm(x*.076,z*.081,3)-.5;
-    const steep=smoothstep(5,95,-z-560)+.18*smoothstep(40,135,Math.abs(x+520));
-    const beach=LAKE-margin*(.105+.65*steep)+noise*(.36+smoothstep(5,38,Math.abs(margin))*6);
+    const steep=smoothstep(5,95,lakeZ-z)+.18*smoothstep(40,135,Math.abs(x-lakeX));
+    const beach=LAKE-margin*(.105+.65*steep)+noise*(.36+smoothstep(5,38,Math.abs(margin))*2.5);
     const bed=Math.max(13.4+noise*4,beach-4*smoothstep(9,78,margin));
     h=lerp(h,bed,smoothstep(-96,-9,margin));
   }
   const r=riverAt(x,z);
   if (r) {
     const grit=fbm(.32*x,.28*z,2)-.5;
-    const high=z>mouthZ || (x>mouthX+20 && z>480);
+    const high=z>mouthZ || (x>mouthX+20 && z>mouthZ-20);
     const width=high?2.93:5.99+.14*Math.sin(z*.062+x*.036)-.27*smoothstep(180,260,z)*(1-smoothstep(380,420,z));
     const d=r.d+.23*grit;
     const bankSlope=high?.21:.123;
@@ -139,7 +163,7 @@ export function basinHeight(x,z,h,margin) {
     const valley=lerp(h,bed,1-smoothstep(high?5:9,limit,d));
     h=lerp(valley,h,smoothstep(-5,5,margin));
     if (high) {
-      const spring=Math.hypot(x-544,z-639);
+      const spring=Math.hypot(x-springX,z-springZ);
       h=lerp(h,Math.min(h,SPRING-.9+1.62*smoothstep(2,7,spring)+grit*.19),1-smoothstep(5,10,spring));
     }
   }
@@ -152,16 +176,16 @@ export function basinHeight(x,z,h,margin) {
   if (pool<29 && z<=mouthZ) {
     const bowl=POOL-5.26+5.93*smoothstep(1.4,15,pool);
     const lip=POOL-.24+.023*Math.sin(x);
-    const base=lerp(bowl,lip,smoothstep(492,496.88,z));
-    const outlet=smoothstep(7,13,pool)*(1-smoothstep(475,482,z));
+    const base=lerp(bowl,lip,smoothstep(mouthZ-8,mouthZ-3.12,z));
+    const outlet=smoothstep(7,13,pool)*(1-smoothstep(mouthZ-25,mouthZ-18,z));
     // Preserve the incoming channel where it crosses the eastern shore.
     const inlet=r ? smoothstep(5,12,x-mouthX)*(1-smoothstep(2.5,7,r.d)) : 0;
     h=lerp(h,base,(1-smoothstep(14,29,pool))*(1-outlet)*(1-inlet));
   }
   // Keep the shallow landing outside the tunnel level with the cave floor.
-  if (z<=mouthZ && z>488 && Math.abs(x-mouthX)<22) {
+  if (z<=mouthZ && z>mouthZ-12 && Math.abs(x-mouthX)<22) {
     const width=Math.abs(x-mouthX);
-    const weight=(1-smoothstep(10,22,width))*smoothstep(492,497,z);
+    const weight=(1-smoothstep(10,22,width))*smoothstep(mouthZ-8,mouthZ-3,z);
     const shore=lerp(POOL-.24,entranceFloor,smoothstep(mouthZ-3.125,mouthZ,z));
     h=lerp(h,shore+.025*Math.sin(x)*smoothstep(4,7,width)+.22*Math.max(0,width-9),weight);
   }
@@ -170,15 +194,15 @@ export function basinHeight(x,z,h,margin) {
 
 export function waterLevel(x,z,river=riverAt(x,z)) {
   if (lakeMargin(x,z)>-10 && (!river || river.d>=11)) return LAKE;
-  if (z<=mouthZ && z>=478 && poolRadius(x,z)<20 && (!river || river.y<=POOL)) return POOL;
+  if (z<=mouthZ && z>=mouthZ-22 && poolRadius(x,z)<20 && (!river || river.y<=POOL)) return POOL;
   if (aboveCave(x,z)) return -Infinity;
-  if (z>=638 && Math.hypot(x-544,z-639)<8) return SPRING;
+  if (z>=springZ-1 && Math.hypot(x-springX,z-springZ)<8) return SPRING;
   if (river && river.d<11) return river.y;
   return -Infinity;
 }
 
 export function intersectsChannel(x,z,half=50) {
   return riverSegments.some(r=>x+half>=r.left && x-half<=r.right && z+half>=r.top && z-half<=r.bottom)
-    || (Math.abs(x-400)<half+32 && Math.abs(z-542)<half+46)
-    || Math.abs(Math.hypot(x+520,z+560)-148)<half*1.45+14;
+    || (Math.abs(x-mouthX)<half+32 && Math.abs(z-mouthZ-42)<half+46)
+    || Math.abs(Math.hypot(x-lakeX,z-lakeZ)-148)<half*1.45+14;
 }

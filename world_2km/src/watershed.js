@@ -1,14 +1,14 @@
 import * as T from '../../staging_inspect/assets/three-DXfBzlfD.js';
-import { LAKE, POOL, aboveCave, mouthZ, mouthX, lakeMargin, riverAt } from './hydrology.js?v=20261230-18';
-import { waterDepth } from './water-contact.js?v=20261230-18';
-import { waterMaterial, waterSheets } from './water-surface.js?v=20261230-18';
-import { landmarks } from './river-landmarks.js?v=20261230-18';
-import { BankLife } from './bank-life.js?v=20261230-18';
-import { shafts } from './cave-light.js?v=20261230-18';
+import { LAKE, POOL, aboveCave, poolZ, mouthZ, mouthX, lakeMargin, riverAt } from './hydrology.js?v=20270101-19';
+import { waterDepth } from './water-contact.js?v=20270101-19';
+import { waterMaterial, waterSheets } from './water-surface.js?v=20270101-19';
+import { landmarks } from './river-landmarks.js?v=20270101-19';
+import { BankLife } from './bank-life.js?v=20270101-19';
+import { shafts } from './cave-light.js?v=20270101-19';
 
 function reflectorHeight({x,z}) {
   if (aboveCave(x,z)) return null;
-  if (z<=mouthZ && Math.hypot(x-mouthX,z-489)<24) return POOL;
+  if (z<=mouthZ && Math.hypot(x-mouthX,z-poolZ)<24) return POOL;
   const river=riverAt(x,z);
   if (river && river.d<22) return river.y;
   return lakeMargin(x,z)>-100 ? LAKE : null;
@@ -112,7 +112,7 @@ export class Watershed {
     const u=this.uniforms;
     const {x,z,overview,groundY}=state;
     this.ecology.update(state,quality);
-    const gorge=Math.hypot(x-400,z-525);
+    const gorge=Math.hypot(x-mouthX,z-mouthZ-25);
     this.effects.visible=!overview && gorge<324;
     const range=quality.id==='low'?174:358;
     for (const mesh of this.details) {

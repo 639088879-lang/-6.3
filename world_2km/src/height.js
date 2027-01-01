@@ -1,7 +1,7 @@
 // Height, grading and drainage are upstream of all habitat decisions.
-import { CHUNK_SIZE, GRID_SIZE, HALF_WORLD, MAIN_ROAD, MOUNTAIN_ROAD, SPAWN, TERRAIN_LOD, PEAK } from './config.js?v=20261230-18';
-import { distanceToPolyline, fbm, lerp, smoothstep } from './noise.js?v=20261230-18';
-import { headwaters, mouthX, mouthZ, portal, POOL, basinHeight, lakeMargin, riverAt, poolRadius, caveAt } from './hydrology.js?v=20261230-18';
+import { CHUNK_SIZE, GRID_SIZE, HALF_WORLD, MAIN_ROAD, MOUNTAIN_ROAD, SPAWN, TERRAIN_LOD, PEAK } from './config.js?v=20270101-19';
+import { distanceToPolyline, fbm, lerp, smoothstep } from './noise.js?v=20270101-19';
+import { valleyPath, springX, springZ, lakeX, lakeZ, mouthX, mouthZ, portal, POOL, basinHeight, lakeMargin, riverAt, poolRadius, caveAt } from './hydrology.js?v=20270101-19';
 
 // Keep the established grading corridor independent of the visible footpath.
 export function roadGrading(x, z) {
@@ -16,15 +16,15 @@ function drainage(x,z,buffer) {
   const cave=caveAt(x,z);
   const pool=poolRadius(x,z);
   const d=Math.min((river?.d??Infinity)-(z>mouthZ?5:7.05),
-    pool-15,Math.hypot(x-544,z-639)-8,cave?cave.d-cave.width-1:Infinity,-lake-1.15);
+    pool-15,Math.hypot(x-springX,z-springZ)-8,cave?cave.d-cave.width-1:Infinity,-lake-1.15);
   if (d>=buffer) return null;
   return {lake,kind:lake>0?'lake':pool<15?'pool':cave?'cave':'stream',
     depth:Math.max(cave?cave.roof-POOL:0,15*smoothstep(0,110,lake),.6),margin:-d};
 }
 
 export function waterNearby(x,z,radius) {
-  if (radius>14 && (Math.hypot(x+520,z+560)<165+radius ||
-      (x>=-450-radius && x<=570+radius && z>=-556-radius && z<=664+radius))) return true;
+  if (radius>14 && (Math.hypot(x-lakeX,z-lakeZ)<165+radius ||
+      (x>=lakeX-radius && x<=springX+25+radius && z>=lakeZ-radius && z<=springZ+25+radius))) return true;
   return !!drainage(x,z,radius);
 }
 export function streamBank(x,z,radius) {
@@ -37,25 +37,26 @@ const FINE = TERRAIN_LOD[0].subdivisions;
 const STEP = CHUNK_SIZE / FINE;
 const SIDE = GRID_SIZE * FINE + 1;
 const heights = new Float32Array(SIDE * SIDE);
-const valleyPath=[...headwaters,[398,472,POOL],[372,420,102],[310,343,89],
-  [314,262,75],[235,180,59],[196,121,49],[150,48,37]];
+const trackLevels=[220,207,213,226,238,247,238,209,178,156,143,136,125,115];
 
 function terrainNode(x, z) {
   const edge = Math.max(Math.abs(x), Math.abs(z));
-  // Continue the enclosing ridge beyond the walkable square, out into the fog.
-  const broad=fbm(x*.0034+12,z*.0034-5,4);
-  const detail=.8*(fbm(x*.0095-7,z*.0095+9,3)-.5);
-  const ridge=2*fbm(x*.0063,z*.0081,4)-1;
-  const crags=1-Math.hypot(ridge,.055);
-  const rimHeight=119+67*broad+19*crags+11*detail;
-  if (edge>=1000) return rimHeight;
-  const rim=smoothstep(536+105*(broad-.5),995,edge);
-  const range=Math.hypot((x-PEAK[0])/625,(z-PEAK[1])/583);
-  const shoulder=1-smoothstep(.025,1.15,range+.046*(.7-crags));
-  const westPeak=1-smoothstep(.05,1.09,Math.hypot((x+485)/587,(z-805)/416));
-  const rock=16*(crags-.72)+detail*10;
-  const base=22+30*broad+rock+shoulder*(184+rock*.48)+westPeak*(166+rock*.42)
-    +smoothstep(190,640,x)*43+smoothstep(344,820,-z)*34;
+  // Long wavelengths shape the new basin. Use the smaller terms for
+  // shoulders, not a second set of tightly spaced peaks.
+  const broad=fbm(x*.00172+12,z*.00172-5,3);
+  const detail=.55*(fbm(x*.0061-7,z*.0061+9,2)-.5);
+  const ridge=2*fbm(x*.0034,z*.0041,3)-1;
+  const crags=1-Math.hypot(ridge,.14);
+  const rimHeight=122+63*broad+17*crags+6*detail;
+  if (edge>=HALF_WORLD) return rimHeight;
+  const rim=smoothstep(.58*HALF_WORLD+205*(broad-.5),HALF_WORLD-35,edge);
+  const range=Math.hypot((x-PEAK[0])/915,(z-PEAK[1])/775);
+  const shoulder=1-smoothstep(.025,1.15,range+.068*(.7-crags));
+  const westPeak=1-smoothstep(.05,1.09,Math.hypot((x+907)/860,(z-1400)/665));
+  const foothills=1-smoothstep(.06,1,Math.hypot((x-1210)/670,(z+815)/755));
+  const rock=10*(crags-.72)+detail*6;
+  const base=19+39*broad+rock+shoulder*(176+rock*.48)+westPeak*(180+rock*.42)
+    +foothills*(92+29*crags)+smoothstep(310,1100,x)*33+smoothstep(650,1490,-z)*23;
   const road=roadGrading(x,z);
   const west=730+(-80-z)*(32/166)-x;
   const drop=smoothstep(-354,-263,z)*(1-smoothstep(-153,-66,z))
@@ -69,26 +70,25 @@ function terrainNode(x, z) {
   const floodplain = 34.2+.014*(z+180)-.019*(x-100);
   const valley = 46+.000024*(x+466)**2+.000022*(z-180)**2;
   const graded=lerp(lerp(base,valley,south),floodplain,north);
-  const surface=graded+detail*(7-6.1*bench-road*1.5*(1-bench))-.12*road-24*drop;
+  const surface=graded+detail*(4-3.1*bench-road*(1-bench))-.12*road-24*drop;
   const clearing=smoothstep(36,161,Math.hypot(x-SPAWN.x,z-SPAWN.z));
-  let y=lerp(220,lerp(surface,rimHeight,lerp(rim*(1-bench)*(1-.96*shoulder)*(1-.64*westPeak),1,smoothstep(862,990,edge))),clearing);
+  let y=lerp(220,lerp(surface,rimHeight,lerp(rim*(1-bench)*(1-.96*shoulder)*(1-.64*westPeak),1,smoothstep(.86*HALF_WORLD,HALF_WORLD-25,edge))),clearing);
   // The high track hugs a shoulder. Blend a continuous ridgeline grade
   // under the dry dirt ribbon and retain the open western precipice.
   const track=distanceToPolyline(x,z,MOUNTAIN_ROAD,146);
   if (track.distance<146) {
-    const levels=[220,209,217,226,238,247,238,209,178,145,125,115];
-    const grade=lerp(levels[track.index],levels[track.index+1],track.t);
+    const grade=lerp(trackLevels[track.index],trackLevels[track.index+1],track.t);
     y=lerp(y,grade-24*drop,1-smoothstep(5,146,track.distance));
   }
   y=lerp(220,y,clearing);
   // The lower reach lies on a broad valley floor. Do not leave a vertical
   // trench at the limit of the fine bank profile.
-  if (z>45 && z<800 && x>0 && x<760) {
+  if (z>45 && z<springZ+190 && x>0 && x<springX+190) {
     const v=distanceToPolyline(x,z,valleyPath,190);
     if (v.distance<190) {
       const floor=lerp(valleyPath[v.index][2],valleyPath[v.index+1][2],v.t);
       const rise=Math.max(0,v.distance-6);
-      const flank=floor+1+rise*(.31+.09*crags)+detail*.13*rise;
+      const flank=floor+1+rise*(.31+.09*crags)+detail*.07*rise;
       y=lerp(y,flank,(1-smoothstep(22,190,v.distance))*smoothstep(45,110,z));
     }
   }
@@ -100,7 +100,7 @@ function terrainNode(x, z) {
 // the channel. Two separable sweeps bound BOTH partial derivatives on
 // every triangle of the continuous terrain.
 function gradeGrid(grid,width,depth) {
-  const rise=STEP*.71;
+  const rise=STEP*.695;
   for (let j=0;j<grid.length;j+=width) {
     for (let i=j+1;i<j+width;i++) grid[i]=Math.min(grid[i],grid[i-1]+rise);
     for (let i=j+width-2;i>=j;i--) grid[i]=Math.min(grid[i],grid[i+1]+rise);
@@ -109,26 +109,29 @@ function gradeGrid(grid,width,depth) {
   for (let i=width*(depth-1)-1;i>=0;i--) grid[i]=Math.min(grid[i],grid[i+width]+rise);
 }
 
-// Jacobi passes on the shared height field, before collision queries or LOD
-// cuts. Fixed banks, boundaries and the clearing taper into the filtered slope.
+// Jacobi relaxation on one shared grid. The wider first passes round off
+// grade changes over several cells, then a one-cell stencil removes steps.
+// Keep water cross-sections, bridge abutments, the cave and spawn intact.
 function smoothSlopes(grid,width,depth,x0,z0) {
   const weights=new Float32Array(grid.length);
-  for (let j=1;j<depth-1;j++) for (let i=1;i<width-1;i++) {
+  for (let j=2;j<depth-2;j++) for (let i=2;i<width-2;i++) {
     const k=j*width+i, x=x0+i*STEP, z=z0+j*STEP;
-    if (grid[k]<=66) continue;
     const river=riverAt(x,z);
-    const channel=river ? smoothstep(z>mouthZ?5:10,20,river.d) : 1;
+    const channel=river ? smoothstep(z>mouthZ?6:11,23,river.d) : 1;
     const margin=Math.min(i,width-1-i,depth-1-j,j);
-    weights[k]=.62*smoothstep(0,5,margin)*smoothstep(66,100,grid[k])*channel
-      *smoothstep(38,60,Math.hypot(x-SPAWN.x,z-SPAWN.z))
-      *smoothstep(16,28,poolRadius(x,z));
+    weights[k]=.76*smoothstep(1,7,margin)*channel
+      *smoothstep(38,69,Math.hypot(x-SPAWN.x,z-SPAWN.z))
+      *smoothstep(17,34,poolRadius(x,z))
+      *smoothstep(10,42,-lakeMargin(x,z))
+      *smoothstep(17,35,Math.hypot(x+110,z+390));
   }
   const prev=new Float32Array(grid.length);
-  for (let pass=0;pass<5;pass++) {
+  for (let pass=0;pass<15;pass++) {
     prev.set(grid);
-    for (let k=0;k<grid.length-width;k++) {
+    const s=pass<4?2:1, row=s*width;
+    for (let k=2*width;k<grid.length-2*width;k++) {
       if (!weights[k]) continue;
-      const mean=(prev[k-1]+prev[k+1]+prev[k-width]+prev[k+width])*.25;
+      const mean=(prev[k-s]+prev[k+s]+prev[k-row]+prev[k+row])*.25;
       grid[k]=lerp(prev[k],mean,weights[k]);
     }
   }

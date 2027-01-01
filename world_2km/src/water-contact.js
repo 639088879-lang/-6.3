@@ -1,7 +1,7 @@
-import { sampleTerrainHeight as terrain } from './height.js?v=20261230-18';
-import { EYE_HEIGHT } from './config.js?v=20261230-18';
-import { mouthZ, portal, bridgeDeck, bridgeLocal, caveAt, caveLength, caveFloor, fissures, grotto, CAVE_LAYER_MAX, soffit, waterLevel, puddles } from './hydrology.js?v=20261230-18';
-import { ceiling } from './karst.js?v=20261230-18';
+import { sampleTerrainHeight as terrain } from './height.js?v=20270101-19';
+import { EYE_HEIGHT, WALK_LIMIT } from './config.js?v=20270101-19';
+import { mouthX, mouthZ, portal, bridgeDeck, bridgeLocal, caveAt, caveLength, caveFloor, fissures, grotto, CAVE_LAYER_MAX, soffit, waterLevel, puddles } from './hydrology.js?v=20270101-19';
+import { ceiling } from './karst.js?v=20270101-19';
 
 export const WADE_LIMIT=.92;
 const nearBridge=(x,z)=>Math.abs(x+110)<14 && Math.abs(z+390)<15;
@@ -54,7 +54,7 @@ function blocked(x,z,feet,radius,cameraY=null) {
     if (!mouth || mouth.d>mouth.width-.72-radius) return true;
   }
   if (c && feet<CAVE_LAYER_MAX && c.d<c.width+.6) return c.d>c.width-radius-.72 || c.s>caveLength-.43-radius;
-  if (cameraY===null && feet>CAVE_LAYER_MAX && z>mouthZ && z<mouthZ+caveLength && Math.abs(x-400)<18 &&
+  if (cameraY===null && feet>CAVE_LAYER_MAX && z>mouthZ && z<mouthZ+caveLength && Math.abs(x-mouthX)<18 &&
       fissures.some(f=>x>f.x-radius && x<f.x+3.125+radius && z>f.z-radius && z<f.z+f.span+radius)) return true;
   return false;
 }
@@ -62,7 +62,7 @@ function blocked(x,z,feet,radius,cameraY=null) {
 export function cameraFloor(x,z,y,feet) {
   // The ground beneath an overflight can belong to the lower passage.
   // Above the hill, ignore the lower passage and its ceiling.
-  if (z>=mouthZ && z<=mouthZ+caveLength && Math.abs(x-400)<13 && y>terrain(x,Math.max(z,portal.back))+.24) feet=y;
+  if (z>=mouthZ && z<=mouthZ+caveLength && Math.abs(x-mouthX)<13 && y>terrain(x,Math.max(z,portal.back))+.24) feet=y;
   if (blocked(x,z,feet,.22,y) || y+.24>=ceilingHeight(x,z,feet)) return Infinity;
   const floor=floorHeight(x,z,feet);
   return Math.max(floor,floor+waterDepth(x,z,feet));
@@ -97,7 +97,7 @@ export function constrainWalk(state,target) {
 export function waterLanding({x,z,playerY}) {
   const feet=playerY-EYE_HEIGHT;
   function valid(a,b) {
-    if (Math.max(Math.abs(a),Math.abs(b))>988) return false;
+    if (Math.max(Math.abs(a),Math.abs(b))>WALK_LIMIT) return false;
     // Pick the layer from the flight height before sampling the landing.
     if (caveAt(a,b) && blocked(a,b,feet,.32)) return false;
     const y=floorHeight(a,b,feet);

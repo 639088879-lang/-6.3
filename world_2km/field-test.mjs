@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { writeFile } from 'node:fs/promises';
 import { once } from 'node:events';
 import { chromium } from 'playwright';
+import { CHUNK_COUNT } from './src/config.js';
 import { server } from './dev-server.mjs';
 
 const browser = await chromium.launch({ args: ['--enable-unsafe-swiftshader'] });
@@ -181,7 +182,7 @@ try {
   }
   await page.keyboard.press('o');
   await page.evaluate(() => window.step(1,true));
-  assert.equal((await read()).loadedChunks, 400);
+  assert.equal((await read()).loadedChunks, CHUNK_COUNT);
   await page.waitForFunction(()=>window.readyForComparison());
   await shot('overview');
   assert.deepEqual(errors, []);

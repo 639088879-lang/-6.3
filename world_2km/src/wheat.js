@@ -1,8 +1,8 @@
 import * as T from '../../staging_inspect/assets/three-DXfBzlfD.js';
-import { CHUNK_SIZE, HALF_WORLD, EYE_HEIGHT, QUALITY_PRESETS, TERRAIN_LOD, VEGETATION, WHEAT } from './config.js?v=20261230-18';
-import { PATH_RADIUS, roadDistance, waterNearby, wheatWeight } from './biomes.js?v=20261230-18';
-import { hash2, smoothstep } from './noise.js?v=20261230-18';
-import { wheatMaterial } from './wheat-material.js?v=20261230-18';
+import { CHUNK_SIZE, HALF_WORLD, EYE_HEIGHT, QUALITY_PRESETS, TERRAIN_LOD, VEGETATION, WHEAT } from './config.js?v=20270101-19';
+import { PATH_RADIUS, roadDistance, waterNearby, wheatWeight } from './biomes.js?v=20270101-19';
+import { hash2, smoothstep } from './noise.js?v=20270101-19';
+import { wheatMaterial } from './wheat-material.js?v=20270101-19';
 
 // The two outer belts share the four-triangle GLB cross. The last belt
 // batches a whole terrain chunk and repeats the original ears across its width.
@@ -26,6 +26,22 @@ export function rootPlane(tile, x, z, plane) {
   const u = gx - ix, v = gz - iz;
   const pos = tile.mesh.geometry.attributes.position;
   const i = iz * (n+1) + ix;
+  // A stitched cell is a fan, not the two triangles of the regular grid.
+  // Project the root onto the actual wedge, including a finer neighbour.
+  const fan=tile.fans?.get(i);
+  if (fan) {
+    const ids=tile.mesh.geometry.index.array;
+    const a=ids[fan[0]], ax=pos.getX(a), az=pos.getZ(a), ay=pos.getY(a);
+    for (let k=fan[0];k<fan[1];k+=3) {
+      const b=ids[k+1],c=ids[k+2];
+      const bx=pos.getX(b)-ax,bz=pos.getZ(b)-az,cx=pos.getX(c)-ax,cz=pos.getZ(c)-az;
+      const det=bx*cz-bz*cx;
+      const s=((x-ax)*cz-(z-az)*cx)/det, t=(bx*(z-az)-bz*(x-ax))/det;
+      if (Math.min(s,t,1-s-t)<-1e-6) continue;
+      const by=pos.getY(b)-ay,cy=pos.getY(c)-ay;
+      return plane.set((by*cz-bz*cy)/det,ay+s*by+t*cy,(bx*cy-by*cx)/det);
+    }
+  }
   const b = pos.getY(i+1), c = pos.getY(i+n+1);
   if (u + v <= 1) {
     const a = pos.getY(i);

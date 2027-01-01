@@ -239,7 +239,7 @@ export function sceneLighting(shader) {
                     +.35*exp(-max(0.,baseHeight-31.)*.075);
         float travel = max(0.,vFogDepth-30.);
         float aerial = (1.-exp(-travel*(.00024+.00093*lowFog)))*step(fogNear,3000.);
-        float mist = smoothstep(fogNear,fogFar,vFogDepth);
+        float mist = smoothstep(fogNear,fogFar,length(offsetToEye));
         gl_FragColor.rgb = mix(gl_FragColor.rgb,fogColor,mix(aerial,1.,mist));
       #endif
     `);

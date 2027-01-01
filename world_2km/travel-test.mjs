@@ -39,7 +39,7 @@ for (const [mat,source] of [[mesh.material,T.f.meshphysical_vert],[mesh.customDe
 const event=(target,type,data)=>target.dispatchEvent(Object.assign(new Event(type,{cancelable:true}),data));
 const canvas=new EventTarget(),button=new EventTarget(),stick=new EventTarget();
 button.dataset={action:'perspective'};
-const elements={'#joystick-area':stick,'#joystick-knob':{style:{}},
+const elements={'#settings-panel':{open:false},'#joystick-area':stick,'#joystick-knob':{style:{}},
   '#joystick-base':{getBoundingClientRect:()=>({left:0,top:0,width:100,height:100})}};
 globalThis.window=new EventTarget();
 globalThis.document=Object.assign(new EventTarget(),{
@@ -78,18 +78,39 @@ try {
   for (const pointerType of ['mouse','touch']) {
     controls.reset();
     const move=x=>({...finger(5,x,300),pointerType});
-    event(canvas,'pointerdown',move(650));
+    const mouse=pointerType==='mouse';
+    event(canvas,mouse?'pointerenter':'pointerdown',move(650));
+    assert.equal(controls.pointers().look,mouse?null:5);
     const turns=[];
     for (const sensitivity of [.5,2]) {
       const yaw=state.yaw;
       state.sensitivity=sensitivity;
-      event(window,'pointermove',move(sensitivity===2?670:660));
+      event(mouse?canvas:window,'pointermove',move(sensitivity===2?670:660));
       controls.applyLook();
       turns.push(yaw-state.yaw);
     }
     assert.ok(Math.abs(turns[1]/turns[0]-4)<1e-6);
   }
   controls.reset();
+  const hover=(x,y=300)=>({...finger(7,x,y),pointerType:'mouse',buttons:0});
+  state.sensitivity=1;
+  const {yaw,pitch}=state;
+  event(canvas,'pointerenter',hover(80));
+  event(canvas,'pointermove',hover(100,280));
+  controls.applyLook();
+  assert.ok(Math.abs(state.yaw-yaw+.06)<1e-6 && Math.abs(state.pitch-pitch-.05)<1e-6);
+  const held=state.yaw;
+  for (const mode of ['leave','blur','settings','overview']) {
+    if (mode==='leave') event(canvas,'pointerleave',hover(110));
+    if (mode==='blur') event(window,'blur',{});
+    elements['#settings-panel'].open=mode==='settings';
+    state.overview=mode==='overview';
+    event(canvas,'pointermove',hover(900));
+    controls.applyLook();
+    assert.equal(state.yaw,held);
+    elements['#settings-panel'].open=state.overview=false;
+    controls.reset();
+  }
 } finally {
   delete globalThis.window;
   delete globalThis.document;

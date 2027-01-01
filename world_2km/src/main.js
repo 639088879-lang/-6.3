@@ -1,18 +1,18 @@
-import { loadSettings, installSettings, FramePacer } from './settings.js?v=20261230-18';
-import { Watershed } from './watershed.js?v=20261230-18';
-import { constrainWalk, waterDepth, floorHeight, cameraFloor, ceilingHeight, waterLanding } from './water-contact.js?v=20261230-18';
+import { loadSettings, installSettings, FramePacer } from './settings.js?v=20270101-19';
+import { Watershed } from './watershed.js?v=20270101-19';
+import { constrainWalk, waterDepth, floorHeight, cameraFloor, ceilingHeight, waterLanding } from './water-contact.js?v=20270101-19';
 import * as T from '../../staging_inspect/assets/three-DXfBzlfD.js';
-import { CHUNK_COUNT, EYE_HEIGHT, HALF_WORLD, QUALITY_PRESETS, SHOW_DEV_CONTROLS, SPAWN, VEGETATION } from './config.js?v=20261230-18';
-import { coverageSummary, regionAt } from './biomes.js?v=20261230-18';
-import { daylight, applyLighting, CascadedShadows } from './atmosphere.js?v=20261230-18';
-import { SeasonState } from './season.js?v=20261230-18';
-import { sampleTerrainHeight, TerrainSampler } from './terrain.js?v=20261230-18';
-import { ChunkScheduler, LocalAssetStreamer } from './streaming.js?v=20261230-18';
-import { FollowCamera } from './follow-camera.js?v=20261230-18';
-import { Traveler } from './traveler.js?v=20261230-18';
-import { installControls } from './controls.js?v=20261230-18';
-import { FrameMeter, inspectionStart } from './inspection.js?v=20261230-18';
-import { clamp } from './noise.js?v=20261230-18';
+import { CHUNK_COUNT, GRID_SIZE, WORLD_SIZE, EYE_HEIGHT, HALF_WORLD, WALK_LIMIT, VIEW, QUALITY_PRESETS, SHOW_DEV_CONTROLS, SPAWN, VEGETATION } from './config.js?v=20270101-19';
+import { coverageSummary, regionAt } from './biomes.js?v=20270101-19';
+import { daylight, applyLighting, CascadedShadows } from './atmosphere.js?v=20270101-19';
+import { SeasonState } from './season.js?v=20270101-19';
+import { sampleTerrainHeight, TerrainSampler } from './terrain.js?v=20270101-19';
+import { ChunkScheduler, LocalAssetStreamer } from './streaming.js?v=20270101-19';
+import { FollowCamera } from './follow-camera.js?v=20270101-19';
+import { Traveler } from './traveler.js?v=20270101-19';
+import { installControls } from './controls.js?v=20270101-19';
+import { FrameMeter, inspectionStart } from './inspection.js?v=20270101-19';
+import { clamp } from './noise.js?v=20270101-19';
 
 const canvas = document.querySelector('#world-canvas');
 const statusElement = document.querySelector('#world-status');
@@ -59,8 +59,8 @@ renderer.outputColorSpace = T.S;
 renderer.toneMapping = T.A;
 const scene = new T.a();
 scene.background = new T.C(0xcbd8dd);
-scene.fog = { isFog: true, isFogExp2: false, color: new T.C(0xcbd8dd), near: 570, far: 2250 };
-const camera = new T.b(60, innerWidth / Math.max(1, innerHeight), .08, 5000);
+scene.fog = { isFog: true, isFogExp2: false, color: new T.C(0xcbd8dd), near: VIEW.fogNear, far: VIEW.fogFar };
+const camera = new T.b(60, innerWidth / Math.max(1, innerHeight), .08, VIEW.far);
 const hemi = new T.H(0xfff9ed, 0xaf9775, 1.91);
 const ambient = new T.j(0xb0c9e0, .36);
 const sun = new T.D(0xffe4b6, 2.46);
@@ -71,7 +71,7 @@ scene.add(hemi, ambient, sun, sun.target, daylight(sun));
 const shadows = new CascadedShadows(lighting);
 
 const worldRoot = new T.G();
-worldRoot.name = 'QingyeWorld2km';
+worldRoot.name = 'QingyeWorld4km';
 scene.add(worldRoot,traveler.mesh);
 const sampler = new TerrainSampler();
 const season = new SeasonState('autumn');
@@ -162,7 +162,7 @@ function move(delta) {
   const wet=state.creative ? 0 : waterDepth(state.x,state.z,state.groundY);
   const distance = travelSpeed * (1-Math.min(.55,wet*.68)) * delta / Math.max(1, Math.hypot(forward, strafe));
   const sin = Math.sin(state.yaw), cos = Math.cos(state.yaw);
-  const limit = HALF_WORLD - 12;
+  const limit = WALK_LIMIT;
   const moved = constrainWalk(state,scheduler.woodland.move(scheduler.tiles,state,
     (cos*strafe-sin*forward)*distance, -(cos*forward+sin*strafe)*distance,
     scheduler.wheat.effectiveQuality(quality)));
@@ -201,7 +201,7 @@ function nearby(distance) {
 function setCameraFromState() {
   if (state.overview) {
     traveler.mesh.visible=false;
-    camera.position.set(0, 2030 / Math.min(1, camera.aspect), 1);
+    camera.position.set(0, overviewHeight(), 1);
     camera.lookAt(0, 0, 0);
     return;
   }
@@ -243,14 +243,26 @@ function changeSetting(name,value) {
   settings.save();
 }
 
+function overviewHeight() {
+  const halfFov = camera.fov * Math.PI / 360;
+  return 300 + HALF_WORLD * 1.07 / (Math.tan(halfFov) * Math.min(1, camera.aspect));
+}
+
+function updateViewRange() {
+  // A portrait overview can sit above the normal far plane.
+  camera.far = state.overview ? Math.max(VIEW.far, overviewHeight() + 500) : VIEW.far;
+  scene.fog.near = state.overview ? camera.far : VIEW.fogNear;
+  scene.fog.far = state.overview ? camera.far + 1 : VIEW.fogFar;
+  camera.updateProjectionMatrix();
+}
+
 function setOverview(enabled) {
   follow.reset();
   controls.reset();
   meter?.reset();
   state.overview = enabled;
   scheduler.setOverview(enabled);
-  scene.fog.near = enabled ? camera.far : 570;
-  scene.fog.far = enabled ? camera.far + 1 : 2250;
+  updateViewRange();
   document.querySelector('[data-action="overview"]').textContent = enabled ? '返回漫游' : '俯瞰布局';
 }
 
@@ -300,7 +312,7 @@ function updateHud() {
   lodElement.textContent = `LOD ${stats.lodCounts.join(' · ')}`;
   const region=regionAt(state.x,state.z,state.groundY);
   const place=region==='waterbed' ? '山泉与湖溪' : region;
-  statusElement.textContent = state.overview ? '2×2km 俯瞰布局 · 20×20 分块' :
+  statusElement.textContent = state.overview ? `${WORLD_SIZE/1000}×${WORLD_SIZE/1000}km 俯瞰布局 · ${GRID_SIZE}×${GRID_SIZE} 分块` :
     `${state.creative ? '自由飞行' : '地面漫游'} · ${place} · 海拔 ${state.playerY.toFixed(1)} m`;
 }
 
@@ -312,7 +324,7 @@ function onResize() {
   renderer.setPixelRatio(Math.min((devicePixelRatio || 1)*renderScale, pixelRatioCap, tabletCap*renderScale));
   renderer.setSize(innerWidth, innerHeight, false);
   camera.aspect = innerWidth / Math.max(1, innerHeight);
-  camera.updateProjectionMatrix();
+  updateViewRange();
 }
 
 window.addEventListener('resize', onResize);
@@ -326,7 +338,7 @@ updateHud();
 let coverage;
 window.__QINGYE_WORLD_DEBUG__ = () => ({
   worldSize: HALF_WORLD * 2,
-  chunkGrid: '20x20',
+  chunkGrid: `${GRID_SIZE}x${GRID_SIZE}`,
   spawn: { ...SPAWN, y: sampleTerrainHeight(SPAWN.x, SPAWN.z) },
   loadedChunks: scheduler.stats.loaded,
   pending: scheduler.stats.pending,
@@ -336,7 +348,7 @@ window.__QINGYE_WORLD_DEBUG__ = () => ({
   quality:scheduler.quality.id, pixelRatio:renderer.getPixelRatio(), limit:preferences.limit,
   water: {depth:waterDepth(state.x,state.z,state.groundY), reflection:!!water.uniforms.useMirror.value,
     pebbles:water.ecology.pebbles.count},
-  vegetation: { pending: scheduler.woodland.queue.length + scheduler.woodland.assets.pending, errors:scheduler.woodland.assets.errors, shadowRadius: shadows.radius, cascades: shadows.lights.filter(light=>light.castShadow).length },
+  vegetation: { coverBatches: scheduler.cover.blocks.size, pending: scheduler.woodland.queue.length + scheduler.woodland.assets.pending, errors:scheduler.woodland.assets.errors, shadowRadius: shadows.radius, cascades: shadows.lights.filter(light=>light.castShadow).length },
   gpu: { ...renderer.info.memory, calls:renderer.info.render.calls, programs: renderer.info.programs.length, triangles: renderer.info.render.triangles },
   coverage: coverage ??= coverageSummary(),
   season: season.season,
@@ -346,7 +358,7 @@ window.__QINGYE_WORLD_DEBUG__ = () => ({
   pointers: controls.pointers(),
   eyeHeight: EYE_HEIGHT,
   followDistance: follow.distance, travelerVisible: traveler.mesh.visible,
-  camera: { ...camera.position, near: camera.near, fov: camera.fov, matrix: camera.matrixWorld.toArray() },
+  camera: { ...camera.position, near: camera.near, far: camera.far, fov: camera.fov, matrix: camera.matrixWorld.toArray() },
 });
 
 let lastFrame = performance.now();

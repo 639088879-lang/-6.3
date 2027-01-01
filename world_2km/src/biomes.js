@@ -1,7 +1,7 @@
-import { aboveCave, CAVE_LAYER_MAX, lakeMargin, bridgeLocal, BRIDGE_ROAD } from './hydrology.js?v=20261230-18';
-import { LANDMARKS, MAIN_ROAD, MOUNTAIN_ROAD, REGION_DEFINITIONS, REGION_PALETTE, SPAWN, WATER_PATH } from './config.js?v=20261230-18';
-import { clamp, distanceToPolyline, fbm, smoothstep } from './noise.js?v=20261230-18';
-import { sampleTerrainHeight, waterInfo, waterNearby } from './height.js?v=20261230-18';
+import { aboveCave, CAVE_LAYER_MAX, lakeMargin, bridgeLocal, BRIDGE_ROAD } from './hydrology.js?v=20270101-19';
+import { HALF_WORLD, LANDMARKS, MAIN_ROAD, MOUNTAIN_ROAD, REGION_DEFINITIONS, REGION_PALETTE, SPAWN, WATER_PATH } from './config.js?v=20270101-19';
+import { clamp, distanceToPolyline, fbm, smoothstep } from './noise.js?v=20270101-19';
+import { sampleTerrainHeight, waterInfo, waterNearby } from './height.js?v=20270101-19';
 export { waterInfo, waterNearby };
 
 // The western trail branches from MAIN_ROAD[4] and reaches both large fields.
@@ -75,6 +75,17 @@ export function wheatWeight(x,z) {
 // Continuous stand weights are also the ground litter and planting masks.
 // Keep the open valley below the wooded shoulders, with fingers of birch
 // reaching down along the switchbacks and bare breaks on the steepest faces.
+const forwardX=-Math.sin(SPAWN.yaw),forwardZ=-Math.cos(SPAWN.yaw);
+function lookoutMeadow(x,z) {
+  const dx=x-SPAWN.x,dz=z-SPAWN.z;
+  const along=dx*forwardX+dz*forwardZ;
+  if (along<0 || along>305) return 0;
+  const across=Math.abs(dx*forwardZ-dz*forwardX);
+  // A tapered strip of alpine grass opens a view down the trail.
+  const halfWidth=18+.24*along;
+  return (1-smoothstep(halfWidth,halfWidth+30,across))*(1-smoothstep(172,305,along));
+}
+
 export function surfaceLayers(x, z) {
   const point=warp(x,z);
   const ancient=landmarkWeight(x,z);
@@ -88,7 +99,8 @@ export function surfaceLayers(x, z) {
   const grove=Math.max(1-smoothstep(37,95,Math.hypot(bridge.s,bridge.u)),
     1-smoothstep(24,104,Math.abs(lakeMargin(x,z))));
   const exposed=x<730+(-80-z)*(32/166) && x>674+(-80-z)*(32/166) && z< -115 && z> -246;
-  const room=(1-ancient-wheat)*(exposed?0:1-smoothstep(.77,1.06,ledge));
+  const lookout=Math.max(lookoutMeadow(x,z),1-smoothstep(35,57,Math.hypot(x-SPAWN.x,z-SPAWN.z)));
+  const room=(1-ancient-wheat)*(1-lookout)*(exposed?0:1-smoothstep(.77,1.06,ledge));
   const fringe=fbm(.026*x-9,.028*z+47,3)-.5;
   const upland=smoothstep(79,167,height+52*(stand-.5)+fringe*47);
   const density=Math.max(grove,shade,smoothstep(49,79,height+19*(stand-.5))*(.37+.63*smoothstep(.17,.335,stand)));
@@ -96,7 +108,7 @@ export function surfaceLayers(x, z) {
   const conifer=room*density*mix;
   const deciduous=room*density*(1-mix);
   const open=Math.max(0,1-ancient-wheat-conifer-deciduous);
-  const meadow=open*(1-smoothstep(69,121,height+58*(stand-.54)))*(1-smoothstep(.36,.72,ledge));
+  const meadow=open*Math.max(lookout,(1-smoothstep(69,121,height+58*(stand-.54)))*(1-smoothstep(.36,.72,ledge)));
   return {ancient,wheat,conifer,deciduous,meadow,mountain:open-meadow};
 }
 
@@ -134,7 +146,7 @@ export function surfaceColor(x, z) {
 
 export function coverageSummary(sampleStep = 10) {
   const counts = {};
-  for (let z = -1000; z < 1000; z += sampleStep) for (let x = -1000; x < 1000; x += sampleStep) {
+  for (let z = -HALF_WORLD; z < HALF_WORLD; z += sampleStep) for (let x = -HALF_WORLD; x < HALF_WORLD; x += sampleStep) {
     const id = regionAt(x + sampleStep * .5, z + sampleStep * .5); counts[id] = (counts[id] || 0) + 1;
   }
   const total = Object.values(counts).reduce((sum, value) => sum + value, 0);

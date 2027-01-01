@@ -1,8 +1,8 @@
 import * as T from '../../staging_inspect/assets/three-DXfBzlfD.js';
-import { hash2, valueNoise } from './noise.js?v=20261230-18';
-import { LAKE, lakeMargin, riverAt, waterLevel, intersectsChannel } from './hydrology.js?v=20261230-18';
-import { sampleTerrainHeight } from './height.js?v=20261230-18';
-import { mineralMaterial } from './river-landmarks.js?v=20261230-18';
+import { hash2, valueNoise } from './noise.js?v=20270101-19';
+import { LAKE, clearOutlet, lakeMargin, riverAt, waterLevel, intersectsChannel } from './hydrology.js?v=20270101-19';
+import { sampleTerrainHeight } from './height.js?v=20270101-19';
+import { mineralMaterial } from './river-landmarks.js?v=20270101-19';
 function instance(mesh,x,y,z,w,h,d,angle,tint) {
   if (mesh.count>=mesh.instanceMatrix.count) return;
   const a=Math.cos(angle),b=Math.sin(angle);
@@ -34,7 +34,7 @@ export class BankLife {
     const key=[Math.floor(x/7),Math.floor(z/7),quality.id,overview].join();
     if (key===this.key) return;
     this.key=key;
-    const nearLake=x<68 && z< -212 && Math.abs(lakeMargin(x,z))<54;
+    const nearLake=Math.abs(lakeMargin(x,z))<54;
     const river=intersectsChannel(x,z,36);
     const {pebbles}=this;
     pebbles.visible=!overview && (nearLake || river);
@@ -56,6 +56,7 @@ export class BankLife {
       for (let k=0;k<count;k++) {
         const px=a+.52*(hash2(i+k,j)-.5),pz=b+.52*(hash2(j-k,i)-.5);
         const width=.038+.122*hash2(i+15,j+k)**2;
+        if (!clearOutlet(px,pz,1.15*width)) continue;
         const light=.46+.89*hash2(j+31,i+k);
         instance(pebbles,px,sampleTerrainHeight(px,pz),pz,width,width*.59,width*.75,
           6.28*hash2(i-64,j+k),[light,light*(.82+.17*hash2(i,j)),light*.79]);

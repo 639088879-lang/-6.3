@@ -1,4 +1,4 @@
-import { clamp } from './noise.js?v=20261230-18';
+import { clamp } from './noise.js?v=20270101-19';
 
 const BOOM=3.55;
 const damp=(current,target,rate,dt)=>target+(current-target)*Math.exp(-rate*dt);

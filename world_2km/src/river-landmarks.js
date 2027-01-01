@@ -1,9 +1,9 @@
 import * as T from '../../staging_inspect/assets/three-DXfBzlfD.js';
-import { bridgePoint, bridgeDeck, soffit } from './hydrology.js?v=20261230-18';
-import { interior, caveMouth, fracture } from './karst.js?v=20261230-18';
-import { hash2, lerp, smoothstep } from './noise.js?v=20261230-18';
-import { sceneLighting } from './atmosphere.js?v=20261230-18';
-import { Surface, addMesh } from './riparian-mesh.js?v=20261230-18';
+import { bridgePoint, bridgeDeck, soffit } from './hydrology.js?v=20270101-19';
+import { interior, caveMouth, fracture } from './karst.js?v=20270101-19';
+import { hash2, lerp, smoothstep } from './noise.js?v=20270101-19';
+import { sceneLighting } from './atmosphere.js?v=20270101-19';
+import { Surface, addMesh } from './riparian-mesh.js?v=20270101-19';
 
 // Dark wet seams contrast with the paler worn tops. Reuse the terrain's
 // packed roughness maps.

@@ -1,11 +1,12 @@
-import { intersectsChannel } from './hydrology.js?v=20261230-18';
+import { intersectsChannel } from './hydrology.js?v=20270101-19';
 import * as T from '../../staging_inspect/assets/three-DXfBzlfD.js';
-import { CHUNK_SIZE, GRID_SIZE, HALF_WORLD, TERRAIN_LOD } from './config.js?v=20261230-18';
-export { LocalAssetStreamer } from './model-loader.js?v=20261230-18';
-import { TerrainChunk, buildHorizon } from './terrain.js?v=20261230-18';
-import { Woodland } from './woodland.js?v=20261230-18';
-import { WheatField } from './wheat.js?v=20261230-18';
-import { terrainMaterial } from './ground-material.js?v=20261230-18';
+import { CHUNK_SIZE, GRID_SIZE, HALF_WORLD, TERRAIN_LOD } from './config.js?v=20270101-19';
+export { LocalAssetStreamer } from './model-loader.js?v=20270101-19';
+import { TerrainChunk, buildHorizon, backgroundLod } from './terrain.js?v=20270101-19';
+import { DistanceCover } from './distance-cover.js?v=20270101-19';
+import { Woodland } from './woodland.js?v=20270101-19';
+import { WheatField } from './wheat.js?v=20270101-19';
+import { terrainMaterial } from './ground-material.js?v=20270101-19';
 
 function chunkKey(cx, cz) { return `${cx},${cz}`; }
 function chunkCenter(cx, cz) { return { x: -HALF_WORLD + (cx + .5) * CHUNK_SIZE, z: -HALF_WORLD + (cz + .5) * CHUNK_SIZE }; }
@@ -28,12 +29,14 @@ export class ChunkScheduler {
     this.horizon = new T.M(buildHorizon(sampler), this.material);
     this.horizon.name = 'OuterRidges';
     scene.add(this.horizon);
+    this.cover=new DistanceCover(this.horizon,this.woodland.surface.uniforms);
+    this.woodland.cover=this.cover;
     this.tiles = Array.from({ length: GRID_SIZE ** 2 }, (_, i) => new TerrainChunk({
       scene, sampler, material: this.material, cx: i % GRID_SIZE, cz: Math.floor(i / GRID_SIZE),
     }));
-    this.channelTiles=this.tiles.filter(({cx,cz})=>{
-      const {x,z}=chunkCenter(cx,cz);
-      return intersectsChannel(x,z);
+    this.background=Uint8Array.from(this.tiles,tile=>{
+      const {x,z}=chunkCenter(tile.cx,tile.cz);
+      return intersectsChannel(x,z) ? 0 : backgroundLod(tile);
     });
     this.loaded = new Map();
     this.queue = [];
@@ -52,15 +55,14 @@ export class ChunkScheduler {
     const centerCz = clampChunk(Math.floor((cameraZ + HALF_WORLD) / CHUNK_SIZE));
     const radius = this.overview ? GRID_SIZE : this.quality.chunkRadius;
     const desired = [];
-    for (let cz = 0; cz < GRID_SIZE; cz += 1) for (let cx = 0; cx < GRID_SIZE; cx += 1) {
-      const center = chunkCenter(cx, cz);
-      const distance = Math.hypot(center.x - cameraX, center.z - cameraZ);
-      if (this.overview || Math.abs(cx - centerCx) <= radius && Math.abs(cz - centerCz) <= radius) {
+    for (let cz = clampChunk(centerCz-radius); cz <= clampChunk(centerCz+radius); cz++)
+      for (let cx = clampChunk(centerCx-radius); cx <= clampChunk(centerCx+radius); cx++) {
+        const center = chunkCenter(cx, cz);
+        const distance = Math.hypot(center.x - cameraX, center.z - cameraZ);
         let lod = TERRAIN_LOD.length - 1;
         for (let i = 0; i < TERRAIN_LOD.length; i += 1) if (distance <= TERRAIN_LOD[i].maxDistance) { lod = i; break; }
         desired.push({ cx, cz, lod, distance });
       }
-    }
     desired.sort((a, b) => a.distance - b.distance);
     return desired;
   }
@@ -72,8 +74,8 @@ export class ChunkScheduler {
     // Rebuild the queue from current distances. A fast flight or reset can
     // otherwise load obsolete requests ahead of the ground below the player.
     this.queue = [];
-    const levels = new Uint8Array(this.tiles.length).fill(TERRAIN_LOD.length - 1);
-    let budget = this.overview ? 24 : this.quality.maxChunkLoadsPerFrame;
+    const levels = this.background.slice();
+    let budget = this.overview ? GRID_SIZE * 2 : this.quality.maxChunkLoadsPerFrame;
     for (const item of desired) {
       const key = chunkKey(item.cx, item.cz);
       if (!this.loaded.has(key)) {
@@ -84,12 +86,12 @@ export class ChunkScheduler {
         this.load(item);
         budget--;
       }
-      levels[item.cz * GRID_SIZE + item.cx] = item.lod;
+      const id=item.cz*GRID_SIZE+item.cx;
+      levels[id]=Math.min(levels[id],item.lod);
     }
 
     // Unloaded tiles retain only a coarse surface. Swap geometry in place so
     // neither a missing frame nor two overlapping surfaces can be rendered.
-    for (const {cx,cz} of this.channelTiles) levels[cz*GRID_SIZE+cx]=0;
     const level = (x, z) => x < 0 || x >= GRID_SIZE || z < 0 || z >= GRID_SIZE ? 0 : levels[z * GRID_SIZE + x];
     // A 1:8 fan can tilt more steeply than either source lattice. Add
     // a 1:4 transition beside the fine banks, moving tiles and outer rim.
@@ -101,12 +103,17 @@ export class ChunkScheduler {
       const { cx, cz } = tile;
       const lod = level(cx, cz);
       // Re-anchor clumps when their terrain changes resolution, even at rest.
-      if (tile.lod !== lod && (lod <= 1 || tile.lod <= 1)) this.wheat.last = null;
-      if (tile.lod !== lod) this.woodland.dirty.add(tile);
-      tile.update(lod, [
+      const old=tile.lod;
+      if (tile.update(lod, [
         level(cx - 1, cz), level(cx, cz + 1), level(cx + 1, cz), level(cx, cz - 1),
-      ]);
+      ])) {
+        if (lod<=1 || old<=1) this.wheat.last=null;
+        this.cover.anchor(tile);
+        this.woodland.dirty.add(tile);
+      }
     }
+    this.cover.commit();
+    this.cover.updateVisibility({x:cameraX,z:cameraZ,overview:this.overview});
     this.stats.pending = this.queue.length;
     this.refreshStats();
   }
@@ -140,6 +147,7 @@ export class ChunkScheduler {
     this.disposing = true;
     for (const key of this.loaded.keys()) this.unload(key);
     this.wheat.clear();
+    this.cover.dispose();
     this.woodland.dispose();
     for (const tile of this.tiles) tile.dispose();
     this.tiles.length = 0;

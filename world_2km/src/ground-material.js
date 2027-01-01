@@ -1,9 +1,9 @@
-import { sceneLighting } from './atmosphere.js?v=20261230-18';
+import { sceneLighting } from './atmosphere.js?v=20270101-19';
 import * as T from '../../staging_inspect/assets/three-DXfBzlfD.js';
-import { SeasonState } from './season.js?v=20261230-18';
-import { WHEAT } from './config.js?v=20261230-18';
-import { wheatWindGLSL, wheatColorGLSL } from './wheat-material.js?v=20261230-18';
-import { PATH_RADIUS, roads } from './biomes.js?v=20261230-18';
+import { SeasonState } from './season.js?v=20270101-19';
+import { WHEAT } from './config.js?v=20270101-19';
+import { wheatWindGLSL, wheatColorGLSL } from './wheat-material.js?v=20270101-19';
+import { PATH_RADIUS, roads } from './biomes.js?v=20270101-19';
 
 // Store both ends of each segment once. The closest point on the segment
 // gives a continuous distance, including at bends, forks and chunk seams.
@@ -89,12 +89,9 @@ const surface = `
   float mineral = max(smoothstep(.026,.18,slope),vSurface.x*.84);
   mineral = clamp(mineral + under*smoothstep(.23,.55,broad+.13*vUnderstory.y)*.44,0.,1.);
   float cliff = smoothstep(.09,.29,slope+ridge*.084+.10*(broad-.32))*(1.-wheat);
-  // Smooth vertex normals can hide the steep side of a triangle at
-  // a break in grade. Preserve exposed rock even under a forest canopy.
-  vec3 geometric=normalize(cross(dFdx(vViewPosition),dFdy(vViewPosition)))*mat3(viewMatrix);
-  // Pure rock from ~36 degrees.
-  // Use geometric slope only for coverage, never for faceted lighting.
-  float bare=smoothstep(.095,.19,max(slope,1.-abs(geometric.y)));
+  // Face derivatives change abruptly on every diagonal. Use the smoothed
+  // normal for rock coverage as well as lighting so slopes stay continuous.
+  float bare=smoothstep(.085,.205,slope);
   cliff=max(cliff*(1.-.93*under),bare);
   vec3 stone;
   vec4 stoneDetail=projectRock(cliffMap,cliffNormal,face,vec3(p.x,altitude,p.y),cliff,stone);

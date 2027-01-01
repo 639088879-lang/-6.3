@@ -1,16 +1,16 @@
 import * as T from '../../staging_inspect/assets/three-DXfBzlfD.js';
-import { CHUNK_SIZE, HALF_WORLD, GRID_SIZE, LANDMARKS, VEGETATION, WATER_NODES, SPAWN } from './config.js?v=20261230-18';
-import { regionAt, roadDistance, waterNearby, surfaceLayers } from './biomes.js?v=20261230-18';
-import { hash2, valueNoise, smoothstep } from './noise.js?v=20261230-18';
-import { lakeMargin } from './hydrology.js?v=20261230-18';
-import { sampleTerrainHeight } from './height.js?v=20261230-18';
-import { rootPlane } from './wheat.js?v=20261230-18';
-import { meadowGeometry } from './woodland-geometry.js?v=20261230-18';
-import { woodlandMaterials } from './woodland-material.js?v=20261230-18';
+import { CHUNK_SIZE, HALF_WORLD, GRID_SIZE, DISTANT, LANDMARKS, VEGETATION, WATER_NODES, SPAWN } from './config.js?v=20270101-19';
+import { regionAt, roadDistance, waterNearby, surfaceLayers } from './biomes.js?v=20270101-19';
+import { hash2, valueNoise, smoothstep } from './noise.js?v=20270101-19';
+import { lakeMargin } from './hydrology.js?v=20270101-19';
+import { sampleTerrainHeight } from './height.js?v=20270101-19';
+import { rootPlane } from './wheat.js?v=20270101-19';
+import { meadowGeometry } from './woodland-geometry.js?v=20270101-19';
+import { woodlandMaterials } from './woodland-material.js?v=20270101-19';
 
-import { clearFoot, rockGeometry, rockMaterial, rockSeeds } from './rocks.js?v=20261230-18';
-import { treeMaterial, canopyTint, prepareBroadleaf } from './tree-assets.js?v=20261230-18';
-import { treePlacement, rootSink, trunkCircles, slide } from './tree-placement.js?v=20261230-18';
+import { clearFoot, rockGeometry, rockMaterial, rockSeeds } from './rocks.js?v=20270101-19';
+import { treeMaterial, canopyTint, prepareBroadleaf } from './tree-assets.js?v=20270101-19';
+import { treePlacement, rootSink, trunkCircles, slide } from './tree-placement.js?v=20270101-19';
 
 // Reserve a window around each spreading tree, even across tile boundaries.
 // The bridge approach is measured from the crossing.
@@ -213,7 +213,7 @@ export class Woodland {
       const key='meadow_'+lod+'_'+Number(flower);
       if (!this.templates.has(key)) this.templates.set(key,meadowGeometry(flower,!lod));
       const light=.77+.41*hash2(z,x);
-      const matrix=floorMatrix(x,z,6.283*hash2(x-6,z+51),(lod?2.45:.98)*scale,.58*scale,-.065);
+      const matrix=floorMatrix(x,z,6.283*hash2(x-6,z+51),[.98,2.65,5.9][lod]*scale,(lod===2?.75:.58)*scale,-.065);
       batch(key,{geometry:this.templates.get(key),material:this.surface.material,lod},matrix,[light,light,light]);
     };
     for (const root of roots) {
@@ -229,6 +229,7 @@ export class Woodland {
       const lod=elder ? Number(d>100) : d<full ? 0 : d<detailed ? 1 : d<mid ? 2 : 3;
       // Far trees retain full silhouettes even while the detail file decodes.
       if (lod===3 && rank>preset.density*(1-(fir?.39:.41)*smoothstep(mid,330,d))) continue;
+      if (!overview && lod===3 && rank>0 && d>DISTANT.treeFull+130*hash2(x+7,z)) continue;
       const entry=lod===3 ? null : this.assets.request(model,this.decorate,tile);
       const crown=!elder && (!entry || d>(fir ? preset.fir[1]*.86 : preset.near*.6))
         ? this.assets.request(model+'Crown',this.decorate,tile) : null;
@@ -285,17 +286,21 @@ export class Woodland {
         if (Math.hypot(plane.x,plane.z)<.55) tuft(x,z,0,false,.35+.35*hash2(x,z));
       },state,24);
     }
-    if (!overview && tile.hasMeadow && range < preset.mid*.65+74) {
-      for (const lod of [0,1]) {
-        const radius=lod ? preset.mid*.65 : preset.near*.75;
-        scatter(tile,lod?35:78,(x,z,r)=>{
+    if (!overview && tile.hasMeadow && range < DISTANT.tuftEnd+74) {
+      for (const lod of [0,1,2]) {
+        const radius=[preset.near*.75,preset.grass*1.16,DISTANT.tuftEnd][lod];
+        if (range>radius+74) continue;
+        scatter(tile,[78,35,20][lod],(x,z,r)=>{
           if (r>preset.density || Math.hypot(x-state.x,z-state.z)>radius) return;
           rootPlane(tile,x,z,plane);
           const d=distance(x,z), seed=hash2(x,z), bias=.84+.32*seed;
-          if ((d<preset.near*.64*bias)!==(lod===0) || d>preset.mid*.55*bias) return;
-          if (roadDistance(x,z)<(lod?2.35:1.62) || regionAt(x,z)!=='meadow') return;
+          const level=d<preset.near*.64*bias ? 0 : d<preset.grass*bias ? 1 : 2;
+          if (level!==lod || d>radius || (lod===2 && d>DISTANT.grassFull+30*seed)) return;
+          const region=regionAt(x,z);
+          const clearing=region==='cabin' && Math.hypot(x-SPAWN.x,z-SPAWN.z)>4;
+          if ((!clearing && region!=='meadow') || roadDistance(x,z)<[1.62,2.4,3.9][lod]) return;
           const hue=hash2(x+31,z+89), flower=!lod && hue<.23 && !waterNearby(x,z,13);
-          tuft(x,z,lod,flower,.79+.42*seed);
+          tuft(x,z,lod,flower,(clearing?.56:1)*(.79+.42*seed));
         },state,radius);
       }
     }
@@ -322,7 +327,10 @@ export class Woodland {
       meshes.push(mesh);
     }
     if (previous) drop(previous.meshes);
-    this.patches.set(tile,{roots,meshes,density:preset.density,near:!overview && range<365});
+    const trees=meshes.some(m=>m.userData.entry && m.userData.entry.key!=='litter');
+    const grass=meshes.some(m=>m.name.startsWith('Woodland_meadow_'));
+    this.cover.setDetailed(tile,grass,trees);
+    this.patches.set(tile,{roots,meshes,density:preset.density,near:!overview && range<365,range});
   }
 
   update(tiles,state,season,quality,overview) {
@@ -344,10 +352,14 @@ export class Woodland {
         const range = Math.hypot(c.x-state.x,c.z-state.z);
         const patch = this.patches.get(tile);
         const near = range < 365 || patch?.roots.some(r => r.kind==='ancient');
-        if (change || near || patch?.near) this.dirty.add(tile);
+        const local=!overview && range<DISTANT.treeEnd;
+        if (local && (change || near || patch?.near || !patch || Math.abs(range-patch.range)>90)) this.dirty.add(tile);
+        if (!local && patch) this.unload(tile);
         if (patch) patch.near = near;
       }
     }
+    // The permanent sector batches take over beyond the crown belt. Keep
+    // only local patches active, including after a teleport or quality change.
     if (this.dirty.size) {
       const todo = new Set([...this.queue,...this.dirty]);
       this.dirty.clear();
@@ -355,7 +367,8 @@ export class Woodland {
         const c = tile.mesh.geometry.boundingSphere.center;
         return (c.x-state.x)**2+(c.z-state.z)**2;
       };
-      this.queue = [...todo].sort((a,b) => distance(b)-distance(a));
+      this.queue = overview ? [] : [...todo].filter(tile=>distance(tile)<DISTANT.treeEnd**2)
+        .sort((a,b) => distance(b)-distance(a));
     }
     // Bound startup and teleport costs, rebuilding nearest tiles first.
     const start = performance.now();
@@ -371,6 +384,7 @@ export class Woodland {
     const patch = this.patches.get(tile);
     if (!patch) return;
     drop(patch.meshes);
+    this.cover.setDetailed(tile,false,false);
     this.patches.delete(tile);
     this.dirty.add(tile);
   }

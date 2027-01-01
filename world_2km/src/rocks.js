@@ -1,10 +1,10 @@
 import * as T from '../../staging_inspect/assets/three-DXfBzlfD.js';
-import { CHUNK_SIZE, HALF_WORLD, LANDMARKS, SPAWN } from './config.js?v=20261230-18';
-import { roadDistance, waterInfo, wheatWeight } from './biomes.js?v=20261230-18';
-import { sampleTerrainHeight, streamBank } from './height.js?v=20261230-18';
-import { hash2, valueNoise } from './noise.js?v=20261230-18';
-import { lakeMargin } from './hydrology.js?v=20261230-18';
-import { sceneLighting } from './atmosphere.js?v=20261230-18';
+import { CHUNK_SIZE, HALF_WORLD, LANDMARKS, SPAWN } from './config.js?v=20270101-19';
+import { roadDistance, waterInfo, wheatWeight } from './biomes.js?v=20270101-19';
+import { sampleTerrainHeight, streamBank } from './height.js?v=20270101-19';
+import { hash2, valueNoise } from './noise.js?v=20270101-19';
+import { lakeMargin, clearOutlet } from './hydrology.js?v=20270101-19';
+import { sceneLighting } from './atmosphere.js?v=20270101-19';
 
 // Jointed blocks with a buried foot, independent fracture planes and a
 // sloping cap. Project the scan separately onto the dominant axis of each face.
@@ -90,7 +90,7 @@ export function rockSeeds({cx,cz}) {
     if (!habitat || hash2(z+21,x)>(bank?.46:cliff?.51:.065)) continue;
     const seam=valueNoise((x+.37*z)*.024,z*.011);
     const r=cliff && !bank ? 1.63+1.35*seam : 1.08+.75*seam;
-    if (!clearFoot(x,z,r) || blocks.some(b=>(b.x-x)**2+(b.z-z)**2<100)) continue;
+    if (!clearOutlet(x,z,1.4*r) || !clearFoot(x,z,r) || blocks.some(b=>(b.x-x)**2+(b.z-z)**2<100)) continue;
     blocks.push({x,z,r,height:r*(.78+.32*hash2(z,x)),yaw:6.283*hash2(x,z),
       moss:habitat!=='cliff',habitat,rank:0});
   }

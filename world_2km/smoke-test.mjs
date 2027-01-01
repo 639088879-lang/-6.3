@@ -1,4 +1,4 @@
-import { bridgeLocal, BRIDGE_ROAD, opening } from './src/hydrology.js?v=20261230-18';
+import { bridgeLocal, BRIDGE_ROAD, opening, clearOutlet } from './src/hydrology.js?v=20270101-19';
 import './travel-test.mjs';
 import './water-test.mjs';
 import assert from 'node:assert/strict';
@@ -9,14 +9,14 @@ import draco from 'draco3dgltf';
 import sharp from 'sharp';
 import { CascadedShadows } from './src/atmosphere.js';
 import { groundMaps } from './src/ground-material.js';
-import { bands } from './src/wheat.js';
+import { bands, rootPlane } from './src/wheat.js';
 import { slide, treePlacement, rootSink, trunkCircles } from './src/tree-placement.js';
 import * as T from '../staging_inspect/assets/three-DXfBzlfD.js';
-import { CHUNK_COUNT, CHUNK_SIZE, EYE_HEIGHT, GRID_SIZE, HALF_WORLD, LANDMARKS, QUALITY_PRESETS, PEAK, SPAWN, TERRAIN_LOD, VEGETATION, WATER_NODES, WATER_PATH, WHEAT } from './src/config.js';
-import { sampleTerrainHeight, TerrainSampler } from './src/terrain.js?v=20261230-18';
+import { CHUNK_COUNT, CHUNK_SIZE, WORLD_SIZE, WALK_LIMIT, VIEW, DISTANT, EYE_HEIGHT, GRID_SIZE, HALF_WORLD, LANDMARKS, QUALITY_PRESETS, PEAK, SPAWN, TERRAIN_LOD, VEGETATION, WATER_NODES, WATER_PATH, WHEAT } from './src/config.js';
+import { sampleTerrainHeight, TerrainSampler } from './src/terrain.js?v=20270101-19';
 import { ChunkScheduler, LocalAssetStreamer } from './src/streaming.js';
 import { SeasonState } from './src/season.js';
-import { regionAt, surfaceLayers, coverageSummary, roads, roadDistance, PATH_RADIUS, waterInfo, waterNearby, wheatWeight } from './src/biomes.js?v=20261230-18';
+import { regionAt, surfaceLayers, coverageSummary, roads, roadDistance, PATH_RADIUS, waterInfo, waterNearby, wheatWeight } from './src/biomes.js?v=20270101-19';
 
 // Exercise the same path resolution as npm run dev without opening a port.
 const page=await readFile(new URL('./index.html',import.meta.url),'utf8');
@@ -54,13 +54,15 @@ const streamer = new LocalAssetStreamer({
 const scheduler = new ChunkScheduler({ scene, sampler, season, quality: QUALITY_PRESETS.low, assetStreamer: streamer });
 
 const spawnHeight = sampleTerrainHeight(SPAWN.x, SPAWN.z);
+assert.equal(WORLD_SIZE,4000);
+assert.equal(CHUNK_COUNT,1600);
 assert.equal(spawnHeight,220);
 assert.ok(sampleTerrainHeight(...PEAK)>=220 && sampleTerrainHeight(...PEAK)<=280);
 let peak=0;
-for (let z=550;z<=950;z+=5) for (let x=100;x<=800;x+=5) peak=Math.max(peak,sampleTerrainHeight(x,z));
+for (let z=PEAK[1]-200;z<=PEAK[1]+200;z+=5) for (let x=PEAK[0]-350;x<=PEAK[0]+350;x+=5) peak=Math.max(peak,sampleTerrainHeight(x,z));
 assert.ok(peak>=220 && peak<=280);
 console.log('NE peak',peak);
-for (let a=-1000;a<=1000;a+=5) for (const b of [-1000,-988,988,1000])
+for (let a=-HALF_WORLD;a<=HALF_WORLD;a+=5) for (const b of [-HALF_WORLD,-WALK_LIMIT,WALK_LIMIT,HALF_WORLD])
   for (const y of [sampleTerrainHeight(a,b),sampleTerrainHeight(b,a)]) assert.ok(y>=120 && y<=205);
 assert.equal(sampleTerrainHeight(SPAWN.x + 20, SPAWN.z - 20), spawnHeight);
 assert.equal(regionAt(-400, 300), 'wheat');
@@ -158,6 +160,11 @@ function checkShader(material,depth=false) {
     assert.match(shader.fragmentShader,/roughnessFactor=mix/);
     assert.doesNotMatch(shader.fragmentShader,/flecks/);
   }
+  if (material===scheduler.cover.material) {
+    assert.match(shader.vertexShader,/stand=instanceColor/);
+    assert.equal(shader.uniforms.crownView,scheduler.woodland.surface.uniforms.crownView);
+    assert.match(shader.fragmentShader,/textureGrad\(map,vMapUv/);
+  }
   if (material===scheduler.material) {
     assert.equal(shader.uniforms.breeze,scheduler.wheat.wind.breeze);
     assert.match(shader.fragmentShader,/wheatColor\(wheatEar\*light/);
@@ -172,6 +179,17 @@ function checkShader(material,depth=false) {
 }
 checkShader(scheduler.material);
 checkShader(scheduler.woodland.surface.material);
+checkShader(scheduler.cover.material);
+assert.ok(DISTANT.grassFull<DISTANT.tuftEnd && DISTANT.treeFull+CHUNK_SIZE/Math.SQRT2<DISTANT.treeEnd);
+assert.ok(VIEW.fogNear>DISTANT.treeEnd && VIEW.fogFar<VIEW.horizon && VIEW.far>WORLD_SIZE+VIEW.horizon);
+const atlas=sharp(await readFile(new URL('./assets/grove/skyline.webp',import.meta.url)));
+const atlasInfo=await atlas.metadata();
+assert.deepEqual([atlasInfo.width,atlasInfo.height,atlasInfo.hasAlpha],[2048,2048,true]);
+for (const cell of [0,1,2,3,4,5,9,10,11,14,15]) {
+  const pixels=await atlas.clone().extract({left:cell%4*512,top:Math.floor(cell/4)*512,width:512,height:512})
+    .resize(32,32).extractChannel('alpha').raw().toBuffer();
+  assert.ok(pixels.filter(v=>v>51).length>50,'empty distant stand '+cell);
+}
 for (const mat of scheduler.woodland.stone) {
   assert.ok(scheduler.material.userData.textures.includes(mat.map));
   checkShader(mat);
@@ -301,13 +319,16 @@ for (let z = -HALF_WORLD; z <= HALF_WORLD; z += step) for (let x = -HALF_WORLD; 
   assert.equal(wheatWeight(x,z),0);
   bed.push(sampleTerrainHeight(x,z));
 }
-assert.ok(bed.length*step*step>=80000 && bed.length*step*step<=110000);
+assert.ok(bed.length*step*step>=80000 && bed.length*step*step<=130000);
 assert.ok(waterInfo(...WATER_NODES.lake).depth>12);
 assert.equal(waterInfo(...WATER_NODES.cave).kind,'cave');
 const coverage = coverageSummary(5);
 console.log('5 m regional coverage (%)', coverage);
-assert.ok(coverage.conifer>30 && coverage.conifer<42 && coverage.deciduous>25 && coverage.deciduous<36 && coverage.waterbed>2 && coverage.waterbed<3);
-assert.ok(Math.abs(coverage.wheat-9.93)<.35);
+// Measure the preserved valley fields in hectares, independently of the new map area.
+const hectares=percent=>percent*WORLD_SIZE**2/1e6;
+assert.ok(coverage.conifer>30 && coverage.conifer<58 && coverage.deciduous>18 && coverage.deciduous<42);
+assert.ok(hectares(coverage.waterbed)>10 && hectares(coverage.waterbed)<13);
+assert.ok(Math.abs(hectares(coverage.wheat)-39.72)<1.4);
 assert.ok(coverage.meadow>15 && coverage.mountain<9);
 let shoreLength=0;
 for (let z=-230;z<=-55;z+=2) {
@@ -321,7 +342,7 @@ assert.ok(shoreLength>=135);
 
 // Flood-fill the underlying habitats beneath narrow roads. Reject isolated
 // fragments, even where their contribution to total area rounds to zero.
-const side=400, grid=new Uint8Array(side*side);
+const side=WORLD_SIZE/5, grid=new Uint8Array(side*side);
 for (let i=0;i<grid.length;i++) {
   const x=(i%side+.5)*5-HALF_WORLD, z=(Math.floor(i/side)+.5)*5-HALF_WORLD;
   let id=regionAt(x,z);
@@ -415,6 +436,16 @@ for (const tile of scheduler.tiles) {
   }
 }
 assert.equal(stands.ancient,LANDMARKS.length);
+const sightX=-Math.sin(SPAWN.yaw), sightZ=-Math.cos(SPAWN.yaw);
+for (let d=5;d<=165;d+=5) {
+  const x=SPAWN.x+d*sightX,z=SPAWN.z+d*sightZ;
+  assert.ok(sampleTerrainHeight(x,z)<spawnHeight+EYE_HEIGHT,'ridge blocks the initial view at '+d);
+  if (d>=40) assert.ok(surfaceLayers(x,z).meadow>.95,'trees in the opening at '+d);
+}
+assert.ok(!scheduler.tiles.some(tile=>testGrove.rootsFor(tile).some(({x,z})=>{
+  const dx=x-SPAWN.x,dz=z-SPAWN.z,along=dx*sightX+dz*sightZ;
+  return along>0 && along<165 && Math.abs(dx*sightZ-dz*sightX)<12+.2*along;
+})));
 assert.equal(Object.keys(coverage).sort().join(), 'ancient,cabin,conifer,deciduous,meadow,mountain,road,waterbed,wheat');
 assert.ok(stands.solitary>=6 && stands.conifer>stands.deciduous && stands.deciduous>=6500);
 const roots=scheduler.tiles.flatMap(tile=>testGrove.rootsFor(tile));
@@ -438,6 +469,7 @@ const landing=testGrove.move(scheduler.tiles,boulder,0,0,QUALITY_PRESETS.low);
 assert.ok(Math.hypot(landing.x-boulder.x,landing.z-boulder.z)>=.79*boulder.r+.319);
 assert.ok(blocks.some(r=>!r.moss && r.height>2 && sampleTerrainHeight(r.x,r.z)>140));
 for (const {x,z,r} of blocks) {
+  assert.ok(clearOutlet(x,z,1.4*r));
   assert.ok(roadDistance(x,z,r+3)>r+1.6 && !waterInfo(x,z) && wheatWeight(x,z)<.12);
 }
 console.log('Rock seeds',blocks.length,'birch forms',roots.filter(r=>r.form.birch).length);
@@ -462,7 +494,7 @@ for (const name of ['spring','summer','winter','autumn']) {
 // current view. Interpolation at each centroid must match the rendered face.
 function verifyCollisionGrid() {
   const step = CHUNK_SIZE / TERRAIN_LOD[0].subdivisions;
-  let faces = 0, maxGrade=0;
+  let faces = 0, maxGrade=0, flat=0, hills=0, steep=0, abrupt=0;
   for (let z = -HALF_WORLD; z < HALF_WORLD; z += step) for (let x = -HALF_WORLD; x < HALF_WORLD; x += step) {
     const a = sampleTerrainHeight(x, z), b = sampleTerrainHeight(x + step, z);
     const c = sampleTerrainHeight(x, z + step), d = sampleTerrainHeight(x + step, z + step);
@@ -474,8 +506,20 @@ function verifyCollisionGrid() {
     // The arch and skylights replace these cells and are checked against
     // the cave mesh in water-test. No height-field triangle spans a hole.
     if (!opening(x,z)) maxGrade=Math.max(maxGrade,Math.hypot(b-a,c-a)/step,Math.hypot(d-b,d-c)/step);
+    // Measure landform by grade, independent of the vegetation labels.
+    // Check for sudden changes across the two halves of a 3.125 m cell.
+    const grade=Math.hypot(b-a,c-a)/step;
+    if (grade<.1) flat++;
+    else if (grade<.35) hills++;
+    else steep++;
+    if (!opening(x,z) && Math.abs(d+a-b-c)>.14*step) abrupt++;
     faces += 2;
   }
+  const cells=faces/2;
+  const percent=n=>(100*n/cells).toFixed(2);
+  console.log('Grades <10%, 10–35%, >=35% and diagonal jumps (%)',...[flat,hills,steep,abrupt].map(percent));
+  assert.ok(flat>.2*cells && flat<.8*cells && hills>.15*cells && steep>.02*cells);
+  assert.ok(abrupt<.005*cells);
   console.log('Height field maximum angle',Math.atan(maxGrade)*180/Math.PI);
   assert.ok(maxGrade<=Math.tan(50*Math.PI/180));
   return faces;
@@ -535,7 +579,7 @@ function verifySurface() {
   const open = new Set([...edges.values()].filter(id => id !== null));
   for (const [key, vertex] of vertices) if (open.has(vertex.id)) {
     const [x, z] = key.split(',').map(Number);
-    if (Math.max(Math.abs(x),Math.abs(z))>3000) continue;
+    if (Math.max(Math.abs(x),Math.abs(z))===HALF_WORLD+VIEW.horizon) continue;
     // The cave rim introduces vertices between the original grid corners.
     // Only accept points on a cut cell's edge. water-test pairs each one
     // with the actual rock triangles, including the three skylights.
@@ -551,10 +595,54 @@ function verifySurface() {
   return triangles;
 }
 
+function verifyCover() {
+  const {blocks,ranges}=scheduler.cover;
+  const plane=new T.V();
+  let land=0,grass=0,trees=0,grain=0,ridges=0,empty=0;
+  const rings=new Set();
+  for (const [key,mesh] of blocks) {
+    assert.ok(mesh.isInstancedMesh && mesh.parent===scheduler.horizon);
+    if (scheduler.overview || key.startsWith('land_') && mesh.boundingSphere.center.length()<1500)
+      assert.ok(mesh.visible);
+    assert.ok(mesh.count<=mesh.instanceMatrix.count && mesh.instanceMatrix.array.every(Number.isFinite));
+    if (!key.startsWith('ridge_')) continue;
+    ridges+=mesh.count;
+    for (let i=0;i<mesh.count;i++) {
+      const m=mesh.instanceMatrix.array;
+      const edge=Math.max(Math.abs(m[16*i+12]),Math.abs(m[16*i+14]))-HALF_WORLD;
+      rings.add(Math.floor(edge/200));
+    }
+  }
+  for (let i=0;i<VIEW.fogFar/200;i++) assert.ok(rings.has(i),'missing ridge belt at '+i*200);
+  for (const tile of scheduler.tiles) {
+    const {mesh,start,end}=ranges.get(tile);
+    if (start===end) {
+      empty++;
+      assert.ok(!tile.hasMeadow && waterInfo(-HALF_WORLD+(tile.cx+.5)*CHUNK_SIZE,
+        -HALF_WORLD+(tile.cz+.5)*CHUNK_SIZE),'empty dry chunk '+tile.mesh.name);
+    }
+    for (let i=start;i<end;i++) {
+      const a=mesh.instanceMatrix.array,k=16*i,slot=mesh.instanceColor.getX(i);
+      const x=a[k+12],z=a[k+14];
+      rootPlane(tile,x,z,plane);
+      assert.ok(Math.abs(a[k+13]+(slot>=14?.12:.65)-plane.y)<.001,'detached stand');
+      assert.ok(!waterInfo(x,z) && roadDistance(x,z)>PATH_RADIUS);
+      if (slot===14) grass++; else if (slot===15) grain++; else trees++;
+      land++;
+    }
+  }
+  console.log('Distant cover',{land,grass,trees,grain,ridges,empty,batches:blocks.size});
+  assert.ok(grass>30000 && trees>90000 && grain>2000 && ridges>10000 && blocks.size<400);
+  return land;
+}
 scheduler.update(SPAWN.x, SPAWN.z);
+const permanent=verifyCover();
+const fallback=TERRAIN_LOD.map(({id})=>scheduler.background.filter(level=>level===id).length);
+console.log('Permanent terrain LOD counts',fallback);
+assert.ok(fallback[1]+fallback[2]>0 && fallback[3]>CHUNK_COUNT/2);
 assert.ok(scheduler.stats.pending > 0);
 verifySurface(); // adjacent LOD0 and fallback LOD3
-for (const [x, z] of [[988, 988], [-988, -988], [250, 260], [0, 0]]) {
+for (const [x, z] of [[WALK_LIMIT, WALK_LIMIT], [-WALK_LIMIT, -WALK_LIMIT], [250, 260], [0, 0]]) {
   scheduler.update(x, z);
   const cx = Math.floor((x + HALF_WORLD) / CHUNK_SIZE);
   const cz = Math.floor((z + HALF_WORLD) / CHUNK_SIZE);
@@ -568,6 +656,7 @@ for (let i = 0; i < 24; i++) scheduler.update(SPAWN.x, SPAWN.z);
 assert.equal(scheduler.stats.loaded, CHUNK_COUNT);
 assert.ok(scheduler.stats.lodCounts.every(count => count > 0));
 const triangles = verifySurface();
+assert.equal(verifyCover(),permanent);
 scheduler.setOverview(false);
 scheduler.update(SPAWN.x, SPAWN.z);
 assert.ok(scheduler.stats.loaded > 0 && scheduler.stats.loaded < CHUNK_COUNT);
@@ -624,8 +713,24 @@ for (const [model,{tile,x,z}] of samples) {
     assert.ok(levels.at(-1).some(p=>p.geometry===mesh.geometry));
   }
 }
-const litterTile=scheduler.tiles[10*GRID_SIZE+14];
-const forestView={x:475,z:70,playerY:sampleTerrainHeight(475,70)+EYE_HEIGHT};
+// Locate a mixed deciduous/meadow edge from the habitat data. A fixed world
+// point can be deep in a different stand after moving the mountain ranges.
+let litterTile,forestView;
+for (const tile of scheduler.tiles) {
+  if (!tile.hasMeadow) continue;
+  const root=testGrove.rootsFor(tile).find(({x,z,form,rank})=>form.model==='orchid' && rank<.6 &&
+    regionAt(x,z)==='deciduous' &&
+    [[12,0],[-12,0],[0,12],[0,-12]].some(([dx,dz])=>regionAt(x+dx,z+dz)==='meadow' &&
+      Math.floor((x+dx+HALF_WORLD)/CHUNK_SIZE)===tile.cx &&
+      Math.floor((z+dz+HALF_WORLD)/CHUNK_SIZE)===tile.cz));
+  if (!root) continue;
+  const {x,z}=root;
+  litterTile=tile;
+  forestView={x,z,playerY:sampleTerrainHeight(x,z)+EYE_HEIGHT};
+  break;
+}
+assert.ok(litterTile);
+console.log('Seasonal forest edge',forestView.x,forestView.z);
 testGrove.build(litterTile,forestView,VEGETATION.high,false);
 const litterVisible=()=>testGrove.patches.get(litterTile).meshes.some(mesh=>mesh.userData.entry?.key==='litter');
 assert.ok(litterVisible());
@@ -762,6 +867,7 @@ const maps=scheduler.material.userData.textures;
 for (const texture of maps) texture.addEventListener('dispose',()=>groundReleased++);
 scheduler.dispose();
 assert.equal(groundReleased,maps.length);
+assert.equal(scheduler.cover.blocks.size+scheduler.horizon.children.length,0);
 assert.equal(testGrove.patches.size+testGrove.assets.entries.size+testGrove.templates.size,0);
 assert.equal(scheduler.stats.loaded + streamer.stats.resident + scene.children.length, 0);
 const collisionFaces = verifyCollisionGrid();

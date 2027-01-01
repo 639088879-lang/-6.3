@@ -1,8 +1,9 @@
 import * as T from '../../staging_inspect/assets/three-DXfBzlfD.js';
-import { sampleTerrainHeight } from './height.js?v=20261230-18';
-import { LAKE, grotto, caveFloor, waterLevel, riverAt, intersectsChannel, puddles } from './hydrology.js?v=20261230-18';
-import { sceneLighting, skyLight } from './atmosphere.js?v=20261230-18';
-import { addMesh, Surface } from './riparian-mesh.js?v=20261230-18';
+import { sampleTerrainHeight } from './height.js?v=20270101-19';
+import { HALF_WORLD } from './config.js?v=20270101-19';
+import { LAKE, lakeX, lakeZ, mouthX, mouthZ, grotto, caveFloor, waterLevel, riverAt, intersectsChannel, puddles } from './hydrology.js?v=20270101-19';
+import { sceneLighting, skyLight } from './atmosphere.js?v=20270101-19';
+import { addMesh, Surface } from './riparian-mesh.js?v=20270101-19';
 
 // Keep wet triangles and one dry edge vertex for sub-cell shorelines.
 // colour stores water column and the signed downstream tangent.
@@ -47,9 +48,9 @@ export function waterSheets(group,material) {
     surface.renderOrder=2;
     surfaces.push(surface);
   }
-  for (let z=-1000;z<800;z+=200) for (let x=-1000;x<600;x+=200) {
+  for (let z=-HALF_WORLD;z<HALF_WORLD;z+=200) for (let x=-HALF_WORLD;x<HALF_WORLD;x+=200) {
     const river=intersectsChannel(x+100,z+100,100);
-    if (river || (x<0 && z<=-400)) attach('Water_'+x+'_'+z,sheet(x,z,river?3.125:6.25));
+    if (river || Math.hypot(x+100-lakeX,z+100-lakeZ)<300) attach('Water_'+x+'_'+z,sheet(x,z,river?3.125:6.25));
   }
   for (const p of [...puddles,grotto]) {
     const pool=new Surface();
@@ -105,7 +106,7 @@ export function waterMaterial(uniforms) {
         if (depth<=.001) discard;
         float path=length(vViewPosition);
         vec2 p=wetPoint.xz;
-        float cave=step(500.1,p.y)*step(abs(p.x-400.),15.);
+        float cave=step(${mouthZ+.1},p.y)*step(abs(p.x-${mouthX}.),15.);
         vec2 flow=column.yz;
         vec2 drift=mix(vec2(.085,.051),flow*.67,clamp(length(flow),0.,1.))*(1.-.93*cave);
         vec2 q=p-drift*seconds;
